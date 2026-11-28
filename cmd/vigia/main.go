@@ -28,6 +28,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
@@ -225,6 +226,7 @@ func runAPI() error {
 		quotaHandler      *quotas.Handler
 		issueHandler      *issues.Handler
 		alertHandler      *alerts.Handler
+		notifHandler      *notifications.Handler
 		mountIngestion    func(r chi.Router)
 		mountIntegrations func(r chi.Router)
 		apiAuthMW         func(http.Handler) http.Handler
@@ -437,6 +439,35 @@ func runAPI() error {
 			return err
 		}
 
+		var notifHandlerCipher notifications.SecretCipher
+		if encrypter != nil {
+			notifHandlerCipher = encrypter
+		}
+		notifAddrPepper := []byte(cfg.APIKeyPepper.Value())
+		if len(notifAddrPepper) == 0 {
+			notifAddrPepper = []byte(cfg.SessionSecret.Value())
+		}
+		activeSendersForCaps, _ := providerRegistry.BuildSenders(cfg, providerEnv)
+		receiptsByChannel := make(map[port.Channel]bool, len(activeSendersForCaps))
+		for _, s := range activeSendersForCaps {
+			receiptsByChannel[s.Channel()] = s.Capabilities().DeliveryReceipts
+		}
+		notifHandler, err = notifications.NewHandler(notifications.HandlerConfig{
+			Pool:                 pool,
+			Authorizer:           orgSvc,
+			Cipher:               notifHandlerCipher,
+			AddressPepper:        notifAddrPepper,
+			DeliveryReceipts:     receiptsByChannel,
+			BotUsername:          os.Getenv("TELEGRAM_BOT_USERNAME"),
+			WhatsAppSenderNumber: os.Getenv("WHATSAPP_SENDER_NUMBER"),
+			TrustedProxies:       cfg.TrustedProxies,
+			Clock:                clk,
+			Logger:               logger,
+		})
+		if err != nil {
+			return err
+		}
+
 		projSvc, err := projects.NewService(projects.ServiceConfig{
 			Pool:                     pool,
 			CredentialInvalidator:    credInvalidator,
@@ -557,16 +588,17 @@ func runAPI() error {
 	}
 
 	composedAPI := compositeAPIServer{
-		version:     version,
-		commit:      commit,
-		identity:    idHandler,
-		orgs:        orgHandler,
-		audit:       audHandler,
-		projects:    projHandler,
-		credentials: credHandler,
-		quotas:      quotaHandler,
-		issues:      issueHandler,
-		alerts:      alertHandler,
+		version:       version,
+		commit:        commit,
+		identity:      idHandler,
+		orgs:          orgHandler,
+		audit:         audHandler,
+		projects:      projHandler,
+		credentials:   credHandler,
+		quotas:        quotaHandler,
+		issues:        issueHandler,
+		alerts:        alertHandler,
+		notifications: notifHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -626,16 +658,17 @@ func runAPI() error {
 // compositeAPIServer composes domain handlers with the infrastructure /status
 // endpoint to satisfy api.ServerInterface (CTO #6, #18).
 type compositeAPIServer struct {
-	version     string
-	commit      string
-	identity    *identity.Handler
-	orgs        *organizations.Handler
-	audit       *audit.Handler
-	projects    *projects.Handler
-	credentials *credentials.Handler
-	quotas      *quotas.Handler
-	issues      *issues.Handler
-	alerts      *alerts.Handler
+	version       string
+	commit        string
+	identity      *identity.Handler
+	orgs          *organizations.Handler
+	audit         *audit.Handler
+	projects      *projects.Handler
+	credentials   *credentials.Handler
+	quotas        *quotas.Handler
+	issues        *issues.Handler
+	alerts        *alerts.Handler
+	notifications *notifications.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -1094,6 +1127,78 @@ func (s compositeAPIServer) TestOrganizationAlertRule(w http.ResponseWriter, r *
 		return
 	}
 	s.alerts.TestOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
+func (s compositeAPIServer) ListNotificationDestinations(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.ListNotificationDestinations(w, r, orgId)
+}
+
+func (s compositeAPIServer) CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.CreateEmailNotificationDestinationParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.CreateEmailNotificationDestination(w, r, orgId, params)
+}
+
+func (s compositeAPIServer) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, destinationId api.DestinationIDPath, params api.DeleteNotificationDestinationParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.DeleteNotificationDestination(w, r, orgId, destinationId, params)
+}
+
+func (s compositeAPIServer) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.CreateTelegramNotificationLinkParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.CreateTelegramNotificationLink(w, r, orgId, params)
+}
+
+func (s compositeAPIServer) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.StartWhatsAppOptInParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.StartWhatsAppOptIn(w, r, orgId, params)
+}
+
+func (s compositeAPIServer) GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.GetWhatsAppOptInStatus(w, r, orgId)
+}
+
+func (s compositeAPIServer) ListNotificationSubscriptions(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.ListNotificationSubscriptions(w, r, orgId)
+}
+
+func (s compositeAPIServer) UpsertNotificationSubscription(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, destinationId api.DestinationIDPath, params api.UpsertNotificationSubscriptionParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.UpsertNotificationSubscription(w, r, orgId, destinationId, params)
+}
+
+func (s compositeAPIServer) ListOrganizationNotifications(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.ListOrganizationNotificationsParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.ListOrganizationNotifications(w, r, orgId, params)
 }
 
 func writeServiceUnavailable(w http.ResponseWriter, r *http.Request) {

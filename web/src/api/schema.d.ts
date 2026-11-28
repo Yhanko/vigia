@@ -728,6 +728,143 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/organizations/{orgId}/notification-destinations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the authenticated user's notification destinations in an organization */
+    get: operations["listNotificationDestinations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/email": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create an encrypted email notification destination for the current user */
+    post: operations["createEmailNotificationDestination"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/{destinationId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete one of the authenticated user's notification destinations */
+    delete: operations["deleteNotificationDestination"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notifications/telegram/link": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Generate a single-use Telegram link token (10 min TTL) */
+    post: operations["createTelegramNotificationLink"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notifications/whatsapp/opt-in": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the authenticated user's latest WhatsApp opt-in status */
+    get: operations["getWhatsAppOptInStatus"];
+    put?: never;
+    /** Start user-initiated WhatsApp opt-in (returns 6-digit code and wa.me link, max 5/day) */
+    post: operations["startWhatsAppOptIn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-subscriptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the authenticated user's notification preferences in an organization */
+    get: operations["listNotificationSubscriptions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-subscriptions/{destinationId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Update notification preferences (severity, projects, quiet hours) for a user destination */
+    put: operations["upsertNotificationSubscription"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List redacted notification delivery history with cursor pagination */
+    get: operations["listOrganizationNotifications"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1207,6 +1344,102 @@ export interface components {
       queued: number;
       suppressed: number;
     };
+    NotificationDestinationResponse: {
+      id: string;
+      organizationId: string;
+      /** @enum {string} */
+      channel: "email" | "telegram" | "whatsapp";
+      name: string;
+      /** @enum {string} */
+      status: "active" | "disabled" | "pending_verification";
+      disabledReason?: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    NotificationDestinationListResponse: {
+      items: components["schemas"]["NotificationDestinationResponse"][];
+    };
+    CreateEmailDestinationRequest: {
+      /** Format: email */
+      email: string;
+      name?: string;
+    };
+    CreateTelegramLinkRequest: {
+      /** @enum {string} */
+      purpose: "user_chat" | "group_project";
+      /** Format: uuid */
+      projectId?: string;
+    };
+    CreateTelegramLinkResponse: {
+      linkUrl: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
+    StartWhatsAppOptInRequest: {
+      phone: string;
+    };
+    StartWhatsAppOptInResponse: {
+      destinationId: string;
+      code: string;
+      waLink: string;
+      maskedPhone: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
+    WhatsAppOptInStatusResponse: {
+      /** @enum {string} */
+      status: "none" | "pending_verification" | "active" | "expired";
+      destinationId?: string;
+      destinationName?: string;
+      attempts?: number;
+      /** Format: date-time */
+      expiresAt?: string;
+    };
+    NotificationSubscriptionResponse: {
+      id: string;
+      destinationId: string;
+      severityFilter: string[];
+      projectFilter: string[];
+      quietHoursStart?: number;
+      quietHoursEnd?: number;
+      quietHoursTz: string;
+      enabled: boolean;
+    };
+    NotificationSubscriptionListResponse: {
+      items: components["schemas"]["NotificationSubscriptionResponse"][];
+    };
+    UpsertNotificationSubscriptionRequest: {
+      severityFilter?: string[];
+      projectFilter?: string[];
+      quietHoursStart?: number;
+      quietHoursEnd?: number;
+      quietHoursTz?: string;
+      enabled: boolean;
+    };
+    NotificationHistoryItemResponse: {
+      id: string;
+      /** @enum {string} */
+      channel: "email" | "telegram" | "whatsapp";
+      provider: string;
+      destinationLabel: string;
+      triggerType: string;
+      /** @enum {string} */
+      status: "pending" | "sent" | "failed" | "suppressed";
+      /** @description User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Telegram/SMTP). */
+      displayStatus: string;
+      deliveryReceiptsSupported: boolean;
+      suppressionReason?: string;
+      lastErrorCode?: string;
+      attemptCount: number;
+      /** Format: date-time */
+      sentAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    NotificationHistoryPageResponse: {
+      items: components["schemas"]["NotificationHistoryItemResponse"][];
+      nextCursor?: string;
+    };
   };
   responses: {
     /** @description Invalid JSON or validation error */
@@ -1313,6 +1546,8 @@ export interface components {
     IssueIDPath: string;
     /** @description Alert rule UUID. */
     AlertRuleIDPath: string;
+    /** @description Notification destination UUID. */
+    DestinationIDPath: string;
   };
   requestBodies: never;
   headers: never;
@@ -3329,6 +3564,293 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CreatedCredentialResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listNotificationDestinations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description User's notification destinations (redacted; never returns raw addresses) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationDestinationListResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createEmailNotificationDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateEmailDestinationRequest"];
+      };
+    };
+    responses: {
+      /** @description Email notification destination created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationDestinationResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteNotificationDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Destination deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createTelegramNotificationLink: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateTelegramLinkRequest"];
+      };
+    };
+    responses: {
+      /** @description Single-use Telegram link generated */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CreateTelegramLinkResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getWhatsAppOptInStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current WhatsApp opt-in status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WhatsAppOptInStatusResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  startWhatsAppOptIn: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StartWhatsAppOptInRequest"];
+      };
+    };
+    responses: {
+      /** @description WhatsApp opt-in challenge created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StartWhatsAppOptInResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listNotificationSubscriptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description User notification preferences */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationSubscriptionListResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  upsertNotificationSubscription: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpsertNotificationSubscriptionRequest"];
+      };
+    };
+    responses: {
+      /** @description Notification subscription updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationSubscriptionResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listOrganizationNotifications: {
+    parameters: {
+      query?: {
+        /** @description Opaque pagination cursor from previous response. */
+        cursor?: string;
+        /** @description Maximum items to return (1-100, default 25). */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redacted notification delivery history page */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationHistoryPageResponse"];
         };
       };
       400: components["responses"]["BadRequest"];

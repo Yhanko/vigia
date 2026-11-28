@@ -206,6 +206,111 @@ func (e CreateInvitationRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for CreateTelegramLinkRequestPurpose.
+const (
+	GroupProject CreateTelegramLinkRequestPurpose = "group_project"
+	UserChat     CreateTelegramLinkRequestPurpose = "user_chat"
+)
+
+// Valid indicates whether the value is a known member of the CreateTelegramLinkRequestPurpose enum.
+func (e CreateTelegramLinkRequestPurpose) Valid() bool {
+	switch e {
+	case GroupProject:
+		return true
+	case UserChat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationDestinationResponseChannel.
+const (
+	NotificationDestinationResponseChannelEmail    NotificationDestinationResponseChannel = "email"
+	NotificationDestinationResponseChannelTelegram NotificationDestinationResponseChannel = "telegram"
+	NotificationDestinationResponseChannelWhatsapp NotificationDestinationResponseChannel = "whatsapp"
+)
+
+// Valid indicates whether the value is a known member of the NotificationDestinationResponseChannel enum.
+func (e NotificationDestinationResponseChannel) Valid() bool {
+	switch e {
+	case NotificationDestinationResponseChannelEmail:
+		return true
+	case NotificationDestinationResponseChannelTelegram:
+		return true
+	case NotificationDestinationResponseChannelWhatsapp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationDestinationResponseStatus.
+const (
+	NotificationDestinationResponseStatusActive              NotificationDestinationResponseStatus = "active"
+	NotificationDestinationResponseStatusDisabled            NotificationDestinationResponseStatus = "disabled"
+	NotificationDestinationResponseStatusPendingVerification NotificationDestinationResponseStatus = "pending_verification"
+)
+
+// Valid indicates whether the value is a known member of the NotificationDestinationResponseStatus enum.
+func (e NotificationDestinationResponseStatus) Valid() bool {
+	switch e {
+	case NotificationDestinationResponseStatusActive:
+		return true
+	case NotificationDestinationResponseStatusDisabled:
+		return true
+	case NotificationDestinationResponseStatusPendingVerification:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationHistoryItemResponseChannel.
+const (
+	NotificationHistoryItemResponseChannelEmail    NotificationHistoryItemResponseChannel = "email"
+	NotificationHistoryItemResponseChannelTelegram NotificationHistoryItemResponseChannel = "telegram"
+	NotificationHistoryItemResponseChannelWhatsapp NotificationHistoryItemResponseChannel = "whatsapp"
+)
+
+// Valid indicates whether the value is a known member of the NotificationHistoryItemResponseChannel enum.
+func (e NotificationHistoryItemResponseChannel) Valid() bool {
+	switch e {
+	case NotificationHistoryItemResponseChannelEmail:
+		return true
+	case NotificationHistoryItemResponseChannelTelegram:
+		return true
+	case NotificationHistoryItemResponseChannelWhatsapp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationHistoryItemResponseStatus.
+const (
+	Failed     NotificationHistoryItemResponseStatus = "failed"
+	Pending    NotificationHistoryItemResponseStatus = "pending"
+	Sent       NotificationHistoryItemResponseStatus = "sent"
+	Suppressed NotificationHistoryItemResponseStatus = "suppressed"
+)
+
+// Valid indicates whether the value is a known member of the NotificationHistoryItemResponseStatus enum.
+func (e NotificationHistoryItemResponseStatus) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Pending:
+		return true
+	case Sent:
+		return true
+	case Suppressed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateAlertRuleRequestMinLevel.
 const (
 	UpdateAlertRuleRequestMinLevelDebug   UpdateAlertRuleRequestMinLevel = "debug"
@@ -248,6 +353,30 @@ func (e UpdateMemberRoleRequestRole) Valid() bool {
 	case UpdateMemberRoleRequestRoleMember:
 		return true
 	case UpdateMemberRoleRequestRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WhatsAppOptInStatusResponseStatus.
+const (
+	WhatsAppOptInStatusResponseStatusActive              WhatsAppOptInStatusResponseStatus = "active"
+	WhatsAppOptInStatusResponseStatusExpired             WhatsAppOptInStatusResponseStatus = "expired"
+	WhatsAppOptInStatusResponseStatusNone                WhatsAppOptInStatusResponseStatus = "none"
+	WhatsAppOptInStatusResponseStatusPendingVerification WhatsAppOptInStatusResponseStatus = "pending_verification"
+)
+
+// Valid indicates whether the value is a known member of the WhatsAppOptInStatusResponseStatus enum.
+func (e WhatsAppOptInStatusResponseStatus) Valid() bool {
+	switch e {
+	case WhatsAppOptInStatusResponseStatusActive:
+		return true
+	case WhatsAppOptInStatusResponseStatusExpired:
+		return true
+	case WhatsAppOptInStatusResponseStatusNone:
+		return true
+	case WhatsAppOptInStatusResponseStatusPendingVerification:
 		return true
 	default:
 		return false
@@ -448,6 +577,12 @@ type CreateCredentialRequest struct {
 // CreateCredentialRequestKind defines model for CreateCredentialRequest.Kind.
 type CreateCredentialRequestKind string
 
+// CreateEmailDestinationRequest defines model for CreateEmailDestinationRequest.
+type CreateEmailDestinationRequest struct {
+	Email string  `json:"email"`
+	Name  *string `json:"name,omitempty"`
+}
+
 // CreateEnvironmentRequest defines model for CreateEnvironmentRequest.
 type CreateEnvironmentRequest struct {
 	IsProtected *bool  `json:"isProtected,omitempty"`
@@ -480,6 +615,21 @@ type CreateProjectRequest struct {
 type CreateTeamRequest struct {
 	Name string `json:"name"`
 	Slug string `json:"slug"`
+}
+
+// CreateTelegramLinkRequest defines model for CreateTelegramLinkRequest.
+type CreateTelegramLinkRequest struct {
+	ProjectId *string                          `json:"projectId,omitempty"`
+	Purpose   CreateTelegramLinkRequestPurpose `json:"purpose"`
+}
+
+// CreateTelegramLinkRequestPurpose defines model for CreateTelegramLinkRequest.Purpose.
+type CreateTelegramLinkRequestPurpose string
+
+// CreateTelegramLinkResponse defines model for CreateTelegramLinkResponse.
+type CreateTelegramLinkResponse struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+	LinkUrl   string    `json:"linkUrl"`
 }
 
 // CreatedCredentialResponse defines model for CreatedCredentialResponse.
@@ -674,6 +824,76 @@ type MemberResponse struct {
 	UserId         string    `json:"userId"`
 }
 
+// NotificationDestinationListResponse defines model for NotificationDestinationListResponse.
+type NotificationDestinationListResponse struct {
+	Items []NotificationDestinationResponse `json:"items"`
+}
+
+// NotificationDestinationResponse defines model for NotificationDestinationResponse.
+type NotificationDestinationResponse struct {
+	Channel        NotificationDestinationResponseChannel `json:"channel"`
+	CreatedAt      time.Time                              `json:"createdAt"`
+	DisabledReason *string                                `json:"disabledReason,omitempty"`
+	Id             string                                 `json:"id"`
+	Name           string                                 `json:"name"`
+	OrganizationId string                                 `json:"organizationId"`
+	Status         NotificationDestinationResponseStatus  `json:"status"`
+}
+
+// NotificationDestinationResponseChannel defines model for NotificationDestinationResponse.Channel.
+type NotificationDestinationResponseChannel string
+
+// NotificationDestinationResponseStatus defines model for NotificationDestinationResponse.Status.
+type NotificationDestinationResponseStatus string
+
+// NotificationHistoryItemResponse defines model for NotificationHistoryItemResponse.
+type NotificationHistoryItemResponse struct {
+	AttemptCount              int                                    `json:"attemptCount"`
+	Channel                   NotificationHistoryItemResponseChannel `json:"channel"`
+	CreatedAt                 time.Time                              `json:"createdAt"`
+	DeliveryReceiptsSupported bool                                   `json:"deliveryReceiptsSupported"`
+	DestinationLabel          string                                 `json:"destinationLabel"`
+
+	// DisplayStatus User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Telegram/SMTP).
+	DisplayStatus     string                                `json:"displayStatus"`
+	Id                string                                `json:"id"`
+	LastErrorCode     *string                               `json:"lastErrorCode,omitempty"`
+	Provider          string                                `json:"provider"`
+	SentAt            *time.Time                            `json:"sentAt,omitempty"`
+	Status            NotificationHistoryItemResponseStatus `json:"status"`
+	SuppressionReason *string                               `json:"suppressionReason,omitempty"`
+	TriggerType       string                                `json:"triggerType"`
+}
+
+// NotificationHistoryItemResponseChannel defines model for NotificationHistoryItemResponse.Channel.
+type NotificationHistoryItemResponseChannel string
+
+// NotificationHistoryItemResponseStatus defines model for NotificationHistoryItemResponse.Status.
+type NotificationHistoryItemResponseStatus string
+
+// NotificationHistoryPageResponse defines model for NotificationHistoryPageResponse.
+type NotificationHistoryPageResponse struct {
+	Items      []NotificationHistoryItemResponse `json:"items"`
+	NextCursor *string                           `json:"nextCursor,omitempty"`
+}
+
+// NotificationSubscriptionListResponse defines model for NotificationSubscriptionListResponse.
+type NotificationSubscriptionListResponse struct {
+	Items []NotificationSubscriptionResponse `json:"items"`
+}
+
+// NotificationSubscriptionResponse defines model for NotificationSubscriptionResponse.
+type NotificationSubscriptionResponse struct {
+	DestinationId   string   `json:"destinationId"`
+	Enabled         bool     `json:"enabled"`
+	Id              string   `json:"id"`
+	ProjectFilter   []string `json:"projectFilter"`
+	QuietHoursEnd   *int     `json:"quietHoursEnd,omitempty"`
+	QuietHoursStart *int     `json:"quietHoursStart,omitempty"`
+	QuietHoursTz    string   `json:"quietHoursTz"`
+	SeverityFilter  []string `json:"severityFilter"`
+}
+
 // OrganizationQuotasResponse defines model for OrganizationQuotasResponse.
 type OrganizationQuotasResponse struct {
 	EventRetentionDays      int    `json:"eventRetentionDays"`
@@ -785,6 +1005,20 @@ type RotateCredentialRequest struct {
 	OverlapSeconds *int `json:"overlapSeconds,omitempty"`
 }
 
+// StartWhatsAppOptInRequest defines model for StartWhatsAppOptInRequest.
+type StartWhatsAppOptInRequest struct {
+	Phone string `json:"phone"`
+}
+
+// StartWhatsAppOptInResponse defines model for StartWhatsAppOptInResponse.
+type StartWhatsAppOptInResponse struct {
+	Code          string    `json:"code"`
+	DestinationId string    `json:"destinationId"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+	MaskedPhone   string    `json:"maskedPhone"`
+	WaLink        string    `json:"waLink"`
+}
+
 // StatusResponse defines model for StatusResponse.
 type StatusResponse struct {
 	// Commit Example: none
@@ -861,10 +1095,32 @@ type UpdateProjectRequest struct {
 	Platform string `json:"platform"`
 }
 
+// UpsertNotificationSubscriptionRequest defines model for UpsertNotificationSubscriptionRequest.
+type UpsertNotificationSubscriptionRequest struct {
+	Enabled         bool      `json:"enabled"`
+	ProjectFilter   *[]string `json:"projectFilter,omitempty"`
+	QuietHoursEnd   *int      `json:"quietHoursEnd,omitempty"`
+	QuietHoursStart *int      `json:"quietHoursStart,omitempty"`
+	QuietHoursTz    *string   `json:"quietHoursTz,omitempty"`
+	SeverityFilter  *[]string `json:"severityFilter,omitempty"`
+}
+
 // VerifyEmailRequest defines model for VerifyEmailRequest.
 type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
+
+// WhatsAppOptInStatusResponse defines model for WhatsAppOptInStatusResponse.
+type WhatsAppOptInStatusResponse struct {
+	Attempts        *int                              `json:"attempts,omitempty"`
+	DestinationId   *string                           `json:"destinationId,omitempty"`
+	DestinationName *string                           `json:"destinationName,omitempty"`
+	ExpiresAt       *time.Time                        `json:"expiresAt,omitempty"`
+	Status          WhatsAppOptInStatusResponseStatus `json:"status"`
+}
+
+// WhatsAppOptInStatusResponseStatus defines model for WhatsAppOptInStatusResponse.Status.
+type WhatsAppOptInStatusResponseStatus string
 
 // AlertRuleIDPath defines model for AlertRuleIDPath.
 type AlertRuleIDPath = string
@@ -874,6 +1130,9 @@ type CSRFTokenHeader = string
 
 // CredentialIDPath defines model for CredentialIDPath.
 type CredentialIDPath = string
+
+// DestinationIDPath defines model for DestinationIDPath.
+type DestinationIDPath = string
 
 // EnvironmentIDPath defines model for EnvironmentIDPath.
 type EnvironmentIDPath = string
@@ -1079,6 +1338,45 @@ type UpdateOrganizationMemberParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// CreateEmailNotificationDestinationParams defines parameters for CreateEmailNotificationDestination.
+type CreateEmailNotificationDestinationParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// DeleteNotificationDestinationParams defines parameters for DeleteNotificationDestination.
+type DeleteNotificationDestinationParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UpsertNotificationSubscriptionParams defines parameters for UpsertNotificationSubscription.
+type UpsertNotificationSubscriptionParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// ListOrganizationNotificationsParams defines parameters for ListOrganizationNotifications.
+type ListOrganizationNotificationsParams struct {
+	// Cursor Opaque pagination cursor from previous response.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Maximum items to return (1-100, default 25).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateTelegramNotificationLinkParams defines parameters for CreateTelegramNotificationLink.
+type CreateTelegramNotificationLinkParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// StartWhatsAppOptInParams defines parameters for StartWhatsAppOptIn.
+type StartWhatsAppOptInParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // ListOrganizationProjectsParams defines parameters for ListOrganizationProjects.
 type ListOrganizationProjectsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1202,6 +1500,18 @@ type AssignOrganizationIssueJSONRequestBody = AssignIssueRequest
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = UpdateMemberRoleRequest
+
+// CreateEmailNotificationDestinationJSONRequestBody defines body for CreateEmailNotificationDestination for application/json ContentType.
+type CreateEmailNotificationDestinationJSONRequestBody = CreateEmailDestinationRequest
+
+// UpsertNotificationSubscriptionJSONRequestBody defines body for UpsertNotificationSubscription for application/json ContentType.
+type UpsertNotificationSubscriptionJSONRequestBody = UpsertNotificationSubscriptionRequest
+
+// CreateTelegramNotificationLinkJSONRequestBody defines body for CreateTelegramNotificationLink for application/json ContentType.
+type CreateTelegramNotificationLinkJSONRequestBody = CreateTelegramLinkRequest
+
+// StartWhatsAppOptInJSONRequestBody defines body for StartWhatsAppOptIn for application/json ContentType.
+type StartWhatsAppOptInJSONRequestBody = StartWhatsAppOptInRequest
 
 // CreateOrganizationProjectJSONRequestBody defines body for CreateOrganizationProject for application/json ContentType.
 type CreateOrganizationProjectJSONRequestBody = CreateProjectRequest
@@ -1340,6 +1650,33 @@ type ServerInterface interface {
 	// UpdateOrganizationMember Update a member's role
 	// (PATCH /organizations/{orgId}/members/{memberId})
 	UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, memberId MemberIDPath, params UpdateOrganizationMemberParams)
+	// ListNotificationDestinations List the authenticated user's notification destinations in an organization
+	// (GET /organizations/{orgId}/notification-destinations)
+	ListNotificationDestinations(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
+	// CreateEmailNotificationDestination Create an encrypted email notification destination for the current user
+	// (POST /organizations/{orgId}/notification-destinations/email)
+	CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateEmailNotificationDestinationParams)
+	// DeleteNotificationDestination Delete one of the authenticated user's notification destinations
+	// (DELETE /organizations/{orgId}/notification-destinations/{destinationId})
+	DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, destinationId DestinationIDPath, params DeleteNotificationDestinationParams)
+	// ListNotificationSubscriptions List the authenticated user's notification preferences in an organization
+	// (GET /organizations/{orgId}/notification-subscriptions)
+	ListNotificationSubscriptions(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
+	// UpsertNotificationSubscription Update notification preferences (severity, projects, quiet hours) for a user destination
+	// (PUT /organizations/{orgId}/notification-subscriptions/{destinationId})
+	UpsertNotificationSubscription(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, destinationId DestinationIDPath, params UpsertNotificationSubscriptionParams)
+	// ListOrganizationNotifications List redacted notification delivery history with cursor pagination
+	// (GET /organizations/{orgId}/notifications)
+	ListOrganizationNotifications(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationNotificationsParams)
+	// CreateTelegramNotificationLink Generate a single-use Telegram link token (10 min TTL)
+	// (POST /organizations/{orgId}/notifications/telegram/link)
+	CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateTelegramNotificationLinkParams)
+	// GetWhatsAppOptInStatus Get the authenticated user's latest WhatsApp opt-in status
+	// (GET /organizations/{orgId}/notifications/whatsapp/opt-in)
+	GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
+	// StartWhatsAppOptIn Start user-initiated WhatsApp opt-in (returns 6-digit code and wa.me link, max 5/day)
+	// (POST /organizations/{orgId}/notifications/whatsapp/opt-in)
+	StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params StartWhatsAppOptInParams)
 	// ListOrganizationProjects List active projects in the organization
 	// (GET /organizations/{orgId}/projects)
 	ListOrganizationProjects(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationProjectsParams)
@@ -1621,6 +1958,60 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 // UpdateOrganizationMember Update a member's role
 // (PATCH /organizations/{orgId}/members/{memberId})
 func (_ Unimplemented) UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, memberId MemberIDPath, params UpdateOrganizationMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNotificationDestinations List the authenticated user's notification destinations in an organization
+// (GET /organizations/{orgId}/notification-destinations)
+func (_ Unimplemented) ListNotificationDestinations(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateEmailNotificationDestination Create an encrypted email notification destination for the current user
+// (POST /organizations/{orgId}/notification-destinations/email)
+func (_ Unimplemented) CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateEmailNotificationDestinationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteNotificationDestination Delete one of the authenticated user's notification destinations
+// (DELETE /organizations/{orgId}/notification-destinations/{destinationId})
+func (_ Unimplemented) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, destinationId DestinationIDPath, params DeleteNotificationDestinationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNotificationSubscriptions List the authenticated user's notification preferences in an organization
+// (GET /organizations/{orgId}/notification-subscriptions)
+func (_ Unimplemented) ListNotificationSubscriptions(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpsertNotificationSubscription Update notification preferences (severity, projects, quiet hours) for a user destination
+// (PUT /organizations/{orgId}/notification-subscriptions/{destinationId})
+func (_ Unimplemented) UpsertNotificationSubscription(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, destinationId DestinationIDPath, params UpsertNotificationSubscriptionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListOrganizationNotifications List redacted notification delivery history with cursor pagination
+// (GET /organizations/{orgId}/notifications)
+func (_ Unimplemented) ListOrganizationNotifications(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationNotificationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateTelegramNotificationLink Generate a single-use Telegram link token (10 min TTL)
+// (POST /organizations/{orgId}/notifications/telegram/link)
+func (_ Unimplemented) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateTelegramNotificationLinkParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWhatsAppOptInStatus Get the authenticated user's latest WhatsApp opt-in status
+// (GET /organizations/{orgId}/notifications/whatsapp/opt-in)
+func (_ Unimplemented) GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartWhatsAppOptIn Start user-initiated WhatsApp opt-in (returns 6-digit code and wa.me link, max 5/day)
+// (POST /organizations/{orgId}/notifications/whatsapp/opt-in)
+func (_ Unimplemented) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params StartWhatsAppOptInParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3457,6 +3848,427 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMember(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListNotificationDestinations operation middleware
+func (siw *ServerInterfaceWrapper) ListNotificationDestinations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotificationDestinations(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEmailNotificationDestination operation middleware
+func (siw *ServerInterfaceWrapper) CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateEmailNotificationDestinationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEmailNotificationDestination(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNotificationDestination operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "destinationId" -------------
+	var destinationId DestinationIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "destinationId", chi.URLParam(r, "destinationId"), &destinationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "destinationId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteNotificationDestinationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNotificationDestination(w, r, orgId, destinationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotificationSubscriptions operation middleware
+func (siw *ServerInterfaceWrapper) ListNotificationSubscriptions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotificationSubscriptions(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpsertNotificationSubscription operation middleware
+func (siw *ServerInterfaceWrapper) UpsertNotificationSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "destinationId" -------------
+	var destinationId DestinationIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "destinationId", chi.URLParam(r, "destinationId"), &destinationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "destinationId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpsertNotificationSubscriptionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpsertNotificationSubscription(w, r, orgId, destinationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrganizationNotifications operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrganizationNotificationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationNotifications(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTelegramNotificationLink operation middleware
+func (siw *ServerInterfaceWrapper) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateTelegramNotificationLinkParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTelegramNotificationLink(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWhatsAppOptInStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWhatsAppOptInStatus(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartWhatsAppOptIn operation middleware
+func (siw *ServerInterfaceWrapper) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartWhatsAppOptInParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartWhatsAppOptIn(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationProjects operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationProjects(w http.ResponseWriter, r *http.Request) {
 
@@ -4681,6 +5493,33 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{orgId}/credentials/{credentialId}/rotate", wrapper.RotateOrganizationCredential)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/notification-destinations", wrapper.ListNotificationDestinations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/notification-destinations/email", wrapper.CreateEmailNotificationDestination)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/notification-destinations/{destinationId}", wrapper.DeleteNotificationDestination)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/notifications/telegram/link", wrapper.CreateTelegramNotificationLink)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/notifications/whatsapp/opt-in", wrapper.GetWhatsAppOptInStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/notifications/whatsapp/opt-in", wrapper.StartWhatsAppOptIn)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/notification-subscriptions", wrapper.ListNotificationSubscriptions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/organizations/{orgId}/notification-subscriptions/{destinationId}", wrapper.UpsertNotificationSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/notifications", wrapper.ListOrganizationNotifications)
 	})
 
 	return r

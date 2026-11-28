@@ -24,7 +24,9 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/Yhanko/vigia/internal/api"
 	"github.com/Yhanko/vigia/internal/modules/alerts"
+	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
@@ -594,6 +596,200 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		dispatchEvents(port.InboundEvent{Type: port.EventConnectionUp, Channel: port.ChannelWhatsApp, Provider: "electrosoftware"})
 		if healthMon.IsDegraded(port.ChannelWhatsApp) {
 			t.Fatal("expected HealthMonitor healthy after connection_up")
+		}
+	})
+
+	t.Run("6. CTO #66 HTTP API handler (destinations, telegram, whatsapp opt-in, subscriptions, history, isolation)", func(t *testing.T) {
+		fc := clock.NewFake(time.Now().UTC().Add(48 * time.Hour))
+		pepper := bytes.Repeat([]byte{0x44}, 32)
+		orgSvc, err := organizations.NewService(organizations.ServiceConfig{
+			Pool:  pool,
+			Clock: fc,
+		})
+		if err != nil {
+			t.Fatalf("organizations.NewService: %v", err)
+		}
+
+		// Create a second user in orgA to test owner-only isolation.
+		userB := uuid.New()
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO users (id, email, name, password_hash, status, email_verified_at)
+			VALUES ($1, 'other@example.com', 'Other User', 'hash', 'active', now())
+		`, userB); err != nil {
+			t.Fatalf("seed userB: %v", err)
+		}
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO memberships (id, organization_id, user_id, role, status)
+			VALUES ($1, $2, $3, 'member', 'active')
+		`, uuid.New(), orgA, userB); err != nil {
+			t.Fatalf("seed userB membership: %v", err)
+		}
+
+		h, err := notifications.NewHandler(notifications.HandlerConfig{
+			Pool:          pool,
+			Authorizer:    orgSvc,
+			Cipher:        enc,
+			AddressPepper: pepper,
+			DeliveryReceipts: map[port.Channel]bool{
+				port.ChannelEmail:    false,
+				port.ChannelWhatsApp: false,
+			},
+			BotUsername:          "vigia_test_bot",
+			WhatsAppSenderNumber: "+244900000000",
+			Clock:                fc,
+		})
+		if err != nil {
+			t.Fatalf("NewHandler: %v", err)
+		}
+
+		ctxUserA := identity.WithActiveSession(ctx, identity.ActiveSession{
+			ID:     uuid.NewString(),
+			UserID: userA.String(),
+		})
+		ctxUserB := identity.WithActiveSession(ctx, identity.ActiveSession{
+			ID:     uuid.NewString(),
+			UserID: userB.String(),
+		})
+
+		// 6a. Create email destination.
+		createBody := `{"name":"Alerta Email","email":"oncall@vigia.ao"}`
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgA.String()+"/notification-destinations/email", strings.NewReader(createBody)).WithContext(ctxUserA)
+		h.CreateEmailNotificationDestination(rec, req, orgA.String(), api.CreateEmailNotificationDestinationParams{})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create email dest: expected 201, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var createdDest api.NotificationDestinationResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &createdDest); err != nil {
+			t.Fatalf("decode created dest: %v", err)
+		}
+		if createdDest.Channel != api.NotificationDestinationResponseChannelEmail || createdDest.Status != api.NotificationDestinationResponseStatusActive {
+			t.Fatalf("unexpected created dest: %+v", createdDest)
+		}
+
+		// 6b. Cross-tenant isolation: userB (only member of orgA) requesting orgB -> 404.
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgB.String()+"/notification-destinations", nil).WithContext(ctxUserB)
+		h.ListNotificationDestinations(rec, req, orgB.String())
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("cross-tenant list destinations: expected 404, got %d", rec.Code)
+		}
+
+		// 6c. Non-owner isolation: userB in orgA cannot upsert subscription or delete userA's destination -> 404.
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPut, "/api/v1/organizations/"+orgA.String()+"/notification-subscriptions/"+createdDest.Id, strings.NewReader(`{"enabled":true}`)).WithContext(ctxUserB)
+		h.UpsertNotificationSubscription(rec, req, orgA.String(), createdDest.Id, api.UpsertNotificationSubscriptionParams{})
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("non-owner upsert subscription: expected 404, got %d", rec.Code)
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodDelete, "/api/v1/organizations/"+orgA.String()+"/notification-destinations/"+createdDest.Id, nil).WithContext(ctxUserB)
+		h.DeleteNotificationDestination(rec, req, orgA.String(), createdDest.Id, api.DeleteNotificationDestinationParams{})
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("non-owner delete destination: expected 404, got %d", rec.Code)
+		}
+
+		// 6d. Owner upserts subscription and lists subscriptions.
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPut, "/api/v1/organizations/"+orgA.String()+"/notification-subscriptions/"+createdDest.Id, strings.NewReader(`{"enabled":true}`)).WithContext(ctxUserA)
+		h.UpsertNotificationSubscription(rec, req, orgA.String(), createdDest.Id, api.UpsertNotificationSubscriptionParams{})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("owner upsert subscription: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgA.String()+"/notification-subscriptions", nil).WithContext(ctxUserA)
+		h.ListNotificationSubscriptions(rec, req, orgA.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list subscriptions: expected 200, got %d", rec.Code)
+		}
+		var subList api.NotificationSubscriptionListResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &subList); err != nil || len(subList.Items) == 0 {
+			t.Fatalf("expected non-empty subscriptions list, got %s", rec.Body.String())
+		}
+
+		// 6e. Telegram link generation.
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgA.String()+"/notifications/telegram/link", strings.NewReader(`{"purpose":"user_chat"}`)).WithContext(ctxUserA)
+		h.CreateTelegramNotificationLink(rec, req, orgA.String(), api.CreateTelegramNotificationLinkParams{})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("telegram link: expected 201, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var tgResp api.CreateTelegramLinkResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &tgResp); err != nil {
+			t.Fatalf("decode telegram link: %v", err)
+		}
+		if !strings.HasPrefix(tgResp.LinkUrl, "https://t.me/vigia_test_bot?start=") {
+			t.Fatalf("unexpected telegram deep link: %q", tgResp.LinkUrl)
+		}
+
+		// 6f. WhatsApp opt-in start + status + 5/day rate limit -> 429 with Retry-After.
+		for i := 1; i <= 5; i++ {
+			rec = httptest.NewRecorder()
+			req = httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgA.String()+"/notifications/whatsapp/opt-in", strings.NewReader(`{"phone":"+244923555666","name":"Meu WhatsApp"}`)).WithContext(ctxUserA)
+			h.StartWhatsAppOptIn(rec, req, orgA.String(), api.StartWhatsAppOptInParams{})
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("whatsapp opt-in #%d: expected 201, got %d (%s)", i, rec.Code, rec.Body.String())
+			}
+			var waResp api.StartWhatsAppOptInResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &waResp); err != nil {
+				t.Fatalf("decode wa opt-in: %v", err)
+			}
+			if len(waResp.Code) != 6 || !strings.Contains(waResp.WaLink, "https://wa.me/244900000000?text=") {
+				t.Fatalf("unexpected wa opt-in response: %+v", waResp)
+			}
+		}
+		// 6th request within 24h must return 429 with Retry-After!
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgA.String()+"/notifications/whatsapp/opt-in", strings.NewReader(`{"phone":"+244923555666"}`)).WithContext(ctxUserA)
+		h.StartWhatsAppOptIn(rec, req, orgA.String(), api.StartWhatsAppOptInParams{})
+		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+			t.Fatalf("whatsapp opt-in #6: expected 429 with Retry-After, got %d (Retry-After=%q)", rec.Code, rec.Header().Get("Retry-After"))
+		}
+
+		// Get WhatsApp opt-in status -> pending_verification.
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgA.String()+"/notifications/whatsapp/opt-in", nil).WithContext(ctxUserA)
+		h.GetWhatsAppOptInStatus(rec, req, orgA.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("wa opt-in status: expected 200, got %d", rec.Code)
+		}
+		var waStatus api.WhatsAppOptInStatusResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &waStatus); err != nil {
+			t.Fatalf("decode wa status: %v", err)
+		}
+		if waStatus.Status != api.WhatsAppOptInStatusResponseStatusPendingVerification {
+			t.Fatalf("expected pending_verification, got %q", waStatus.Status)
+		}
+
+		// 6g. Notification history with cursor pagination and ADR-018 displayStatus.
+		limit := 1
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgA.String()+"/notifications?limit=1", nil).WithContext(ctxUserA)
+		h.ListOrganizationNotifications(rec, req, orgA.String(), api.ListOrganizationNotificationsParams{Limit: &limit})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list notifications: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var hist api.NotificationHistoryPageResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &hist); err != nil {
+			t.Fatalf("decode history: %v", err)
+		}
+		if len(hist.Items) != 1 {
+			t.Fatalf("expected 1 item on page 1, got %d", len(hist.Items))
+		}
+		if hist.Items[0].DeliveryReceiptsSupported {
+			t.Fatalf("expected DeliveryReceiptsSupported=false for smtp/electrosoftware")
+		}
+		if hist.Items[0].Status == api.Sent && hist.Items[0].DisplayStatus != "enviado" {
+			t.Fatalf("expected DisplayStatus='enviado' for sent without receipts, got %q", hist.Items[0].DisplayStatus)
+		}
+
+		// 6h. Owner deletes destination.
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodDelete, "/api/v1/organizations/"+orgA.String()+"/notification-destinations/"+createdDest.Id, nil).WithContext(ctxUserA)
+		h.DeleteNotificationDestination(rec, req, orgA.String(), createdDest.Id, api.DeleteNotificationDestinationParams{})
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("owner delete destination: expected 204, got %d (%s)", rec.Code, rec.Body.String())
 		}
 	})
 }

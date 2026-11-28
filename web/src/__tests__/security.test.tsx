@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { IssueDetailCard } from "../components/IssuesView";
 import {
   formatDeliveryStatusLabel,
@@ -95,13 +96,35 @@ describe("TASKS 2.8 Frontend Security Gates", () => {
     fetchSpy.mockRestore();
   });
 
-  it("enforces ADR-018 UI wording ('Enviado', never 'Entregue') and phone masking", () => {
-    expect(formatDeliveryStatusLabel("sent")).toBe("Enviado");
+  it("enforces ADR-018 UI wording ('Enviado', never 'Entregue') and fetches real notification API endpoints", async () => {
+    expect(formatDeliveryStatusLabel("sent", false)).toBe("Enviado");
     expect(maskPhoneDisplay("+244923456123")).toBe("+2449 ••• ••• 123");
 
-    const { container } = render(<NotificationsView orgId="org-1" />);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+      const s = String(url);
+      if (s.includes("/notifications/whatsapp/opt-in")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "none" }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ items: [] }), { status: 200 }),
+      );
+    });
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <NotificationsView orgId="org-1" />
+      </QueryClientProvider>,
+    );
+
     const text = container.textContent ?? "";
     expect(text).toContain("Enviado");
     expect(text.toLowerCase()).not.toContain("entregue");
+    expect(fetchSpy).toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });
