@@ -375,7 +375,7 @@
   - [x] Scrubbing no servidor **antes** de enfileirar, independentemente do `send_default_pii` do SDK
   - [x] Tenant/projecto/ambiente derivados **só** da chave DSN validada
 
-### 2.3 Processamento: issues, agrupamento e privacidade *(implementado conforme ADR-003 §7.4 e CTO #43)*
+### 2.3 Processamento: issues, agrupamento e privacidade *(`[~]` implementado; alterações pedidas pelo CTO em 2026-11-28: pendentes #46–#55)*
 - [x] Migrations `issues`, `issue_events` e `issue_event_ids` (`00012_issues_and_events.sql`): `issue_events` em hypertable TimescaleDB com chunks diários no schema privado `vigia_event_chunks` (`REVOKE ALL FROM PUBLIC`), RLS `ENABLE` + `FORCE`, sem columnstore, `payload`/`tags` em TOAST `lz4` (ADR-003 §7.4, CTO #43)
 - [x] Fingerprint `v1` (`internal/modules/issues/grouping.go`): tipo de excepção + frames `in_app` normalizados (sem caminhos absolutos, sem hashes de build JS, sem números de linha/coluna), fallback para mensagem normalizada (UUIDs, hex, números, emails, IPs, query strings), suporte a `fingerprint` customizado com `{{ default }}` (ADR-017 §3.9)
 - [x] Lifecycle `unresolved | resolved | ignored` com **regressão** (`resolved` → `regressed` se `received_at > resolved_at`; `ignored` nunca reabre) + worker River `ingestion.process_error_event` registado em `cmd/vigia` (CTO #42)

@@ -157,3 +157,6 @@ Testado pelo CTO com ligações novas, no `timescale/timescaledb:2.32.1-pg18`: c
 
 O `drop_chunks` como dono continua a funcionar. Rejeitados: o particionamento nativo (troca o TimescaleDB por manutenção de partições à mão, sem ganho) e o `EVENT TRIGGER` que aplica RLS a cada chunk (mais peças móveis, para o mesmo resultado).
 
+### 7.5 Nota de 2026-11-28: estado do issue
+Aceite na revisão da 2.3: `issues.status` usa `unresolved | resolved | ignored | regressed`, sem `substatus`. A transição `resolved → regressed` é devolvida explicitamente pelo `worker` (pendente CTO #50), porque é ela que dispara os alertas de regressão da 2.4.
+
