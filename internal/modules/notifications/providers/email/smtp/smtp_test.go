@@ -2,6 +2,7 @@ package smtp_test
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"strings"
@@ -149,5 +150,24 @@ func TestSMTPLoadConfigValidation(t *testing.T) {
 	}
 	if cfg.From != "alertas@vigia.ao" || !cfg.RequireSTARTTLS || !strings.Contains(cfg.URL, "user%40example.com:smtp-pass-secret@") {
 		t.Fatalf("unexpected smtp config: %+v", cfg)
+	}
+}
+
+func TestSMTPMandatorySTARTTLSRefusesPlaintextDowngrade(t *testing.T) {
+	url := startFakeSMTP(t, "250 OK", 0)
+	s, err := smtp.New(smtp.Config{URL: url, From: "alertas@vigia.ao", RequireSTARTTLS: true})
+	if err != nil {
+		t.Fatalf("smtp.New: %v", err)
+	}
+	_, err = s.Send(context.Background(), port.Destination{
+		Channel: port.ChannelEmail,
+		Address: "alice@example.com",
+	}, porttest.SampleMessage())
+	if err == nil {
+		t.Fatal("ADR-019 §3.1: expected failure when server does not support STARTTLS and RequireSTARTTLS=true")
+	}
+	class, code, _ := port.ClassifyError(err)
+	if class != port.ErrClassPermanent || code != "smtp_starttls_required" {
+		t.Fatalf("expected permanent/smtp_starttls_required, got %s/%s (%v)", class, code, err)
 	}
 }

@@ -6,6 +6,7 @@ package smtp
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -91,13 +92,16 @@ func LoadConfig(getenv func(string) string, readSecret func(string) (string, err
 }
 
 // Sender sends multipart/alternative (text/plain + text/html) emails over SMTP
-// with header-injection protection and classified error handling (ADR-020).
+// with header-injection protection, optional mandatory STARTTLS (ADR-019 §3.1),
+// and classified error handling (ADR-020).
 type Sender struct {
-	addr     string
-	host     string
-	from     string
-	auth     netsmtp.Auth
-	dialTime time.Duration
+	addr            string
+	host            string
+	scheme          string
+	from            string
+	auth            netsmtp.Auth
+	dialTime        time.Duration
+	requireSTARTTLS bool
 }
 
 // New constructs an SMTP port.Sender from Config.
@@ -131,11 +135,13 @@ func New(cfg Config) (*Sender, error) {
 		dialTime = defaultDialTime
 	}
 	return &Sender{
-		addr:     net.JoinHostPort(host, portNum),
-		host:     host,
-		from:     cleanFrom,
-		auth:     auth,
-		dialTime: dialTime,
+		addr:            net.JoinHostPort(host, portNum),
+		host:            host,
+		scheme:          u.Scheme,
+		from:            cleanFrom,
+		auth:            auth,
+		dialTime:        dialTime,
+		requireSTARTTLS: cfg.RequireSTARTTLS,
 	}, nil
 }
 
@@ -174,6 +180,11 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 	fmt.Fprintf(&b, "To: %s\r\n", to)
 	fmt.Fprintf(&b, "Subject: %s\r\n", subject)
 	fmt.Fprintf(&b, "Message-ID: %s\r\n", msgID)
+	fmt.Fprintf(&b, "X-Mailin-Tag: alert\r\n")
+	if unsubURL := port.SanitizeHeaderValue(msg.Metadata["unsubscribe_url"]); unsubURL != "" {
+		fmt.Fprintf(&b, "List-Unsubscribe: <%s>\r\n", unsubURL)
+		fmt.Fprintf(&b, "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n")
+	}
 	fmt.Fprintf(&b, "MIME-Version: 1.0\r\n")
 	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary)
 	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n", boundary, msg.TextBody)
@@ -181,7 +192,19 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 	fmt.Fprintf(&b, "--%s--\r\n", boundary)
 
 	dialer := &net.Dialer{Timeout: s.dialTime}
-	conn, err := dialer.DialContext(ctx, "tcp", s.addr)
+	var (
+		conn net.Conn
+		err  error
+	)
+	if s.scheme == "smtps" {
+		tlsDialer := &tls.Dialer{
+			NetDialer: dialer,
+			Config:    &tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12},
+		}
+		conn, err = tlsDialer.DialContext(ctx, "tcp", s.addr)
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp", s.addr)
+	}
 	if err != nil {
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "smtp_dial_error"}
 	}
@@ -205,6 +228,16 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 		return port.SendResult{}, classifySMTPError(err)
 	}
 	defer func() { _ = client.Close() }()
+
+	// ADR-019 §3.1: mandatory STARTTLS without plaintext downgrade when configured.
+	if s.scheme != "smtps" && s.requireSTARTTLS {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassPermanent, Code: "smtp_starttls_required"}
+		}
+		if err := client.StartTLS(&tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12}); err != nil {
+			return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "smtp_starttls_failed"}
+		}
+	}
 
 	if s.auth != nil {
 		if err := client.Auth(s.auth); err != nil {

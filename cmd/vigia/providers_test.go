@@ -94,6 +94,20 @@ func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T)
 	if _, err := reg.BuildSenders(cfgNoToken, mapEnv(tgEnv, nil)); err == nil {
 		t.Fatal("expected BuildSenders to fail when TELEGRAM_PROVIDER=botapi has no token")
 	}
+
+	// Enabling EMAIL_EVENTS_PROVIDER=brevo requires BREVO_WEBHOOK_TOKEN_FILE.
+	brevoEnv := map[string]string{"EMAIL_EVENTS_PROVIDER": "brevo"}
+	cfgBrevo, err := config.LoadFrom(func(k string) string { return brevoEnv[k] })
+	if err != nil {
+		t.Fatalf("config.LoadFrom(brevo): %v", err)
+	}
+	if _, err := reg.BuildInboundHandlers(cfgBrevo, mapEnv(brevoEnv, nil)); err == nil {
+		t.Fatal("expected BuildInboundHandlers to fail when EMAIL_EVENTS_PROVIDER=brevo has no token")
+	}
+	ihs, err := reg.BuildInboundHandlers(cfgBrevo, mapEnv(brevoEnv, map[string]string{"BREVO_WEBHOOK_TOKEN_FILE": "brevo-tok"}))
+	if err != nil || len(ihs) != 1 || ihs[0].Route() != "/integrations/email/brevo/events" {
+		t.Fatalf("BuildInboundHandlers(brevo): handlers=%v err=%v", ihs, err)
+	}
 }
 
 type customConfigFakeSender struct {

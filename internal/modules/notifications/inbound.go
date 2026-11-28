@@ -32,7 +32,7 @@ import (
 
 const (
 	telegramLinkTokenTTL = 10 * time.Minute // business-defaults.md §2
-	inboundMaxBodyBytes  = 64 * 1024        // 64 KiB
+	inboundMaxBodyBytes  = 256 * 1024       // 256 KiB (ADR-018 §3.5, ADR-019 §3.4)
 	inboundRatePerMin    = 120              // business-defaults.md §4
 )
 

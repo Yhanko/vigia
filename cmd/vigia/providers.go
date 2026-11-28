@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/brevo"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/smtp"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/telegram/botapi"
 	"github.com/Yhanko/vigia/internal/platform/config"
@@ -72,6 +73,13 @@ func defaultProviderRegistry() *ProviderRegistry {
 			return nil, err
 		}
 		return smtp.New(c)
+	})
+	r.RegisterEmailEventsInbound("brevo", func(env ProviderEnv) (port.InboundHandler, error) {
+		c, err := brevo.LoadConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		return brevo.NewInbound(c)
 	})
 
 	r.RegisterTelegramSender("botapi", func(env ProviderEnv) (port.Sender, error) {
