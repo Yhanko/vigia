@@ -474,35 +474,54 @@ func (q *Queries) UpdateIssueStatus(ctx context.Context, arg UpdateIssueStatusPa
 }
 
 const upsertIssue = `-- name: UpsertIssue :one
-INSERT INTO issues (
-    id, organization_id, project_id, fingerprint, grouping_version,
-    title, culprit, level, status, first_seen, last_seen,
-    event_count, affected_users_estimate, last_environment, last_release,
-    created_at, updated_at
-) VALUES (
-    $1, $2, $3, $4, $5,
-    $6, $7, $8, 'unresolved', $9, $10,
-    1, $11, $12, $13,
-    $10, $10
+WITH prev AS (
+    SELECT issues.status
+    FROM issues
+    WHERE issues.organization_id = $2
+      AND issues.project_id = $3
+      AND issues.fingerprint = $4
+    FOR UPDATE
+),
+upserted AS (
+    INSERT INTO issues (
+        id, organization_id, project_id, fingerprint, grouping_version,
+        title, culprit, level, status, first_seen, last_seen,
+        event_count, affected_users_estimate, last_environment, last_release,
+        created_at, updated_at
+    ) VALUES (
+        $1, $2, $3, $4, $5,
+        $6, $7, $8, 'unresolved', $9, $10,
+        1, $11, $12, $13,
+        $10, $10
+    )
+    ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
+        last_seen = GREATEST(issues.last_seen, EXCLUDED.last_seen),
+        event_count = issues.event_count + 1,
+        affected_users_estimate = issues.affected_users_estimate + EXCLUDED.affected_users_estimate,
+        last_environment = EXCLUDED.last_environment,
+        last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
+        level = EXCLUDED.level,
+        status = CASE
+            WHEN issues.status = 'resolved'
+             AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
+            THEN 'regressed'
+            ELSE issues.status
+        END,
+        updated_at = EXCLUDED.updated_at
+    RETURNING id, organization_id, project_id, fingerprint, grouping_version,
+              title, culprit, level, status, assigned_to, first_seen, last_seen,
+              resolved_at, event_count, affected_users_estimate,
+              last_environment, last_release, created_at, updated_at,
+              (xmax = 0) AS is_new
 )
-ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
-    last_seen = GREATEST(issues.last_seen, EXCLUDED.last_seen),
-    event_count = issues.event_count + 1,
-    affected_users_estimate = issues.affected_users_estimate + EXCLUDED.affected_users_estimate,
-    last_environment = EXCLUDED.last_environment,
-    last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
-    level = EXCLUDED.level,
-    status = CASE
-        WHEN issues.status = 'resolved'
-         AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
-        THEN 'regressed'
-        ELSE issues.status
-    END,
-    updated_at = EXCLUDED.updated_at
-RETURNING id, organization_id, project_id, fingerprint, grouping_version,
-          title, culprit, level, status, assigned_to, first_seen, last_seen,
-          resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at
+SELECT
+    u.id, u.organization_id, u.project_id, u.fingerprint, u.grouping_version,
+    u.title, u.culprit, u.level, u.status, u.assigned_to, u.first_seen, u.last_seen,
+    u.resolved_at, u.event_count, u.affected_users_estimate,
+    u.last_environment, u.last_release, u.created_at, u.updated_at,
+    u.is_new::boolean AS is_new,
+    (NOT u.is_new AND COALESCE((SELECT p.status FROM prev p), '') = 'resolved' AND u.status = 'regressed')::boolean AS regressed
+FROM upserted u
 `
 
 type UpsertIssueParams struct {
@@ -521,7 +540,31 @@ type UpsertIssueParams struct {
 	LastRelease           string             `json:"last_release"`
 }
 
-func (q *Queries) UpsertIssue(ctx context.Context, arg UpsertIssueParams) (Issue, error) {
+type UpsertIssueRow struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	Fingerprint           []byte             `json:"fingerprint"`
+	GroupingVersion       string             `json:"grouping_version"`
+	Title                 string             `json:"title"`
+	Culprit               string             `json:"culprit"`
+	Level                 string             `json:"level"`
+	Status                string             `json:"status"`
+	AssignedTo            pgtype.UUID        `json:"assigned_to"`
+	FirstSeen             pgtype.Timestamptz `json:"first_seen"`
+	LastSeen              pgtype.Timestamptz `json:"last_seen"`
+	ResolvedAt            pgtype.Timestamptz `json:"resolved_at"`
+	EventCount            int64              `json:"event_count"`
+	AffectedUsersEstimate int64              `json:"affected_users_estimate"`
+	LastEnvironment       string             `json:"last_environment"`
+	LastRelease           string             `json:"last_release"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	IsNew                 bool               `json:"is_new"`
+	Regressed             bool               `json:"regressed"`
+}
+
+func (q *Queries) UpsertIssue(ctx context.Context, arg UpsertIssueParams) (UpsertIssueRow, error) {
 	row := q.db.QueryRow(ctx, upsertIssue,
 		arg.ID,
 		arg.OrganizationID,
@@ -537,7 +580,7 @@ func (q *Queries) UpsertIssue(ctx context.Context, arg UpsertIssueParams) (Issue
 		arg.LastEnvironment,
 		arg.LastRelease,
 	)
-	var i Issue
+	var i UpsertIssueRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -558,6 +601,8 @@ func (q *Queries) UpsertIssue(ctx context.Context, arg UpsertIssueParams) (Issue
 		&i.LastRelease,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsNew,
+		&i.Regressed,
 	)
 	return i, err
 }

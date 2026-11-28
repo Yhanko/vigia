@@ -58,6 +58,7 @@ type ProcessResult struct {
 	IssueID   string
 	EventID   string
 	Duplicate bool
+	IsNew     bool
 	Regressed bool
 }
 
@@ -231,7 +232,8 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		}
 
 		res.IssueID = issRow.ID.String()
-		res.Regressed = issRow.Status == "regressed"
+		res.IsNew = issRow.IsNew
+		res.Regressed = issRow.Regressed
 		return nil
 	})
 	return res, err

@@ -143,10 +143,10 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 			Payload:        payload,
 		}
 
-		// Run #1: creates issue with event_count = 1.
+		// Run #1: creates issue with event_count = 1, IsNew=true, Regressed=false (CTO #50).
 		res1, err := svc.ProcessErrorEvent(ctx, args1)
-		if err != nil || res1.Duplicate || res1.IssueID == "" {
-			t.Fatalf("run 1: res=%+v err=%v", res1, err)
+		if err != nil || res1.Duplicate || res1.IssueID == "" || !res1.IsNew || res1.Regressed {
+			t.Fatalf("run 1: expected IsNew=true Regressed=false, got res=%+v err=%v", res1, err)
 		}
 		// Run #2 (exact same event_id): durable dedup -> Duplicate=true, event_count stays 1!
 		res2, err := svc.ProcessErrorEvent(ctx, args1)
@@ -169,7 +169,9 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 			t.Fatalf("orgB GetIssue with orgA issueID: expected ErrNotFound, got %v", err)
 		}
 
-		// Resolve issue, then send a newer event -> MUST reopen as "regressed"!
+		// Resolve issue, then send TWO newer events (CTO #50):
+		// ONLY the first event MUST have Regressed=true (and IsNew=false);
+		// the second event MUST have Regressed=false (and IsNew=false).
 		if _, err := svc.UpdateStatus(ctx, tidA, actorA, res1.IssueID, "resolved"); err != nil {
 			t.Fatalf("resolve issue: %v", err)
 		}
@@ -177,12 +179,19 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		args2.EventID = "10000000000000000000000000000002"
 		args2.ReceivedAt = now.Add(5 * time.Minute)
 		res3, err := svc.ProcessErrorEvent(ctx, args2)
-		if err != nil || !res3.Regressed || res3.IssueID != res1.IssueID {
-			t.Fatalf("expected regression on same issue, got res=%+v err=%v", res3, err)
+		if err != nil || !res3.Regressed || res3.IsNew || res3.IssueID != res1.IssueID {
+			t.Fatalf("CTO #50: expected Regressed=true IsNew=false on transition, got res=%+v err=%v", res3, err)
+		}
+		args2b := args1
+		args2b.EventID = "1000000000000000000000000000002b"
+		args2b.ReceivedAt = now.Add(6 * time.Minute)
+		res3b, err := svc.ProcessErrorEvent(ctx, args2b)
+		if err != nil || res3b.Regressed || res3b.IsNew || res3b.IssueID != res1.IssueID {
+			t.Fatalf("CTO #50: expected Regressed=false IsNew=false on 2nd event after regression, got res=%+v err=%v", res3b, err)
 		}
 		iss, _ = svc.GetIssue(ctx, tidA, actorA, res1.IssueID)
-		if iss.Status != "regressed" || iss.EventCount != 2 {
-			t.Fatalf("expected regressed with count=2, got %+v", iss)
+		if iss.Status != "regressed" || iss.EventCount != 3 {
+			t.Fatalf("expected regressed with count=3, got %+v", iss)
 		}
 
 		// Ignore issue, then send a newer event -> MUST stay "ignored"!
@@ -192,12 +201,13 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		args3 := args1
 		args3.EventID = "10000000000000000000000000000003"
 		args3.ReceivedAt = now.Add(10 * time.Minute)
-		if _, err := svc.ProcessErrorEvent(ctx, args3); err != nil {
-			t.Fatalf("event on ignored issue: %v", err)
+		res4, err := svc.ProcessErrorEvent(ctx, args3)
+		if err != nil || res4.Regressed || res4.IsNew {
+			t.Fatalf("event on ignored issue: expected Regressed=false IsNew=false, got res=%+v err=%v", res4, err)
 		}
 		iss, _ = svc.GetIssue(ctx, tidA, actorA, res1.IssueID)
-		if iss.Status != "ignored" || iss.EventCount != 3 {
-			t.Fatalf("ignored issue must stay ignored with count=3, got %+v", iss)
+		if iss.Status != "ignored" || iss.EventCount != 4 {
+			t.Fatalf("ignored issue must stay ignored with count=4, got %+v", iss)
 		}
 
 		// CTO #48: Assign MUST validate active membership inside WithTenantTx.

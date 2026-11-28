@@ -107,7 +107,7 @@ type Querier interface {
 	UpdateUserMFALastUsedStep(ctx context.Context, arg UpdateUserMFALastUsedStepParams) (int64, error)
 	UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error
-	UpsertIssue(ctx context.Context, arg UpsertIssueParams) (Issue, error)
+	UpsertIssue(ctx context.Context, arg UpsertIssueParams) (UpsertIssueRow, error)
 	UpsertUsageAggregate(ctx context.Context, arg UpsertUsageAggregateParams) error
 }
 
