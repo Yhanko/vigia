@@ -12,8 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
@@ -33,26 +31,8 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	pgContainer, err := testcontainers.Run(ctx, timescaleImage,
-		testcontainers.WithEnv(map[string]string{
-			"POSTGRES_USER":     "vigia_admin",
-			"POSTGRES_PASSWORD": "test_admin_password",
-			"POSTGRES_DB":       "vigia",
-			"NO_TS_TUNE":        "true",
-		}),
-		testcontainers.WithExposedPorts("5432/tcp"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(90*time.Second),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start timescaledb: %v", err)
-	}
-	defer func() { _ = testcontainers.TerminateContainer(pgContainer) }()
-
-	pgHost, _ := pgContainer.Host(ctx)
-	pgPort, _ := pgContainer.MappedPort(ctx, "5432/tcp")
-	adminDSN := "postgres://vigia_admin:test_admin_password@" + pgHost + ":" + pgPort.Port() + "/vigia?sslmode=disable"
+	_, pgHost, pgPort := startTimescaleContainer(ctx, t)
+	adminDSN := "postgres://vigia_admin:test_admin_password@" + pgHost + ":" + pgPort + "/vigia?sslmode=disable"
 
 	if err := database.EnsureRoles(ctx, adminDSN, "test_app_password"); err != nil {
 		t.Fatalf("EnsureRoles: %v", err)
@@ -67,7 +47,7 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 	}
 	defer adminPool.Close()
 
-	appDSN := "postgres://vigia_app:test_app_password@" + pgHost + ":" + pgPort.Port() + "/vigia?sslmode=disable"
+	appDSN := "postgres://vigia_app:test_app_password@" + pgHost + ":" + pgPort + "/vigia?sslmode=disable"
 	pool, err := database.NewPool(ctx, appDSN, database.PoolOptions{MaxConns: 8, StatementTimeout: 10 * time.Second})
 	if err != nil {
 		t.Fatalf("app pool: %v", err)

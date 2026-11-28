@@ -20,6 +20,42 @@ import (
 
 const timescaleImage = "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94"
 
+// startTimescaleContainer starts an ephemeral TimescaleDB container for integration tests
+// with --nosync initdb (avoids 40s+ WSL2/CI fsync stalls) and an explicit 2-minute deadline
+// on both log readiness and TCP port listening (CTO #55).
+func startTimescaleContainer(ctx context.Context, t *testing.T) (testcontainers.Container, string, string) {
+	t.Helper()
+	pgContainer, err := testcontainers.Run(ctx, timescaleImage,
+		testcontainers.WithEnv(map[string]string{
+			"POSTGRES_USER":        "vigia_admin",
+			"POSTGRES_PASSWORD":    "test_admin_password",
+			"POSTGRES_DB":          "vigia",
+			"POSTGRES_INITDB_ARGS": "--nosync",
+			"NO_TS_TUNE":           "true",
+		}),
+		testcontainers.WithExposedPorts("5432/tcp"),
+		testcontainers.WithWaitStrategyAndDeadline(
+			2*time.Minute,
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(2*time.Minute),
+			wait.ForListeningPort("5432/tcp").WithStartupTimeout(2*time.Minute),
+		),
+	)
+	if err != nil {
+		t.Fatalf("start timescaledb: %v", err)
+	}
+	t.Cleanup(func() { _ = testcontainers.TerminateContainer(pgContainer) })
+
+	pgHost, err := pgContainer.Host(ctx)
+	if err != nil {
+		t.Fatalf("timescaledb host: %v", err)
+	}
+	pgPort, err := pgContainer.MappedPort(ctx, "5432/tcp")
+	if err != nil {
+		t.Fatalf("timescaledb port: %v", err)
+	}
+	return pgContainer, pgHost, pgPort.Port()
+}
+
 // TestHypertableRLSAndPrivateChunkSchema_CTO43 verifies ADR-003 §6.1 & §7.4 (CTO #43)
 // using fresh vigia_app connections (never SET ROLE):
 //   - (a) issue_events is a 1-day hypertable with ENABLE+FORCE RLS and NO columnstore
@@ -34,26 +70,8 @@ func TestHypertableRLSAndPrivateChunkSchema_CTO43(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	pgContainer, err := testcontainers.Run(ctx, timescaleImage,
-		testcontainers.WithEnv(map[string]string{
-			"POSTGRES_USER":     "vigia_admin",
-			"POSTGRES_PASSWORD": "test_admin_password",
-			"POSTGRES_DB":       "vigia",
-			"NO_TS_TUNE":        "true",
-		}),
-		testcontainers.WithExposedPorts("5432/tcp"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(90*time.Second),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start timescaledb: %v", err)
-	}
-	defer func() { _ = testcontainers.TerminateContainer(pgContainer) }()
-
-	pgHost, _ := pgContainer.Host(ctx)
-	pgPort, _ := pgContainer.MappedPort(ctx, "5432/tcp")
-	adminDSN := "postgres://vigia_admin:test_admin_password@" + pgHost + ":" + pgPort.Port() + "/vigia?sslmode=disable"
+	_, pgHost, pgPort := startTimescaleContainer(ctx, t)
+	adminDSN := "postgres://vigia_admin:test_admin_password@" + pgHost + ":" + pgPort + "/vigia?sslmode=disable"
 
 	if err := database.EnsureRoles(ctx, adminDSN, "test_app_password"); err != nil {
 		t.Fatalf("EnsureRoles: %v", err)
@@ -69,7 +87,7 @@ func TestHypertableRLSAndPrivateChunkSchema_CTO43(t *testing.T) {
 	defer adminPool.Close()
 
 	// Fresh connection pool directly as vigia_app (no SET ROLE).
-	appDSN := "postgres://vigia_app:test_app_password@" + pgHost + ":" + pgPort.Port() + "/vigia?sslmode=disable"
+	appDSN := "postgres://vigia_app:test_app_password@" + pgHost + ":" + pgPort + "/vigia?sslmode=disable"
 	appPool, err := database.NewPool(ctx, appDSN, database.PoolOptions{MaxConns: 8, StatementTimeout: 10 * time.Second})
 	if err != nil {
 		t.Fatalf("app pool: %v", err)
