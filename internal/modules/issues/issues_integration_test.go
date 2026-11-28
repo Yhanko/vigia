@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
@@ -215,6 +216,24 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		unassigned, err := svc.Assign(ctx, tidA, actorA, res1.IssueID, "")
 		if err != nil || unassigned.AssignedTo != nil {
 			t.Fatalf("CTO #48: unassign issue: got %+v err=%v", unassigned, err)
+		}
+
+		// CTO #49: composite FKs on issues and issue_event_ids MUST reject cross-org project_id (SQLSTATE 23503).
+		_, fkErr1 := adminPool.Exec(ctx, `
+			INSERT INTO issues (id, organization_id, project_id, fingerprint, title, first_seen, last_seen)
+			VALUES ($1, $2, $3, decode(repeat('aa', 32), 'hex'), 'Cross-org FK test', now(), now())
+		`, uuid.New(), orgA, projB)
+		var pgErr1 *pgconn.PgError
+		if !errors.As(fkErr1, &pgErr1) || pgErr1.Code != "23503" {
+			t.Fatalf("CTO #49: expected FK violation 23503 inserting issue with (orgA, projB), got %v", fkErr1)
+		}
+		_, fkErr2 := adminPool.Exec(ctx, `
+			INSERT INTO issue_event_ids (organization_id, project_id, event_id, received_at)
+			VALUES ($1, $2, repeat('a', 32), now())
+		`, orgA, projB)
+		var pgErr2 *pgconn.PgError
+		if !errors.As(fkErr2, &pgErr2) || pgErr2.Code != "23503" {
+			t.Fatalf("CTO #49: expected FK violation 23503 inserting issue_event_ids with (orgA, projB), got %v", fkErr2)
 		}
 	})
 

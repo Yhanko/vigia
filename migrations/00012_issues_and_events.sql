@@ -13,7 +13,7 @@ GRANT USAGE, CREATE ON SCHEMA vigia_event_chunks TO vigia_definer;
 CREATE TABLE issues (
     id                      UUID PRIMARY KEY,
     organization_id         UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    project_id              UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id              UUID NOT NULL,
     fingerprint             BYTEA NOT NULL CHECK (octet_length(fingerprint) = 32),
     grouping_version        TEXT NOT NULL DEFAULT 'v1',
     title                   TEXT NOT NULL CHECK (btrim(title) <> ''),
@@ -32,6 +32,8 @@ CREATE TABLE issues (
     last_release            TEXT NOT NULL DEFAULT '',
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (organization_id, project_id) REFERENCES projects (organization_id, id) ON DELETE CASCADE,
+    UNIQUE (organization_id, id),
     UNIQUE (organization_id, project_id, fingerprint)
 ) WITH (fillfactor = 80);
 
@@ -91,10 +93,11 @@ CREATE POLICY issue_events_tenant_isolation ON issue_events
 -- Durable 7-day deduplication table (ADR-003 §3.4, ADR-009 §3.5).
 CREATE TABLE issue_event_ids (
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    project_id      UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id      UUID NOT NULL,
     event_id        TEXT NOT NULL CHECK (length(event_id) = 32),
     received_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (organization_id, project_id, event_id)
+    PRIMARY KEY (organization_id, project_id, event_id),
+    FOREIGN KEY (organization_id, project_id) REFERENCES projects (organization_id, id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_issue_event_ids_received_at ON issue_event_ids (received_at);
