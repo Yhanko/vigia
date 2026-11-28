@@ -398,13 +398,13 @@
 - [ ] Releases: lista por projecto, `first_seen` por release, regressão por release
 
 ### 2.5 Alertas de erro
-- [ ] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
-- [ ] Tipos de regra no MVP: **novo issue**, **regressão**, **pico** (N eventos em M minutos para um issue ou projecto); filtros por ambiente, nível mínimo e tags (§7.8)
-- [ ] "Novo issue" e "regressão" avaliados no `worker` na mesma transacção que cria/reabre o issue, com escrita na **outbox** (§4.3); "pico" avaliado pelo `scheduler` com janela deslizante
-- [ ] Anti-ruído obrigatório (o WhatsApp custa dinheiro): cooldown por issue e regra, máximo de notificações por destino por hora, digest para picos repetidos, issues `ignored` nunca notificam (§7.5)
-- [ ] CRUD `GET|POST /projects/:id/alert-rules`, `GET|PATCH|DELETE /alert-rules/:id`, `POST /alert-rules/:id/test` (envia notificação de teste)
-- [ ] Regras por defeito criadas com o projecto: "novo issue em produção → email ao owner"
-- [ ] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
+- [x] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
+- [x] Tipos de regra no MVP: **novo issue**, **regressão**, **pico** (N eventos em M minutos para um issue ou projecto); filtros por ambiente, nível mínimo e tags (§7.8)
+- [x] "Novo issue" e "regressão" avaliados no `worker` na mesma transacção que cria/reabre o issue, com escrita na **outbox** (§4.3); "pico" avaliado pelo `scheduler` com janela deslizante
+- [x] Anti-ruído obrigatório (o WhatsApp custa dinheiro): cooldown por issue e regra, máximo de notificações por destino por hora, digest para picos repetidos, issues `ignored` nunca notificam (§7.5)
+- [x] CRUD `GET|POST /projects/:id/alert-rules`, `GET|PATCH|DELETE /alert-rules/:id`, `POST /alert-rules/:id/test` (envia notificação de teste)
+- [x] Regras por defeito criadas com o projecto: "novo issue em produção → email ao owner"
+- [x] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
 
 ### 2.6 Motor de notificações
 - [ ] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3)
