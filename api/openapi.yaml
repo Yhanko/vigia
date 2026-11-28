@@ -638,6 +638,333 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/issues:
+    get:
+      operationId: listProjectIssues
+      summary: List grouped error issues in a project with filters and cursor pagination
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [unresolved, resolved, ignored, regressed]
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: release
+          in: query
+          schema:
+            type: string
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum: [fatal, error, warning, info, debug]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated project issues
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/issues/{issueId}:
+    get:
+      operationId: getOrganizationIssue
+      summary: Get a single grouped issue by ID
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+      responses:
+        "200":
+          description: Issue details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteOrganizationIssue
+      summary: Permanently delete an issue and all its stored events
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Issue and events deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/issues/{issueId}/events:
+    get:
+      operationId: listIssueEvents
+      summary: List stored events for an issue (cursor paginated)
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated issue events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueEventListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/issues/{issueId}/resolve:
+    post:
+      operationId: resolveOrganizationIssue
+      summary: Mark an issue as resolved
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Issue resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/issues/{issueId}/ignore:
+    post:
+      operationId: ignoreOrganizationIssue
+      summary: Mark an issue as ignored (never reopens automatically)
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Issue ignored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/issues/{issueId}/unresolve:
+    post:
+      operationId: unresolveOrganizationIssue
+      summary: Reopen an issue as unresolved
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Issue unresolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/issues/{issueId}/assign:
+    post:
+      operationId: assignOrganizationIssue
+      summary: Assign or unassign an issue
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignIssueRequest"
+      responses:
+        "200":
+          description: Issue assignment updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: Assignee is not an active member of the organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/usage:
+    get:
+      operationId: getOrganizationUsage
+      summary: Get current quota usage for the organization (UTC day and month)
+      security:
+        - sessionCookie: []
+      tags:
+        - organizations
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Current usage summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationUsageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/quotas:
+    get:
+      operationId: getOrganizationQuotas
+      summary: Get the organization's plan limits and retention configuration
+      security:
+        - sessionCookie: []
+      tags:
+        - organizations
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Plan limits and quotas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationQuotasResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/transfer-ownership:
     post:
       operationId: transferOrganizationOwnership
@@ -1410,6 +1737,15 @@ components:
       in: path
       required: true
       description: API credential UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    IssueIDPath:
+      name: issueId
+      in: path
+      required: true
+      description: Issue UUID.
       schema:
         type: string
         format: uuid
@@ -2350,3 +2686,250 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CredentialResponse"
+
+    OrganizationQuotasResponse:
+      type: object
+      required:
+        - planId
+        - planName
+        - maxEventsPerMonth
+        - maxEventsPerDay
+        - rateLimitOrgPerMin
+        - rateLimitKeyPerMin
+        - maxWhatsappPerMonth
+        - maxProjects
+        - maxMembers
+        - maxAlertRulesPerProject
+        - maxNotificationTargets
+        - maxArtifactBytes
+        - eventRetentionDays
+      properties:
+        planId:
+          type: string
+        planName:
+          type: string
+        maxEventsPerMonth:
+          type: integer
+          format: int64
+        maxEventsPerDay:
+          type: integer
+          format: int64
+        rateLimitOrgPerMin:
+          type: integer
+        rateLimitKeyPerMin:
+          type: integer
+        maxWhatsappPerMonth:
+          type: integer
+        maxProjects:
+          type: integer
+        maxMembers:
+          type: integer
+        maxAlertRulesPerProject:
+          type: integer
+        maxNotificationTargets:
+          type: integer
+        maxArtifactBytes:
+          type: integer
+          format: int64
+        eventRetentionDays:
+          type: integer
+
+    OrganizationUsageResponse:
+      type: object
+      required:
+        - planId
+        - dayStart
+        - monthStart
+        - eventsUsedToday
+        - eventsLimitDay
+        - eventsUsedMonth
+        - eventsLimitMonth
+        - whatsappUsedMonth
+        - whatsappLimitMonth
+        - activeProjects
+        - maxProjects
+        - activeMembersAndInvites
+        - maxMembers
+      properties:
+        planId:
+          type: string
+        dayStart:
+          type: string
+          description: Current UTC day (YYYY-MM-DD)
+        monthStart:
+          type: string
+          description: Current UTC month (YYYY-MM)
+        eventsUsedToday:
+          type: integer
+          format: int64
+        eventsLimitDay:
+          type: integer
+          format: int64
+        eventsUsedMonth:
+          type: integer
+          format: int64
+        eventsLimitMonth:
+          type: integer
+          format: int64
+        whatsappUsedMonth:
+          type: integer
+          format: int64
+        whatsappLimitMonth:
+          type: integer
+        activeProjects:
+          type: integer
+        maxProjects:
+          type: integer
+        activeMembersAndInvites:
+          type: integer
+        maxMembers:
+          type: integer
+
+    AssignIssueRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        userId:
+          type: string
+          description: Assignee user UUID (empty string unassigns).
+
+    IssueResponse:
+      type: object
+      required:
+        - id
+        - organizationId
+        - projectId
+        - groupingVersion
+        - title
+        - culprit
+        - level
+        - status
+        - firstSeen
+        - lastSeen
+        - eventCount
+        - affectedUsersEstimate
+        - lastEnvironment
+        - lastRelease
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        organizationId:
+          type: string
+        projectId:
+          type: string
+        groupingVersion:
+          type: string
+        title:
+          type: string
+        culprit:
+          type: string
+        level:
+          type: string
+        status:
+          type: string
+        assignedTo:
+          type: string
+        firstSeen:
+          type: string
+          format: date-time
+        lastSeen:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+        eventCount:
+          type: integer
+          format: int64
+        affectedUsersEstimate:
+          type: integer
+          format: int64
+          description: Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
+        lastEnvironment:
+          type: string
+        lastRelease:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    IssueListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueResponse"
+        nextCursor:
+          type: string
+
+    IssueEventResponse:
+      type: object
+      required:
+        - id
+        - organizationId
+        - projectId
+        - issueId
+        - eventId
+        - environment
+        - release
+        - level
+        - platform
+        - payloadSize
+        - receivedAt
+        - occurredAt
+        - tags
+        - payload
+      properties:
+        id:
+          type: string
+        organizationId:
+          type: string
+        projectId:
+          type: string
+        issueId:
+          type: string
+        eventId:
+          type: string
+        environment:
+          type: string
+        release:
+          type: string
+        level:
+          type: string
+        platform:
+          type: string
+        payloadSize:
+          type: integer
+        receivedAt:
+          type: string
+          format: date-time
+        occurredAt:
+          type: string
+          format: date-time
+        tags:
+          type: object
+          additionalProperties:
+            type: string
+        payload:
+          type: object
+          additionalProperties: true
+
+    IssueEventListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueEventResponse"
+        nextCursor:
+          type: string

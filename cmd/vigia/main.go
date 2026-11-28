@@ -13,8 +13,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/api"
 	"github.com/Yhanko/vigia/internal/modules/audit"
@@ -22,13 +24,17 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/identity/password"
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
+	"github.com/Yhanko/vigia/internal/modules/ingestion"
+	"github.com/Yhanko/vigia/internal/modules/issues"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
+	"github.com/Yhanko/vigia/internal/modules/quotas"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
+	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/mailer"
 	"github.com/Yhanko/vigia/internal/platform/queue"
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
@@ -46,12 +52,12 @@ const usage = `Usage: vigia <command>
 
 Commands:
   api                            Start the HTTP API server
+  worker                         Start the River background worker (ingest, alerts, maintenance + periodic jobs)
+  dispatcher                     Start the River notification dispatcher (notifications queue)
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
-  version                        Print binary version
-
-Planned (next phases): worker, scheduler, evaluator, dispatcher`
+  version                        Print binary version`
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -65,6 +71,10 @@ func main() {
 	switch os.Args[1] {
 	case "api":
 		err = runAPI()
+	case "worker":
+		err = runRiverRole(jobs.RoleWorker, "vigia-worker")
+	case "dispatcher":
+		err = runRiverRole(jobs.RoleDispatcher, "vigia-dispatcher")
 	case "migrate":
 		action := "up"
 		if len(os.Args) >= 3 {
@@ -203,6 +213,9 @@ func runAPI() error {
 		audHandler       *audit.Handler
 		projHandler      *projects.Handler
 		credHandler      *credentials.Handler
+		quotaHandler     *quotas.Handler
+		issueHandler     *issues.Handler
+		mountIngestion   func(r chi.Router)
 		apiAuthMW        func(http.Handler) http.Handler
 		apiIdempotencyMW func(http.Handler) http.Handler
 		credSvc          *credentials.Service
@@ -287,7 +300,11 @@ func runAPI() error {
 				credCache = credentials.NewRedisCache(rdb)
 			}
 			ingestHost := "ingest.vigia.local"
-			if u, uErr := url.Parse(cfg.AppURL); uErr == nil && u.Host != "" {
+			rawIngestURL := cfg.IngestPublicURL
+			if rawIngestURL == "" {
+				rawIngestURL = cfg.AppURL
+			}
+			if u, uErr := url.Parse(rawIngestURL); uErr == nil && u.Host != "" {
 				ingestHost = u.Host
 			}
 			credSvc, err = credentials.NewService(credentials.ServiceConfig{
@@ -316,13 +333,30 @@ func runAPI() error {
 		}
 
 		var orgMailer organizations.Mailer
+		var quotaMailer quotas.Mailer
 		if mailSender != nil {
 			orgMailer = mailSender
+			quotaMailer = mailSender
 		}
+
+		// Create quota service first (authorizer set after orgSvc is created, or via two-step).
+		// Pass quotaSvc into orgSvc and projSvc for hard plan limits (ADR-009 §3.1).
+		quotaCheckerSvc, err := quotas.NewService(quotas.ServiceConfig{
+			Pool:   pool,
+			Redis:  rdb,
+			Mailer: quotaMailer,
+			Clock:  clk,
+			Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+
 		orgSvc, err := organizations.NewService(organizations.ServiceConfig{
 			Pool:                     pool,
 			Mailer:                   orgMailer,
 			CredentialInvalidator:    orgCredInvalidator,
+			QuotaChecker:             quotaCheckerSvc,
 			AppURL:                   cfg.AppURL,
 			MFARequiredForPrivileged: cfg.MFARequiredForPrivileged,
 			Clock:                    clk,
@@ -331,6 +365,22 @@ func runAPI() error {
 			return err
 		}
 		orgHandler, err = organizations.NewHandler(orgSvc, cfg.TrustedProxies, logger)
+		if err != nil {
+			return err
+		}
+
+		quotaSvc, err := quotas.NewService(quotas.ServiceConfig{
+			Pool:       pool,
+			Redis:      rdb,
+			Mailer:     quotaMailer,
+			Authorizer: orgSvc,
+			Clock:      clk,
+			Logger:     logger,
+		})
+		if err != nil {
+			return err
+		}
+		quotaHandler, err = quotas.NewHandler(quotaSvc, cfg.TrustedProxies, logger)
 		if err != nil {
 			return err
 		}
@@ -347,6 +397,7 @@ func runAPI() error {
 		projSvc, err := projects.NewService(projects.ServiceConfig{
 			Pool:                     pool,
 			CredentialInvalidator:    credInvalidator,
+			QuotaChecker:             quotaSvc,
 			MFARequiredForPrivileged: cfg.MFARequiredForPrivileged,
 			Clock:                    clk,
 		})
@@ -356,6 +407,46 @@ func runAPI() error {
 		projHandler, err = projects.NewHandler(projSvc, cfg.TrustedProxies, logger)
 		if err != nil {
 			return err
+		}
+
+		issueSvc, err := issues.NewService(issues.ServiceConfig{
+			Pool:       pool,
+			Authorizer: orgSvc,
+			Clock:      clk,
+			Logger:     logger,
+		})
+		if err != nil {
+			return err
+		}
+		issueHandler, err = issues.NewHandler(issueSvc, cfg.TrustedProxies, logger)
+		if err != nil {
+			return err
+		}
+
+		if credSvc != nil {
+			riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
+				Pool:   pool,
+				Role:   jobs.RoleInsertOnly,
+				Logger: logger,
+			})
+			if err != nil {
+				return err
+			}
+			ingestHandler, err := ingestion.NewHandler(ingestion.HandlerOptions{
+				DSNAuth:              credSvc,
+				Quotas:               quotaSvc,
+				Limiter:              limiter,
+				Redis:                rdb,
+				Enqueuer:             ingestion.NewBatchingRiverEnqueuer(riverInsertClient),
+				Backpressure:         jobs.NewBackpressureChecker(pool, jobs.QueueIngest),
+				AdvertiseUnsupported: cfg.IngestAdvertiseUnsupported,
+				Clock:                clk,
+				Logger:               logger,
+			})
+			if err != nil {
+				return err
+			}
+			mountIngestion = ingestHandler.Mount
 		}
 	} else {
 		logger.Warn("identity endpoints disabled (requires DATABASE_URL, REDIS_ADDR, and SESSION_SECRET_FILE)")
@@ -369,6 +460,8 @@ func runAPI() error {
 		audit:       audHandler,
 		projects:    projHandler,
 		credentials: credHandler,
+		quotas:      quotaHandler,
+		issues:      issueHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -383,6 +476,7 @@ func runAPI() error {
 		APIAuth:        apiAuthMW,
 		APIIdempotency: apiIdempotencyMW,
 		APIServer:      composedAPI,
+		MountIngestion: mountIngestion,
 	})
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
 		Port:            cfg.AdminPort,
@@ -433,6 +527,8 @@ type compositeAPIServer struct {
 	audit       *audit.Handler
 	projects    *projects.Handler
 	credentials *credentials.Handler
+	quotas      *quotas.Handler
+	issues      *issues.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -765,6 +861,86 @@ func (s compositeAPIServer) RotateOrganizationCredential(w http.ResponseWriter, 
 	s.credentials.RotateOrganizationCredential(w, r, orgId, credentialId, params)
 }
 
+func (s compositeAPIServer) GetOrganizationUsage(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.quotas == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.quotas.GetOrganizationUsage(w, r, orgId)
+}
+
+func (s compositeAPIServer) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.quotas == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.quotas.GetOrganizationQuotas(w, r, orgId)
+}
+
+func (s compositeAPIServer) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.ListProjectIssuesParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.ListProjectIssues(w, r, orgId, projectId, params)
+}
+
+func (s compositeAPIServer) GetOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.GetOrganizationIssue(w, r, orgId, issueId)
+}
+
+func (s compositeAPIServer) DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.DeleteOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.DeleteOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.ListIssueEventsParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.ListIssueEvents(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.ResolveOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.ResolveOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.IgnoreOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.IgnoreOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.UnresolveOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.UnresolveOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.AssignOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.AssignOrganizationIssue(w, r, orgId, issueId, params)
+}
+
 func writeServiceUnavailable(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", "5")
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Service temporarily unavailable.")
@@ -857,6 +1033,125 @@ func runEnsureRoles() error {
 		return err
 	}
 	logger.Info("PostgreSQL runtime roles ensured")
+	return nil
+}
+
+// runRiverRole runs a River job processor (worker or dispatcher) with graceful
+// shutdown bounded by WORKER_SHUTDOWN_TIMEOUT (ADR-004 §3.2, TASKS 2.0).
+func runRiverRole(role jobs.Role, serviceName string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	logger, err := telemetry.NewLogger(os.Stdout, cfg.LogLevel, serviceName, cfg.AppEnv)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+
+	if cfg.DatabaseURL == "" {
+		return fmt.Errorf("%s: DATABASE_URL is required", serviceName)
+	}
+	dsn, err := cfg.DatabaseDSN()
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.NewPool(ctx, dsn, database.PoolOptions{
+		MaxConns:         cfg.DatabaseMaxConns,
+		StatementTimeout: cfg.DatabaseStatementTimeout,
+	})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := enforceRuntimeDBRole(cfg.AppEnv, database.VerifyNonPrivilegedRole(ctx, pool), logger); err != nil {
+		return err
+	}
+
+	var (
+		workers      *river.Workers
+		periodicJobs []*river.PeriodicJob
+		rdb          *redis.Client
+	)
+	if role == jobs.RoleWorker {
+		workers = river.NewWorkers()
+
+		// Register error event processor (CTO #42, TASKS 2.3) and daily retention sweep (ADR-009 §3.5).
+		issueSvc, err := issues.NewService(issues.ServiceConfig{
+			Pool:   pool,
+			Clock:  clock.System{},
+			Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+		river.AddWorker(workers, issues.NewProcessErrorEventWorker(issueSvc))
+		river.AddWorker(workers, issues.NewRetentionSweepWorker(issueSvc))
+		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+			river.PeriodicInterval(time.Hour),
+			func() (river.JobArgs, *river.InsertOpts) {
+				return issues.RetentionSweepArgs{}, nil
+			},
+			&river.PeriodicJobOpts{RunOnStart: false},
+		))
+
+		if cfg.RedisAddr != "" {
+			rdb, err = queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
+			if err != nil {
+				return err
+			}
+			defer rdb.Close()
+
+			quotaSvc, err := quotas.NewService(quotas.ServiceConfig{
+				Pool:   pool,
+				Redis:  rdb,
+				Clock:  clock.System{},
+				Logger: logger,
+			})
+			if err != nil {
+				return err
+			}
+			river.AddWorker(workers, quotas.NewFlushUsageWorker(quotaSvc))
+			periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return quotas.FlushUsageArgs{}, nil
+				},
+				&river.PeriodicJobOpts{RunOnStart: false},
+			))
+		}
+	}
+
+	var metrics jobs.Metrics
+	client, err := jobs.NewClient(jobs.ClientOptions{
+		Pool:         pool,
+		Role:         role,
+		Workers:      workers,
+		PeriodicJobs: periodicJobs,
+		Logger:       logger,
+		Metrics:      &metrics,
+	})
+	if err != nil {
+		return err
+	}
+	if err := client.Start(ctx); err != nil {
+		return fmt.Errorf("%s start river: %w", serviceName, err)
+	}
+	logger.Info("river processor started", "role", string(role))
+
+	<-ctx.Done()
+	logger.Info("shutting down river processor", "role", string(role), "timeout", cfg.WorkerShutdownTimeout)
+	stopCtx, cancel := context.WithTimeout(context.Background(), cfg.WorkerShutdownTimeout)
+	defer cancel()
+	if err := client.Stop(stopCtx); err != nil {
+		return fmt.Errorf("%s graceful stop: %w", serviceName, err)
+	}
+	logger.Info("river processor stopped cleanly", "role", string(role), "completed", metrics.Completed.Load(), "failed", metrics.Failed.Load())
 	return nil
 }
 

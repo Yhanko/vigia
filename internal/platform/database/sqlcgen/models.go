@@ -5,8 +5,59 @@
 package sqlcgen
 
 import (
+	"database/sql/driver"
+	"fmt"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type RiverJobState string
+
+const (
+	RiverJobStateAvailable RiverJobState = "available"
+	RiverJobStateCancelled RiverJobState = "cancelled"
+	RiverJobStateCompleted RiverJobState = "completed"
+	RiverJobStateDiscarded RiverJobState = "discarded"
+	RiverJobStatePending   RiverJobState = "pending"
+	RiverJobStateRetryable RiverJobState = "retryable"
+	RiverJobStateRunning   RiverJobState = "running"
+	RiverJobStateScheduled RiverJobState = "scheduled"
+)
+
+func (e *RiverJobState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = RiverJobState(s)
+	case string:
+		*e = RiverJobState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for RiverJobState: %T", src)
+	}
+	return nil
+}
+
+type NullRiverJobState struct {
+	RiverJobState RiverJobState `json:"river_job_state"`
+	Valid         bool          `json:"valid"` // Valid is true if RiverJobState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullRiverJobState) Scan(value interface{}) error {
+	if value == nil {
+		ns.RiverJobState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.RiverJobState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullRiverJobState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.RiverJobState), nil
+}
 
 type ApiCredential struct {
 	ID             pgtype.UUID        `json:"id"`
@@ -66,6 +117,52 @@ type Invitation struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type Issue struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	Fingerprint           []byte             `json:"fingerprint"`
+	GroupingVersion       string             `json:"grouping_version"`
+	Title                 string             `json:"title"`
+	Culprit               string             `json:"culprit"`
+	Level                 string             `json:"level"`
+	Status                string             `json:"status"`
+	AssignedTo            pgtype.UUID        `json:"assigned_to"`
+	FirstSeen             pgtype.Timestamptz `json:"first_seen"`
+	LastSeen              pgtype.Timestamptz `json:"last_seen"`
+	ResolvedAt            pgtype.Timestamptz `json:"resolved_at"`
+	EventCount            int64              `json:"event_count"`
+	AffectedUsersEstimate int64              `json:"affected_users_estimate"`
+	LastEnvironment       string             `json:"last_environment"`
+	LastRelease           string             `json:"last_release"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+type IssueEvent struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	IssueID        pgtype.UUID        `json:"issue_id"`
+	EventID        string             `json:"event_id"`
+	Environment    string             `json:"environment"`
+	Release        string             `json:"release"`
+	Level          string             `json:"level"`
+	Platform       string             `json:"platform"`
+	PayloadSize    int32              `json:"payload_size"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
+	Tags           []byte             `json:"tags"`
+	Payload        []byte             `json:"payload"`
+}
+
+type IssueEventID struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EventID        string             `json:"event_id"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+}
+
 type Membership struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -84,19 +181,98 @@ type Organization struct {
 	PurgeAfter pgtype.Timestamptz `json:"purge_after"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	Plan       string             `json:"plan"`
+}
+
+type Plan struct {
+	ID                      string             `json:"id"`
+	Name                    string             `json:"name"`
+	MaxEventsPerMonth       int64              `json:"max_events_per_month"`
+	MaxEventsPerDay         int64              `json:"max_events_per_day"`
+	RateLimitOrgPerMin      int32              `json:"rate_limit_org_per_min"`
+	RateLimitKeyPerMin      int32              `json:"rate_limit_key_per_min"`
+	MaxWhatsappPerMonth     int32              `json:"max_whatsapp_per_month"`
+	MaxProjects             int32              `json:"max_projects"`
+	MaxMembers              int32              `json:"max_members"`
+	MaxAlertRulesPerProject int32              `json:"max_alert_rules_per_project"`
+	MaxNotificationTargets  int32              `json:"max_notification_targets"`
+	MaxArtifactBytes        int64              `json:"max_artifact_bytes"`
+	EventRetentionDays      int32              `json:"event_retention_days"`
+	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Project struct {
-	ID             pgtype.UUID        `json:"id"`
+	ID               pgtype.UUID        `json:"id"`
+	OrganizationID   pgtype.UUID        `json:"organization_id"`
+	PublicID         int64              `json:"public_id"`
+	Name             string             `json:"name"`
+	Slug             string             `json:"slug"`
+	Platform         string             `json:"platform"`
+	Status           string             `json:"status"`
+	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	AllowRequestBody bool               `json:"allow_request_body"`
+	AllowUserIp      bool               `json:"allow_user_ip"`
+	InboundFilters   []byte             `json:"inbound_filters"`
+}
+
+type QuotaNotification struct {
 	OrganizationID pgtype.UUID        `json:"organization_id"`
-	PublicID       int64              `json:"public_id"`
-	Name           string             `json:"name"`
-	Slug           string             `json:"slug"`
-	Platform       string             `json:"platform"`
-	Status         string             `json:"status"`
-	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	Resource       string             `json:"resource"`
+	PeriodStart    pgtype.Date        `json:"period_start"`
+	ThresholdPct   int32              `json:"threshold_pct"`
+	NotifiedAt     pgtype.Timestamptz `json:"notified_at"`
+}
+
+type RiverJob struct {
+	ID           int64              `json:"id"`
+	State        RiverJobState      `json:"state"`
+	Attempt      int16              `json:"attempt"`
+	MaxAttempts  int16              `json:"max_attempts"`
+	AttemptedAt  pgtype.Timestamptz `json:"attempted_at"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	FinalizedAt  pgtype.Timestamptz `json:"finalized_at"`
+	ScheduledAt  pgtype.Timestamptz `json:"scheduled_at"`
+	Priority     int16              `json:"priority"`
+	Args         []byte             `json:"args"`
+	AttemptedBy  []string           `json:"attempted_by"`
+	Errors       [][]byte           `json:"errors"`
+	Kind         string             `json:"kind"`
+	Metadata     []byte             `json:"metadata"`
+	Queue        string             `json:"queue"`
+	Tags         []string           `json:"tags"`
+	UniqueKey    []byte             `json:"unique_key"`
+	UniqueStates pgtype.Bits        `json:"unique_states"`
+}
+
+type RiverLeader struct {
+	ElectedAt pgtype.Timestamptz `json:"elected_at"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	LeaderID  string             `json:"leader_id"`
+	Name      string             `json:"name"`
+}
+
+type RiverMigration struct {
+	ID        int64              `json:"id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Version   int64              `json:"version"`
+}
+
+type RiverNotification struct {
+	ID        int64              `json:"id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Payload   string             `json:"payload"`
+	Topic     string             `json:"topic"`
+}
+
+type RiverQueue struct {
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Metadata  []byte             `json:"metadata"`
+	PausedAt  pgtype.Timestamptz `json:"paused_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Session struct {
@@ -129,6 +305,15 @@ type TeamMember struct {
 	TeamID         pgtype.UUID        `json:"team_id"`
 	UserID         pgtype.UUID        `json:"user_id"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type UsageAggregate struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Resource       string             `json:"resource"`
+	PeriodKind     string             `json:"period_kind"`
+	PeriodStart    pgtype.Date        `json:"period_start"`
+	Used           int64              `json:"used"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
 type User struct {

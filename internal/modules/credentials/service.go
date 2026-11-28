@@ -1,6 +1,7 @@
 package credentials
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,10 +26,11 @@ import (
 )
 
 const (
-	cacheTTL           = 60 * time.Second
-	anomalousIPSetTTL  = 30 * 24 * time.Hour
-	lastUsedFlushEvery = 30 * time.Second
-	lastUsedMaxBatch   = 256
+	cacheTTL                 = 60 * time.Second
+	dsnNegativeCacheSentinel = "NEG"
+	anomalousIPSetTTL        = 30 * 24 * time.Hour
+	lastUsedFlushEvery       = 30 * time.Second
+	lastUsedMaxBatch         = 256
 )
 
 var (
@@ -136,6 +138,28 @@ type cachedCredential struct {
 	SecretHash     []byte     `json:"secret_hash"`
 	Scopes         []string   `json:"scopes,omitempty"`
 	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+}
+
+// InboundFilters holds per-project ingestion filter toggles (ADR-017 §3.7).
+type InboundFilters struct {
+	BrowserExtensions bool `json:"browser_extensions"`
+	Localhost         bool `json:"localhost"`
+	Crawlers          bool `json:"crawlers"`
+}
+
+// AuthenticatedDSN holds the verified tenant, project, and privacy context
+// resolved from a Sentry-compatible public DSN key (ADR-005, ADR-017 §3.2).
+type AuthenticatedDSN struct {
+	ID               string         `json:"id"`
+	OrganizationID   string         `json:"org_id"`
+	ProjectID        string         `json:"proj_id"`
+	ProjectPublicID  int64          `json:"proj_public_id"`
+	EnvironmentID    string         `json:"env_id,omitempty"`
+	AllowedOrigins   []string       `json:"allowed_origins,omitempty"`
+	AllowRequestBody bool           `json:"allow_request_body"`
+	AllowUserIP      bool           `json:"allow_user_ip"`
+	InboundFilters   InboundFilters `json:"inbound_filters"`
+	ExpiresAt        *time.Time     `json:"expires_at,omitempty"`
 }
 
 type lastUsedEntry struct {
@@ -683,6 +707,99 @@ func (s *Service) AuthenticateSecret(ctx context.Context, rawKey, clientIP strin
 		Kind:           meta.Kind,
 		Scopes:         meta.Scopes,
 	}, nil
+}
+
+// AuthenticateDSN resolves a 32-hex public DSN key via Redis cache (60s TTL,
+// including negative caching for unknown/revoked/expired keys, CTO #40) or
+// SECURITY DEFINER lookup_dsn_key via sqlc (CTO #39). Returns ErrBackendUnavailable
+// on non-ErrNoRows DB errors so callers respond 503 instead of 403 (CTO #38).
+func (s *Service) AuthenticateDSN(ctx context.Context, publicKey string, expectedProjectPublicID int64) (AuthenticatedDSN, error) {
+	if len(publicKey) != DSNKeyLength || !isLowerHex(publicKey) || expectedProjectPublicID <= 0 {
+		return AuthenticatedDSN{}, ErrInvalidCredential
+	}
+
+	now := s.clk.Now().UTC()
+	cacheKey := CacheKey(KindDSN, publicKey)
+
+	var meta *AuthenticatedDSN
+	if s.cache != nil {
+		if raw, cErr := s.cache.Get(ctx, cacheKey); cErr == nil && len(raw) > 0 {
+			if bytes.Equal(raw, []byte(dsnNegativeCacheSentinel)) {
+				return AuthenticatedDSN{}, ErrInvalidCredential
+			}
+			var decoded AuthenticatedDSN
+			if json.Unmarshal(raw, &decoded) == nil {
+				meta = &decoded
+			}
+		}
+	}
+
+	if meta == nil {
+		row, dbErr := s.q.LookupDSNKey(ctx, publicKey)
+		if dbErr != nil {
+			if errors.Is(dbErr, pgx.ErrNoRows) {
+				s.cacheNegativeDSN(ctx, cacheKey)
+				return AuthenticatedDSN{}, ErrInvalidCredential
+			}
+			return AuthenticatedDSN{}, fmt.Errorf("%w: %w", ErrBackendUnavailable, dbErr)
+		}
+		if row.RevokedAt.Valid {
+			s.cacheNegativeDSN(ctx, cacheKey)
+			return AuthenticatedDSN{}, ErrInvalidCredential
+		}
+		var expPtr *time.Time
+		if row.ExpiresAt.Valid {
+			t := row.ExpiresAt.Time.UTC()
+			if !t.After(now) {
+				s.cacheNegativeDSN(ctx, cacheKey)
+				return AuthenticatedDSN{}, ErrInvalidCredential
+			}
+			expPtr = &t
+		}
+		envStr := ""
+		if row.EnvironmentID.Valid {
+			envStr = row.EnvironmentID.String()
+		}
+		filters := InboundFilters{BrowserExtensions: true, Crawlers: true}
+		if len(row.InboundFilters) > 0 {
+			_ = json.Unmarshal(row.InboundFilters, &filters)
+		}
+		meta = &AuthenticatedDSN{
+			ID:               row.CredentialID.String(),
+			OrganizationID:   row.OrganizationID.String(),
+			ProjectID:        row.ProjectID.String(),
+			ProjectPublicID:  row.ProjectPublicID,
+			EnvironmentID:    envStr,
+			AllowedOrigins:   row.AllowedOrigins,
+			AllowRequestBody: row.AllowRequestBody,
+			AllowUserIP:      row.AllowUserIp,
+			InboundFilters:   filters,
+			ExpiresAt:        expPtr,
+		}
+		if s.cache != nil {
+			if encoded, mErr := json.Marshal(meta); mErr == nil {
+				_ = s.cache.Set(ctx, cacheKey, encoded, cacheTTL)
+			}
+		}
+	}
+
+	if meta.ExpiresAt != nil && !meta.ExpiresAt.After(now) {
+		s.cacheNegativeDSN(ctx, cacheKey)
+		return AuthenticatedDSN{}, ErrInvalidCredential
+	}
+	if meta.ProjectPublicID != expectedProjectPublicID {
+		return AuthenticatedDSN{}, ErrInvalidCredential
+	}
+
+	s.enqueueLastUsed(meta.OrganizationID, meta.ID, now)
+	return *meta, nil
+}
+
+func (s *Service) cacheNegativeDSN(ctx context.Context, cacheKey string) {
+	if s.cache == nil {
+		return
+	}
+	_ = s.cache.Set(ctx, cacheKey, []byte(dsnNegativeCacheSentinel), cacheTTL)
 }
 
 func (s *Service) enqueueLastUsed(orgID, credID string, now time.Time) {

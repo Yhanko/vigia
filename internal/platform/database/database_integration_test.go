@@ -315,6 +315,44 @@ func TestDatabaseIntegration(t *testing.T) {
 				t.Fatalf("vigia_app has forbidden DELETE privilege on %s", tbl)
 			}
 		}
+
+		// Guard: River job queue tables grant access ONLY to vigia_app, never to PUBLIC (ADR-004 §3.1).
+		for _, tbl := range []string{"river_job", "river_leader", "river_queue", "river_migration", "river_notification"} {
+			var appSel, pubSel bool
+			if err := adminPool.QueryRow(ctx, `
+				SELECT has_table_privilege('vigia_app', 'public.' || $1, 'SELECT'),
+				       has_table_privilege('public', 'public.' || $1, 'SELECT')
+			`, tbl).Scan(&appSel, &pubSel); err != nil {
+				t.Fatalf("query river table %s privileges: %v", tbl, err)
+			}
+			if !appSel || pubSel {
+				t.Fatalf("river table %s privileges: vigia_app=%v PUBLIC=%v, want (true, false)", tbl, appSel, pubSel)
+			}
+		}
+
+		// Guard (ADR-003 §7.4, CTO #43d): vigia_app must NEVER have USAGE on vigia_event_chunks,
+		// and all chunks of issue_events must reside exclusively in vigia_event_chunks.
+		var hasChunkSchemaUsage bool
+		if err := adminPool.QueryRow(ctx, `
+			SELECT has_schema_privilege('vigia_app', 'vigia_event_chunks', 'USAGE')
+		`).Scan(&hasChunkSchemaUsage); err != nil {
+			t.Fatalf("query vigia_event_chunks schema privilege: %v", err)
+		}
+		if hasChunkSchemaUsage {
+			t.Fatal("SECURITY FAILURE (CTO #43d): vigia_app has USAGE on vigia_event_chunks")
+		}
+		var rogueChunks int
+		if err := adminPool.QueryRow(ctx, `
+			SELECT count(*)
+			FROM timescaledb_information.chunks
+			WHERE hypertable_name = 'issue_events'
+			  AND chunk_schema <> 'vigia_event_chunks'
+		`).Scan(&rogueChunks); err != nil {
+			t.Fatalf("query issue_events chunk schemas: %v", err)
+		}
+		if rogueChunks != 0 {
+			t.Fatalf("SECURITY FAILURE (CTO #43d): found %d issue_events chunks outside vigia_event_chunks", rogueChunks)
+		}
 	})
 
 	t.Run("RLS fail-closed, cross-tenant isolation, and append-only audit_logs", func(t *testing.T) {
