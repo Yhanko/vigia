@@ -1,5 +1,6 @@
 -- Tenant-scoped notification policies, encrypted destinations, user subscriptions,
--- delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-020).
+-- delivery history, Telegram link tokens, and WhatsApp opt-in challenges
+-- (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-018, ADR-019, ADR-020, CTO #65, #66).
 -- Every tenant-scoped query MUST execute inside database.WithTenantTx.
 
 -- name: CreateNotificationPolicy :one
@@ -28,21 +29,33 @@ RETURNING id;
 -- name: CreateNotificationDestination :one
 INSERT INTO notification_destinations (
     id, organization_id, owner_user_id, channel, name,
-    config_encrypted, verified_sender, status, created_at, updated_at
-) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $9, $9)
+    config_encrypted, address_hmac, verified_sender, status, created_at, updated_at
+) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $9, $10, $10)
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at;
+          config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+          soft_bounce_count, soft_bounce_window_start, created_at, updated_at;
 
 -- name: ListNotificationDestinations :many
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
+       config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+       soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
 ORDER BY created_at ASC, id ASC;
 
+-- name: ListUserNotificationDestinations :many
+SELECT id, organization_id, owner_user_id, channel, name,
+       config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+       soft_bounce_count, soft_bounce_window_start, created_at, updated_at
+FROM notification_destinations
+WHERE organization_id = $1
+  AND owner_user_id = $2
+ORDER BY created_at ASC, id ASC;
+
 -- name: GetNotificationDestinationByID :one
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
+       config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+       soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
   AND id = $2;
@@ -55,12 +68,65 @@ SET status = 'disabled',
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at;
+          config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+          soft_bounce_count, soft_bounce_window_start, created_at, updated_at;
+
+-- name: ActivateVerifiedDestination :one
+UPDATE notification_destinations
+SET status = 'active',
+    verified_sender = $3,
+    disabled_reason = NULL,
+    updated_at = $4
+WHERE organization_id = $1
+  AND id = $2
+RETURNING id, organization_id, owner_user_id, channel, name,
+          config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+          soft_bounce_count, soft_bounce_window_start, created_at, updated_at;
+
+-- name: RecordSoftBounce :one
+UPDATE notification_destinations
+SET soft_bounce_count = CASE
+        WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < sqlc.arg(updated_at)::timestamptz - INTERVAL '72 hours'
+        THEN 1
+        ELSE soft_bounce_count + 1
+    END,
+    soft_bounce_window_start = CASE
+        WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < sqlc.arg(updated_at)::timestamptz - INTERVAL '72 hours'
+        THEN sqlc.arg(updated_at)::timestamptz
+        ELSE soft_bounce_window_start
+    END,
+    status = CASE
+        WHEN (CASE
+            WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < sqlc.arg(updated_at)::timestamptz - INTERVAL '72 hours'
+            THEN 1
+            ELSE soft_bounce_count + 1
+        END) >= 5 THEN 'disabled'
+        ELSE status
+    END,
+    disabled_reason = CASE
+        WHEN (CASE
+            WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < sqlc.arg(updated_at)::timestamptz - INTERVAL '72 hours'
+            THEN 1
+            ELSE soft_bounce_count + 1
+        END) >= 5 THEN 'soft_bounce_limit'
+        ELSE disabled_reason
+    END,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE organization_id = $1
+  AND id = $2
+RETURNING id, status, soft_bounce_count, disabled_reason;
 
 -- name: DeleteNotificationDestination :one
 DELETE FROM notification_destinations
 WHERE organization_id = $1
   AND id = $2
+RETURNING id;
+
+-- name: DeleteUserNotificationDestination :one
+DELETE FROM notification_destinations
+WHERE organization_id = $1
+  AND id = $2
+  AND owner_user_id = $3
 RETURNING id;
 
 -- name: UpsertNotificationSubscription :one
@@ -89,6 +155,13 @@ FROM notification_subscriptions
 WHERE organization_id = $1
   AND user_id = $2
 ORDER BY created_at ASC, id ASC;
+
+-- name: DisableSubscriptionsForDestination :exec
+UPDATE notification_subscriptions
+SET enabled = false,
+    updated_at = $3
+WHERE organization_id = $1
+  AND destination_id = $2;
 
 -- name: InsertNotificationPending :one
 INSERT INTO notifications (
@@ -194,3 +267,64 @@ WHERE organization_id = $1
   AND used_at IS NULL
   AND expires_at > $3
 RETURNING id, organization_id, user_id, project_id, purpose, expires_at, used_at, created_at;
+
+-- name: LookupDestinationsByAddressHMAC :many
+SELECT
+    (r).organization_id::uuid AS organization_id,
+    (r).destination_id::uuid  AS destination_id
+FROM lookup_destinations_by_address_hmac(sqlc.arg(channel)::text, sqlc.arg(address_hmac)::bytea) AS r;
+
+-- name: LookupWhatsAppOptInByPhoneHMAC :many
+SELECT
+    (r).organization_id::uuid AS organization_id,
+    (r).challenge_id::uuid    AS challenge_id,
+    (r).destination_id::uuid  AS destination_id
+FROM lookup_whatsapp_optin_by_phone_hmac(sqlc.arg(phone_hmac)::bytea) AS r;
+
+-- name: CreateWhatsAppOptInChallenge :one
+INSERT INTO whatsapp_optin_challenges (
+    id, organization_id, user_id, destination_id, phone_hmac, code_hash, expires_at, created_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, organization_id, user_id, destination_id, attempts, expires_at, used_at, created_at;
+
+-- name: CountUserWhatsAppOptInsSince :one
+SELECT count(*)::int AS total
+FROM whatsapp_optin_challenges
+WHERE organization_id = $1
+  AND user_id = $2
+  AND created_at >= $3;
+
+-- name: GetWhatsAppOptInChallengeByID :one
+SELECT id, organization_id, user_id, destination_id, phone_hmac, code_hash, attempts, expires_at, used_at, created_at
+FROM whatsapp_optin_challenges
+WHERE organization_id = $1
+  AND id = $2;
+
+-- name: GetLatestUserWhatsAppOptIn :one
+SELECT c.id, c.organization_id, c.user_id, c.destination_id, c.attempts, c.expires_at, c.used_at, c.created_at,
+       d.status AS destination_status, d.name AS destination_name
+FROM whatsapp_optin_challenges c
+JOIN notification_destinations d ON d.organization_id = c.organization_id AND d.id = c.destination_id
+WHERE c.organization_id = $1
+  AND c.user_id = $2
+ORDER BY c.created_at DESC
+LIMIT 1;
+
+-- name: IncrementWhatsAppOptInAttempts :one
+UPDATE whatsapp_optin_challenges
+SET attempts = attempts + 1
+WHERE organization_id = $1
+  AND id = $2
+  AND used_at IS NULL
+  AND attempts < 5
+RETURNING attempts;
+
+-- name: ConsumeWhatsAppOptInChallenge :one
+UPDATE whatsapp_optin_challenges
+SET used_at = $3
+WHERE organization_id = $1
+  AND id = $2
+  AND used_at IS NULL
+  AND expires_at > $3
+  AND attempts < 5
+RETURNING id, organization_id, user_id, destination_id, used_at;

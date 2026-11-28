@@ -11,6 +11,70 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activateVerifiedDestination = `-- name: ActivateVerifiedDestination :one
+UPDATE notification_destinations
+SET status = 'active',
+    verified_sender = $3,
+    disabled_reason = NULL,
+    updated_at = $4
+WHERE organization_id = $1
+  AND id = $2
+RETURNING id, organization_id, owner_user_id, channel, name,
+          config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+          soft_bounce_count, soft_bounce_window_start, created_at, updated_at
+`
+
+type ActivateVerifiedDestinationParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ID             pgtype.UUID        `json:"id"`
+	VerifiedSender *string            `json:"verified_sender"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ActivateVerifiedDestinationRow struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ActivateVerifiedDestination(ctx context.Context, arg ActivateVerifiedDestinationParams) (ActivateVerifiedDestinationRow, error) {
+	row := q.db.QueryRow(ctx, activateVerifiedDestination,
+		arg.OrganizationID,
+		arg.ID,
+		arg.VerifiedSender,
+		arg.UpdatedAt,
+	)
+	var i ActivateVerifiedDestinationRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.OwnerUserID,
+		&i.Channel,
+		&i.Name,
+		&i.ConfigEncrypted,
+		&i.AddressHmac,
+		&i.VerifiedSender,
+		&i.Status,
+		&i.DisabledReason,
+		&i.SoftBounceCount,
+		&i.SoftBounceWindowStart,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const consumeTelegramLinkToken = `-- name: ConsumeTelegramLinkToken :one
 UPDATE telegram_link_tokens
 SET used_at = $3
@@ -54,13 +118,73 @@ func (q *Queries) ConsumeTelegramLinkToken(ctx context.Context, arg ConsumeTeleg
 	return i, err
 }
 
+const consumeWhatsAppOptInChallenge = `-- name: ConsumeWhatsAppOptInChallenge :one
+UPDATE whatsapp_optin_challenges
+SET used_at = $3
+WHERE organization_id = $1
+  AND id = $2
+  AND used_at IS NULL
+  AND expires_at > $3
+  AND attempts < 5
+RETURNING id, organization_id, user_id, destination_id, used_at
+`
+
+type ConsumeWhatsAppOptInChallengeParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ID             pgtype.UUID        `json:"id"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
+}
+
+type ConsumeWhatsAppOptInChallengeRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	DestinationID  pgtype.UUID        `json:"destination_id"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
+}
+
+func (q *Queries) ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error) {
+	row := q.db.QueryRow(ctx, consumeWhatsAppOptInChallenge, arg.OrganizationID, arg.ID, arg.UsedAt)
+	var i ConsumeWhatsAppOptInChallengeRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.DestinationID,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
+const countUserWhatsAppOptInsSince = `-- name: CountUserWhatsAppOptInsSince :one
+SELECT count(*)::int AS total
+FROM whatsapp_optin_challenges
+WHERE organization_id = $1
+  AND user_id = $2
+  AND created_at >= $3
+`
+
+type CountUserWhatsAppOptInsSinceParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) CountUserWhatsAppOptInsSince(ctx context.Context, arg CountUserWhatsAppOptInsSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countUserWhatsAppOptInsSince, arg.OrganizationID, arg.UserID, arg.CreatedAt)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const createNotificationDestination = `-- name: CreateNotificationDestination :one
 INSERT INTO notification_destinations (
     id, organization_id, owner_user_id, channel, name,
-    config_encrypted, verified_sender, status, created_at, updated_at
-) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $9, $9)
+    config_encrypted, address_hmac, verified_sender, status, created_at, updated_at
+) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $9, $10, $10)
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
+          config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+          soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 `
 
 type CreateNotificationDestinationParams struct {
@@ -70,23 +194,27 @@ type CreateNotificationDestinationParams struct {
 	Channel         string             `json:"channel"`
 	Btrim           string             `json:"btrim"`
 	ConfigEncrypted []byte             `json:"config_encrypted"`
+	AddressHmac     []byte             `json:"address_hmac"`
 	VerifiedSender  *string            `json:"verified_sender"`
 	Status          string             `json:"status"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
 type CreateNotificationDestinationRow struct {
-	ID              pgtype.UUID        `json:"id"`
-	OrganizationID  pgtype.UUID        `json:"organization_id"`
-	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
-	Channel         string             `json:"channel"`
-	Name            string             `json:"name"`
-	ConfigEncrypted []byte             `json:"config_encrypted"`
-	VerifiedSender  *string            `json:"verified_sender"`
-	Status          string             `json:"status"`
-	DisabledReason  *string            `json:"disabled_reason"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (CreateNotificationDestinationRow, error) {
@@ -97,6 +225,7 @@ func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateN
 		arg.Channel,
 		arg.Btrim,
 		arg.ConfigEncrypted,
+		arg.AddressHmac,
 		arg.VerifiedSender,
 		arg.Status,
 		arg.CreatedAt,
@@ -109,9 +238,12 @@ func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateN
 		&i.Channel,
 		&i.Name,
 		&i.ConfigEncrypted,
+		&i.AddressHmac,
 		&i.VerifiedSender,
 		&i.Status,
 		&i.DisabledReason,
+		&i.SoftBounceCount,
+		&i.SoftBounceWindowStart,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -135,7 +267,8 @@ type CreateNotificationPolicyParams struct {
 }
 
 // Tenant-scoped notification policies, encrypted destinations, user subscriptions,
-// delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-020).
+// delivery history, Telegram link tokens, and WhatsApp opt-in challenges
+// (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-018, ADR-019, ADR-020, CTO #65, #66).
 // Every tenant-scoped query MUST execute inside database.WithTenantTx.
 func (q *Queries) CreateNotificationPolicy(ctx context.Context, arg CreateNotificationPolicyParams) (NotificationPolicy, error) {
 	row := q.db.QueryRow(ctx, createNotificationPolicy,
@@ -213,6 +346,60 @@ func (q *Queries) CreateTelegramLinkToken(ctx context.Context, arg CreateTelegra
 	return i, err
 }
 
+const createWhatsAppOptInChallenge = `-- name: CreateWhatsAppOptInChallenge :one
+INSERT INTO whatsapp_optin_challenges (
+    id, organization_id, user_id, destination_id, phone_hmac, code_hash, expires_at, created_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, organization_id, user_id, destination_id, attempts, expires_at, used_at, created_at
+`
+
+type CreateWhatsAppOptInChallengeParams struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	DestinationID  pgtype.UUID        `json:"destination_id"`
+	PhoneHmac      []byte             `json:"phone_hmac"`
+	CodeHash       []byte             `json:"code_hash"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type CreateWhatsAppOptInChallengeRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	DestinationID  pgtype.UUID        `json:"destination_id"`
+	Attempts       int32              `json:"attempts"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) CreateWhatsAppOptInChallenge(ctx context.Context, arg CreateWhatsAppOptInChallengeParams) (CreateWhatsAppOptInChallengeRow, error) {
+	row := q.db.QueryRow(ctx, createWhatsAppOptInChallenge,
+		arg.ID,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.DestinationID,
+		arg.PhoneHmac,
+		arg.CodeHash,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	var i CreateWhatsAppOptInChallengeRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.DestinationID,
+		&i.Attempts,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const deleteNotificationDestination = `-- name: DeleteNotificationDestination :one
 DELETE FROM notification_destinations
 WHERE organization_id = $1
@@ -251,6 +438,27 @@ func (q *Queries) DeleteNotificationPolicy(ctx context.Context, arg DeleteNotifi
 	return id, err
 }
 
+const deleteUserNotificationDestination = `-- name: DeleteUserNotificationDestination :one
+DELETE FROM notification_destinations
+WHERE organization_id = $1
+  AND id = $2
+  AND owner_user_id = $3
+RETURNING id
+`
+
+type DeleteUserNotificationDestinationParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ID             pgtype.UUID `json:"id"`
+	OwnerUserID    pgtype.UUID `json:"owner_user_id"`
+}
+
+func (q *Queries) DeleteUserNotificationDestination(ctx context.Context, arg DeleteUserNotificationDestinationParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteUserNotificationDestination, arg.OrganizationID, arg.ID, arg.OwnerUserID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const disableNotificationDestination = `-- name: DisableNotificationDestination :one
 UPDATE notification_destinations
 SET status = 'disabled',
@@ -259,7 +467,8 @@ SET status = 'disabled',
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
+          config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+          soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 `
 
 type DisableNotificationDestinationParams struct {
@@ -270,17 +479,20 @@ type DisableNotificationDestinationParams struct {
 }
 
 type DisableNotificationDestinationRow struct {
-	ID              pgtype.UUID        `json:"id"`
-	OrganizationID  pgtype.UUID        `json:"organization_id"`
-	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
-	Channel         string             `json:"channel"`
-	Name            string             `json:"name"`
-	ConfigEncrypted []byte             `json:"config_encrypted"`
-	VerifiedSender  *string            `json:"verified_sender"`
-	Status          string             `json:"status"`
-	DisabledReason  *string            `json:"disabled_reason"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (DisableNotificationDestinationRow, error) {
@@ -298,11 +510,80 @@ func (q *Queries) DisableNotificationDestination(ctx context.Context, arg Disabl
 		&i.Channel,
 		&i.Name,
 		&i.ConfigEncrypted,
+		&i.AddressHmac,
 		&i.VerifiedSender,
 		&i.Status,
 		&i.DisabledReason,
+		&i.SoftBounceCount,
+		&i.SoftBounceWindowStart,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const disableSubscriptionsForDestination = `-- name: DisableSubscriptionsForDestination :exec
+UPDATE notification_subscriptions
+SET enabled = false,
+    updated_at = $3
+WHERE organization_id = $1
+  AND destination_id = $2
+`
+
+type DisableSubscriptionsForDestinationParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	DestinationID  pgtype.UUID        `json:"destination_id"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) DisableSubscriptionsForDestination(ctx context.Context, arg DisableSubscriptionsForDestinationParams) error {
+	_, err := q.db.Exec(ctx, disableSubscriptionsForDestination, arg.OrganizationID, arg.DestinationID, arg.UpdatedAt)
+	return err
+}
+
+const getLatestUserWhatsAppOptIn = `-- name: GetLatestUserWhatsAppOptIn :one
+SELECT c.id, c.organization_id, c.user_id, c.destination_id, c.attempts, c.expires_at, c.used_at, c.created_at,
+       d.status AS destination_status, d.name AS destination_name
+FROM whatsapp_optin_challenges c
+JOIN notification_destinations d ON d.organization_id = c.organization_id AND d.id = c.destination_id
+WHERE c.organization_id = $1
+  AND c.user_id = $2
+ORDER BY c.created_at DESC
+LIMIT 1
+`
+
+type GetLatestUserWhatsAppOptInParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	UserID         pgtype.UUID `json:"user_id"`
+}
+
+type GetLatestUserWhatsAppOptInRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	UserID            pgtype.UUID        `json:"user_id"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	Attempts          int32              `json:"attempts"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	UsedAt            pgtype.Timestamptz `json:"used_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	DestinationStatus string             `json:"destination_status"`
+	DestinationName   string             `json:"destination_name"`
+}
+
+func (q *Queries) GetLatestUserWhatsAppOptIn(ctx context.Context, arg GetLatestUserWhatsAppOptInParams) (GetLatestUserWhatsAppOptInRow, error) {
+	row := q.db.QueryRow(ctx, getLatestUserWhatsAppOptIn, arg.OrganizationID, arg.UserID)
+	var i GetLatestUserWhatsAppOptInRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.DestinationID,
+		&i.Attempts,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+		&i.DestinationStatus,
+		&i.DestinationName,
 	)
 	return i, err
 }
@@ -439,7 +720,8 @@ func (q *Queries) GetNotificationByProviderMessageID(ctx context.Context, arg Ge
 
 const getNotificationDestinationByID = `-- name: GetNotificationDestinationByID :one
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
+       config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+       soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
   AND id = $2
@@ -451,17 +733,20 @@ type GetNotificationDestinationByIDParams struct {
 }
 
 type GetNotificationDestinationByIDRow struct {
-	ID              pgtype.UUID        `json:"id"`
-	OrganizationID  pgtype.UUID        `json:"organization_id"`
-	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
-	Channel         string             `json:"channel"`
-	Name            string             `json:"name"`
-	ConfigEncrypted []byte             `json:"config_encrypted"`
-	VerifiedSender  *string            `json:"verified_sender"`
-	Status          string             `json:"status"`
-	DisabledReason  *string            `json:"disabled_reason"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) GetNotificationDestinationByID(ctx context.Context, arg GetNotificationDestinationByIDParams) (GetNotificationDestinationByIDRow, error) {
@@ -474,9 +759,12 @@ func (q *Queries) GetNotificationDestinationByID(ctx context.Context, arg GetNot
 		&i.Channel,
 		&i.Name,
 		&i.ConfigEncrypted,
+		&i.AddressHmac,
 		&i.VerifiedSender,
 		&i.Status,
 		&i.DisabledReason,
+		&i.SoftBounceCount,
+		&i.SoftBounceWindowStart,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -508,6 +796,58 @@ func (q *Queries) GetNotificationPolicyByID(ctx context.Context, arg GetNotifica
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getWhatsAppOptInChallengeByID = `-- name: GetWhatsAppOptInChallengeByID :one
+SELECT id, organization_id, user_id, destination_id, phone_hmac, code_hash, attempts, expires_at, used_at, created_at
+FROM whatsapp_optin_challenges
+WHERE organization_id = $1
+  AND id = $2
+`
+
+type GetWhatsAppOptInChallengeByIDParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ID             pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) GetWhatsAppOptInChallengeByID(ctx context.Context, arg GetWhatsAppOptInChallengeByIDParams) (WhatsappOptinChallenge, error) {
+	row := q.db.QueryRow(ctx, getWhatsAppOptInChallengeByID, arg.OrganizationID, arg.ID)
+	var i WhatsappOptinChallenge
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.DestinationID,
+		&i.PhoneHmac,
+		&i.CodeHash,
+		&i.Attempts,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const incrementWhatsAppOptInAttempts = `-- name: IncrementWhatsAppOptInAttempts :one
+UPDATE whatsapp_optin_challenges
+SET attempts = attempts + 1
+WHERE organization_id = $1
+  AND id = $2
+  AND used_at IS NULL
+  AND attempts < 5
+RETURNING attempts
+`
+
+type IncrementWhatsAppOptInAttemptsParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ID             pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) IncrementWhatsAppOptInAttempts(ctx context.Context, arg IncrementWhatsAppOptInAttemptsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, incrementWhatsAppOptInAttempts, arg.OrganizationID, arg.ID)
+	var attempts int32
+	err := row.Scan(&attempts)
+	return attempts, err
 }
 
 const insertNotificationPending = `-- name: InsertNotificationPending :one
@@ -612,24 +952,28 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 
 const listNotificationDestinations = `-- name: ListNotificationDestinations :many
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
+       config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+       soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
 ORDER BY created_at ASC, id ASC
 `
 
 type ListNotificationDestinationsRow struct {
-	ID              pgtype.UUID        `json:"id"`
-	OrganizationID  pgtype.UUID        `json:"organization_id"`
-	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
-	Channel         string             `json:"channel"`
-	Name            string             `json:"name"`
-	ConfigEncrypted []byte             `json:"config_encrypted"`
-	VerifiedSender  *string            `json:"verified_sender"`
-	Status          string             `json:"status"`
-	DisabledReason  *string            `json:"disabled_reason"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) ListNotificationDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListNotificationDestinationsRow, error) {
@@ -648,9 +992,12 @@ func (q *Queries) ListNotificationDestinations(ctx context.Context, organization
 			&i.Channel,
 			&i.Name,
 			&i.ConfigEncrypted,
+			&i.AddressHmac,
 			&i.VerifiedSender,
 			&i.Status,
 			&i.DisabledReason,
+			&i.SoftBounceCount,
+			&i.SoftBounceWindowStart,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -788,6 +1135,73 @@ func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrg
 	return items, nil
 }
 
+const listUserNotificationDestinations = `-- name: ListUserNotificationDestinations :many
+SELECT id, organization_id, owner_user_id, channel, name,
+       config_encrypted, address_hmac, verified_sender, status, disabled_reason,
+       soft_bounce_count, soft_bounce_window_start, created_at, updated_at
+FROM notification_destinations
+WHERE organization_id = $1
+  AND owner_user_id = $2
+ORDER BY created_at ASC, id ASC
+`
+
+type ListUserNotificationDestinationsParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	OwnerUserID    pgtype.UUID `json:"owner_user_id"`
+}
+
+type ListUserNotificationDestinationsRow struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error) {
+	rows, err := q.db.Query(ctx, listUserNotificationDestinations, arg.OrganizationID, arg.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserNotificationDestinationsRow{}
+	for rows.Next() {
+		var i ListUserNotificationDestinationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.OwnerUserID,
+			&i.Channel,
+			&i.Name,
+			&i.ConfigEncrypted,
+			&i.AddressHmac,
+			&i.VerifiedSender,
+			&i.Status,
+			&i.DisabledReason,
+			&i.SoftBounceCount,
+			&i.SoftBounceWindowStart,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserNotificationSubscriptions = `-- name: ListUserNotificationSubscriptions :many
 SELECT id, organization_id, user_id, destination_id,
        severity_filter, project_filter, quiet_hours_start, quiet_hours_end,
@@ -836,6 +1250,43 @@ func (q *Queries) ListUserNotificationSubscriptions(ctx context.Context, arg Lis
 	return items, nil
 }
 
+const lookupDestinationsByAddressHMAC = `-- name: LookupDestinationsByAddressHMAC :many
+SELECT
+    (r).organization_id::uuid AS organization_id,
+    (r).destination_id::uuid  AS destination_id
+FROM lookup_destinations_by_address_hmac($1::text, $2::bytea) AS r
+`
+
+type LookupDestinationsByAddressHMACParams struct {
+	Channel     string `json:"channel"`
+	AddressHmac []byte `json:"address_hmac"`
+}
+
+type LookupDestinationsByAddressHMACRow struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	DestinationID  pgtype.UUID `json:"destination_id"`
+}
+
+func (q *Queries) LookupDestinationsByAddressHMAC(ctx context.Context, arg LookupDestinationsByAddressHMACParams) ([]LookupDestinationsByAddressHMACRow, error) {
+	rows, err := q.db.Query(ctx, lookupDestinationsByAddressHMAC, arg.Channel, arg.AddressHmac)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupDestinationsByAddressHMACRow{}
+	for rows.Next() {
+		var i LookupDestinationsByAddressHMACRow
+		if err := rows.Scan(&i.OrganizationID, &i.DestinationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupTelegramLinkToken = `-- name: LookupTelegramLinkToken :one
 SELECT
     (r).token_id::uuid        AS token_id,
@@ -865,6 +1316,40 @@ func (q *Queries) LookupTelegramLinkToken(ctx context.Context, tokenHash []byte)
 		&i.Purpose,
 	)
 	return i, err
+}
+
+const lookupWhatsAppOptInByPhoneHMAC = `-- name: LookupWhatsAppOptInByPhoneHMAC :many
+SELECT
+    (r).organization_id::uuid AS organization_id,
+    (r).challenge_id::uuid    AS challenge_id,
+    (r).destination_id::uuid  AS destination_id
+FROM lookup_whatsapp_optin_by_phone_hmac($1::bytea) AS r
+`
+
+type LookupWhatsAppOptInByPhoneHMACRow struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ChallengeID    pgtype.UUID `json:"challenge_id"`
+	DestinationID  pgtype.UUID `json:"destination_id"`
+}
+
+func (q *Queries) LookupWhatsAppOptInByPhoneHMAC(ctx context.Context, phoneHmac []byte) ([]LookupWhatsAppOptInByPhoneHMACRow, error) {
+	rows, err := q.db.Query(ctx, lookupWhatsAppOptInByPhoneHMAC, phoneHmac)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupWhatsAppOptInByPhoneHMACRow{}
+	for rows.Next() {
+		var i LookupWhatsAppOptInByPhoneHMACRow
+		if err := rows.Scan(&i.OrganizationID, &i.ChallengeID, &i.DestinationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markNotificationAttemptFailed = `-- name: MarkNotificationAttemptFailed :one
@@ -1023,6 +1508,65 @@ func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotification
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const recordSoftBounce = `-- name: RecordSoftBounce :one
+UPDATE notification_destinations
+SET soft_bounce_count = CASE
+        WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < $3::timestamptz - INTERVAL '72 hours'
+        THEN 1
+        ELSE soft_bounce_count + 1
+    END,
+    soft_bounce_window_start = CASE
+        WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < $3::timestamptz - INTERVAL '72 hours'
+        THEN $3::timestamptz
+        ELSE soft_bounce_window_start
+    END,
+    status = CASE
+        WHEN (CASE
+            WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < $3::timestamptz - INTERVAL '72 hours'
+            THEN 1
+            ELSE soft_bounce_count + 1
+        END) >= 5 THEN 'disabled'
+        ELSE status
+    END,
+    disabled_reason = CASE
+        WHEN (CASE
+            WHEN soft_bounce_window_start IS NULL OR soft_bounce_window_start < $3::timestamptz - INTERVAL '72 hours'
+            THEN 1
+            ELSE soft_bounce_count + 1
+        END) >= 5 THEN 'soft_bounce_limit'
+        ELSE disabled_reason
+    END,
+    updated_at = $3::timestamptz
+WHERE organization_id = $1
+  AND id = $2
+RETURNING id, status, soft_bounce_count, disabled_reason
+`
+
+type RecordSoftBounceParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ID             pgtype.UUID        `json:"id"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type RecordSoftBounceRow struct {
+	ID              pgtype.UUID `json:"id"`
+	Status          string      `json:"status"`
+	SoftBounceCount int32       `json:"soft_bounce_count"`
+	DisabledReason  *string     `json:"disabled_reason"`
+}
+
+func (q *Queries) RecordSoftBounce(ctx context.Context, arg RecordSoftBounceParams) (RecordSoftBounceRow, error) {
+	row := q.db.QueryRow(ctx, recordSoftBounce, arg.OrganizationID, arg.ID, arg.UpdatedAt)
+	var i RecordSoftBounceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.SoftBounceCount,
+		&i.DisabledReason,
 	)
 	return i, err
 }

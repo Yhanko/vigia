@@ -78,6 +78,43 @@ func (m *HealthMonitor) IsDegraded(ch port.Channel) bool {
 	return ok && st.degraded
 }
 
+// RecordEvent updates channel health immediately from a provider inbound
+// connection_up / connection_down webhook event (ADR-018 §3.6, CTO #65).
+func (m *HealthMonitor) RecordEvent(ch port.Channel, up bool, detail string) {
+	if m == nil {
+		return
+	}
+	now := m.clk.Now().UTC()
+	m.mu.Lock()
+	st, ok := m.states[ch]
+	if !ok {
+		st = &channelHealthState{}
+		m.states[ch] = st
+	}
+	st.lastDetail = detail
+	if up {
+		st.unhealthySince = time.Time{}
+		st.degraded = false
+	} else {
+		if st.unhealthySince.IsZero() {
+			st.unhealthySince = now
+		}
+		// Immediate explicit disconnect event degrades the channel right away
+		// (or after degradeAfter if desired; ADR-018 §3.6 says connection.update
+		// updates state immediately).
+		st.degraded = true
+	}
+	degraded := st.degraded
+	m.mu.Unlock()
+
+	m.logger.Info("notification provider health updated from webhook",
+		"channel", string(ch),
+		"healthy", up,
+		"degraded", degraded,
+		"detail", detail,
+	)
+}
+
 // ProbeAll runs Health(ctx) on every registered HealthChecker and updates degradation state.
 func (m *HealthMonitor) ProbeAll(ctx context.Context) {
 	if m == nil {

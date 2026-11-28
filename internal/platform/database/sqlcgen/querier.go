@@ -12,17 +12,20 @@ import (
 
 type Querier interface {
 	AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (AcceptInvitationRow, error)
+	ActivateVerifiedDestination(ctx context.Context, arg ActivateVerifiedDestinationParams) (ActivateVerifiedDestinationRow, error)
 	AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error
 	AssignIssue(ctx context.Context, arg AssignIssueParams) (Issue, error)
 	CancelOrganizationDeletion(ctx context.Context, arg CancelOrganizationDeletionParams) (Organization, error)
 	ConsumeTelegramLinkToken(ctx context.Context, arg ConsumeTelegramLinkTokenParams) (ConsumeTelegramLinkTokenRow, error)
 	ConsumeUserToken(ctx context.Context, arg ConsumeUserTokenParams) (ConsumeUserTokenRow, error)
+	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
 	CountMembersAndPendingInvitesByOrg(ctx context.Context, arg CountMembersAndPendingInvitesByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)
 	CountTestDispatchesForRuleSince(ctx context.Context, arg CountTestDispatchesForRuleSinceParams) (int64, error)
+	CountUserWhatsAppOptInsSince(ctx context.Context, arg CountUserWhatsAppOptInsSinceParams) (int32, error)
 	CreateAPICredential(ctx context.Context, arg CreateAPICredentialParams) (CreateAPICredentialRow, error)
 	// Tenant-scoped error alert rules, per-scope cooldown/digest state,
 	// dispatch/suppression log, and spike evaluation queries (TASKS 2.5, business-defaults.md §4.1).
@@ -33,7 +36,8 @@ type Querier interface {
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
 	CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (CreateNotificationDestinationRow, error)
 	// Tenant-scoped notification policies, encrypted destinations, user subscriptions,
-	// delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-020).
+	// delivery history, Telegram link tokens, and WhatsApp opt-in challenges
+	// (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-018, ADR-019, ADR-020, CTO #65, #66).
 	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
 	CreateNotificationPolicy(ctx context.Context, arg CreateNotificationPolicyParams) (NotificationPolicy, error)
 	// Tenant-scoped organization, membership, invitation, and team queries (ADR-008, TASKS 1.2).
@@ -49,6 +53,7 @@ type Querier interface {
 	// Both tables are global (no organization_id).
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateUserToken(ctx context.Context, arg CreateUserTokenParams) error
+	CreateWhatsAppOptInChallenge(ctx context.Context, arg CreateWhatsAppOptInChallengeParams) (CreateWhatsAppOptInChallengeRow, error)
 	DeleteAlertRule(ctx context.Context, arg DeleteAlertRuleParams) (pgtype.UUID, error)
 	DeleteEnvironment(ctx context.Context, arg DeleteEnvironmentParams) (int64, error)
 	DeleteIssue(ctx context.Context, arg DeleteIssueParams) (pgtype.UUID, error)
@@ -58,7 +63,9 @@ type Querier interface {
 	DeleteNotificationPolicy(ctx context.Context, arg DeleteNotificationPolicyParams) (pgtype.UUID, error)
 	DeleteOldUsageAggregates(ctx context.Context, arg DeleteOldUsageAggregatesParams) (int64, error)
 	DeleteTeam(ctx context.Context, arg DeleteTeamParams) (int64, error)
+	DeleteUserNotificationDestination(ctx context.Context, arg DeleteUserNotificationDestinationParams) (pgtype.UUID, error)
 	DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (DisableNotificationDestinationRow, error)
+	DisableSubscriptionsForDestination(ctx context.Context, arg DisableSubscriptionsForDestinationParams) error
 	DropOldIssueEventChunks(ctx context.Context, olderThan pgtype.Timestamptz) (int32, error)
 	EnableUserMFA(ctx context.Context, arg EnableUserMFAParams) (int64, error)
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)
@@ -70,6 +77,7 @@ type Querier interface {
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
 	GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatusForUpdateParams) (string, error)
+	GetLatestUserWhatsAppOptIn(ctx context.Context, arg GetLatestUserWhatsAppOptInParams) (GetLatestUserWhatsAppOptInRow, error)
 	GetMembershipByID(ctx context.Context, arg GetMembershipByIDParams) (Membership, error)
 	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (Membership, error)
 	GetNotificationByIdempotencyKey(ctx context.Context, arg GetNotificationByIdempotencyKeyParams) (GetNotificationByIdempotencyKeyRow, error)
@@ -89,7 +97,9 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetUserSecurityStatus(ctx context.Context, id pgtype.UUID) (GetUserSecurityStatusRow, error)
 	GetVerifiedActiveUserByID(ctx context.Context, id pgtype.UUID) (GetVerifiedActiveUserByIDRow, error)
+	GetWhatsAppOptInChallengeByID(ctx context.Context, arg GetWhatsAppOptInChallengeByIDParams) (WhatsappOptinChallenge, error)
 	IncrementSessionMFAFailedAttempts(ctx context.Context, arg IncrementSessionMFAFailedAttemptsParams) (IncrementSessionMFAFailedAttemptsRow, error)
+	IncrementWhatsAppOptInAttempts(ctx context.Context, arg IncrementWhatsAppOptInAttemptsParams) (int32, error)
 	InsertAlertDispatch(ctx context.Context, arg InsertAlertDispatchParams) (AlertDispatch, error)
 	InsertGlobalAuditLog(ctx context.Context, arg InsertGlobalAuditLogParams) error
 	InsertIssueEvent(ctx context.Context, arg InsertIssueEventParams) error
@@ -123,15 +133,19 @@ type Querier interface {
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error)
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
+	ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error)
 	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
 	LookupDSNKey(ctx context.Context, publicKey string) (LookupDSNKeyRow, error)
+	LookupDestinationsByAddressHMAC(ctx context.Context, arg LookupDestinationsByAddressHMACParams) ([]LookupDestinationsByAddressHMACRow, error)
 	LookupTelegramLinkToken(ctx context.Context, tokenHash []byte) (LookupTelegramLinkTokenRow, error)
+	LookupWhatsAppOptInByPhoneHMAC(ctx context.Context, phoneHmac []byte) ([]LookupWhatsAppOptInByPhoneHMACRow, error)
 	MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (MarkNotificationAttemptFailedRow, error)
 	MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
 	PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, error)
 	PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error)
 	RecordQuotaNotification(ctx context.Context, arg RecordQuotaNotificationParams) (int32, error)
+	RecordSoftBounce(ctx context.Context, arg RecordSoftBounceParams) (RecordSoftBounceRow, error)
 	RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error)
 	RevokeAPICredential(ctx context.Context, arg RevokeAPICredentialParams) (RevokeAPICredentialRow, error)
 	RevokeAllOrgCredentials(ctx context.Context, arg RevokeAllOrgCredentialsParams) ([]RevokeAllOrgCredentialsRow, error)

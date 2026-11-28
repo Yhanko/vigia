@@ -266,17 +266,20 @@ type Notification struct {
 }
 
 type NotificationDestination struct {
-	ID              pgtype.UUID        `json:"id"`
-	OrganizationID  pgtype.UUID        `json:"organization_id"`
-	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
-	Channel         string             `json:"channel"`
-	Name            string             `json:"name"`
-	ConfigEncrypted []byte             `json:"config_encrypted"`
-	Status          string             `json:"status"`
-	DisabledReason  *string            `json:"disabled_reason"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
-	VerifiedSender  *string            `json:"verified_sender"`
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
 }
 
 type NotificationPolicy struct {
@@ -505,4 +508,17 @@ type UserToken struct {
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	UsedAt    pgtype.Timestamptz `json:"used_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type WhatsappOptinChallenge struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	DestinationID  pgtype.UUID        `json:"destination_id"`
+	PhoneHmac      []byte             `json:"phone_hmac"`
+	CodeHash       []byte             `json:"code_hash"`
+	Attempts       int32              `json:"attempts"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }

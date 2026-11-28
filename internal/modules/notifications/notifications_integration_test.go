@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -417,4 +418,196 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 			t.Fatalf("CTO #46/#63 violated: recent rows were deleted (notif=%v tok=%v)", freshNotifExists, freshTokExists)
 		}
 	})
+
+	// 5. CTO #65: real inbound event effects across organizations using blind HMAC lookup:
+	// opt_out (multi-org + confirmation), bounced_hard, complaint, bounced_soft (5 in 72h),
+	// unsubscribed, opt_in_reply (wrong phone rejected, wrong code attempts, valid verify, replay rejected),
+	// and connection_down / connection_up updating HealthMonitor.
+	t.Run("CTO #65 real inbound event effects (opt-out, bounces, complaint, unsubscribe, opt-in, health)", func(t *testing.T) {
+		pepper := []byte("0123456789abcdef0123456789abcdef")
+		fc := clock.NewFake(time.Now().UTC())
+
+		waConfirmCount := atomic.Int32{}
+		waSender := &fakeSender{
+			channel:  port.ChannelWhatsApp,
+			provider: "fake-wa",
+			fn: func(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
+				waConfirmCount.Add(1)
+				return port.SendResult{ProviderMessageID: "confirm-1"}, nil
+			},
+		}
+		healthMon := notifications.NewHealthMonitor([]port.Sender{waSender}, 2*time.Minute, fc, nil)
+
+		var currentEvents []port.InboundEvent
+		dynInbound := &dynamicInboundHandler{
+			channel:  port.ChannelWhatsApp,
+			provider: "fake-prov",
+			eventsFn: func() []port.InboundEvent { return currentEvents },
+		}
+
+		wh, err := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
+			Handler:        dynInbound,
+			Pool:           pool,
+			Cipher:         enc,
+			AddressPepper:  pepper,
+			Health:         healthMon,
+			Senders:        []port.Sender{waSender},
+			VerifiedSender: "+244900000000",
+			Clock:          fc,
+		})
+		if err != nil {
+			t.Fatalf("NewInboundHTTPHandler: %v", err)
+		}
+		dispatchEvents := func(evs ...port.InboundEvent) {
+			currentEvents = evs
+			req := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader([]byte(`{}`)))
+			rec := httptest.NewRecorder()
+			wh.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("webhook returned %d", rec.Code)
+			}
+		}
+
+		seedDest := func(orgID uuid.UUID, ch port.Channel, addr, status string) uuid.UUID {
+			id := uuid.New()
+			hmacIdx := notifications.ComputeAddressHMAC(pepper, ch, addr)
+			if _, err := adminPool.Exec(ctx, `
+				INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, address_hmac, status)
+				VALUES ($1, $2, $3, $4, $5, '\x01', $6, $7)
+			`, id, orgID, userA, string(ch), "dest-"+string(ch), hmacIdx, status); err != nil {
+				t.Fatalf("seed dest: %v", err)
+			}
+			return id
+		}
+		getDestStatus := func(id uuid.UUID) (string, string) {
+			var st string
+			var reason *string
+			if err := adminPool.QueryRow(ctx, `SELECT status, disabled_reason FROM notification_destinations WHERE id = $1`, id).Scan(&st, &reason); err != nil {
+				t.Fatalf("getDestStatus: %v", err)
+			}
+			r := ""
+			if reason != nil {
+				r = *reason
+			}
+			return st, r
+		}
+
+		// 5a. Email hard_bounce & complaint -> disabled.
+		hardID := seedDest(orgA, port.ChannelEmail, "hard@example.com", "active")
+		dispatchEvents(port.InboundEvent{Type: port.EventBouncedHard, Channel: port.ChannelEmail, Provider: "brevo", Address: "HARD@EXAMPLE.COM"})
+		if st, r := getDestStatus(hardID); st != "disabled" || r != "bounced_hard" {
+			t.Fatalf("hard_bounce: got status=%q reason=%q", st, r)
+		}
+
+		spamID := seedDest(orgA, port.ChannelEmail, "spam@example.com", "active")
+		dispatchEvents(port.InboundEvent{Type: port.EventComplaint, Channel: port.ChannelEmail, Provider: "brevo", Address: "spam@example.com"})
+		if st, r := getDestStatus(spamID); st != "disabled" || r != "complaint" {
+			t.Fatalf("complaint: got status=%q reason=%q", st, r)
+		}
+
+		// 5b. Email soft_bounce -> 4 stay active, 5th within 72h disables.
+		softID := seedDest(orgA, port.ChannelEmail, "soft@example.com", "active")
+		for i := 1; i <= 4; i++ {
+			dispatchEvents(port.InboundEvent{Type: port.EventBouncedSoft, Channel: port.ChannelEmail, Provider: "brevo", Address: "soft@example.com"})
+			if st, _ := getDestStatus(softID); st != "active" {
+				t.Fatalf("soft_bounce #%d should keep active, got %q", i, st)
+			}
+		}
+		dispatchEvents(port.InboundEvent{Type: port.EventBouncedSoft, Channel: port.ChannelEmail, Provider: "brevo", Address: "soft@example.com"})
+		if st, r := getDestStatus(softID); st != "disabled" || r != "soft_bounce_limit" {
+			t.Fatalf("soft_bounce #5 should disable, got status=%q reason=%q", st, r)
+		}
+
+		// 5c. Email unsubscribed -> disables alert subscription + destination (never deletes user).
+		unsubID := seedDest(orgA, port.ChannelEmail, "unsub@example.com", "active")
+		if _, err := adminPool.Exec(ctx, `INSERT INTO notification_subscriptions (id, organization_id, user_id, destination_id, enabled) VALUES ($1, $2, $3, $4, true)`, uuid.New(), orgA, userA, unsubID); err != nil {
+			t.Fatalf("seed sub: %v", err)
+		}
+		dispatchEvents(port.InboundEvent{Type: port.EventUnsubscribed, Channel: port.ChannelEmail, Provider: "brevo", Address: "unsub@example.com"})
+		var subEnabled bool
+		_ = adminPool.QueryRow(ctx, `SELECT enabled FROM notification_subscriptions WHERE destination_id = $1`, unsubID).Scan(&subEnabled)
+		if st, _ := getDestStatus(unsubID); st != "disabled" || subEnabled {
+			t.Fatalf("unsubscribed: expected disabled & subEnabled=false, got st=%q sub=%v", st, subEnabled)
+		}
+
+		// 5d. Multi-org opt_out (WhatsApp PARAR): disables destination in BOTH orgA and orgB + sends confirmation!
+		waOrgA := seedDest(orgA, port.ChannelWhatsApp, "+244923111222", "active")
+		waOrgB := seedDest(orgB, port.ChannelWhatsApp, "+244923111222", "active")
+		beforeConf := waConfirmCount.Load()
+		dispatchEvents(port.InboundEvent{Type: port.EventOptOut, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Address: "+244923111222", Reason: "whatsapp_opt_out"})
+		if stA, _ := getDestStatus(waOrgA); stA != "disabled" {
+			t.Fatalf("multi-org opt_out orgA expected disabled, got %q", stA)
+		}
+		if stB, _ := getDestStatus(waOrgB); stB != "disabled" {
+			t.Fatalf("multi-org opt_out orgB expected disabled, got %q", stB)
+		}
+		if waConfirmCount.Load() != beforeConf+1 {
+			t.Fatalf("expected 1 opt-out confirmation sent, got %d", waConfirmCount.Load()-beforeConf)
+		}
+
+		// 5e. WhatsApp opt_in_reply: wrong phone rejected, wrong code increments attempts, valid verifies + replay rejected.
+		pendingWA := seedDest(orgA, port.ChannelWhatsApp, "+244923999888", "pending_verification")
+		phoneHMAC := notifications.ComputeAddressHMAC(pepper, port.ChannelWhatsApp, "+244923999888")
+		codeSum := sha256.Sum256([]byte("654321"))
+		chalID := uuid.New()
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO whatsapp_optin_challenges (id, organization_id, user_id, destination_id, phone_hmac, code_hash, expires_at, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`, chalID, orgA, userA, pendingWA, phoneHMAC, codeSum[:], fc.Now().Add(10*time.Minute), fc.Now()); err != nil {
+			t.Fatalf("seed optin challenge: %v", err)
+		}
+
+		// Wrong phone -> stays pending_verification.
+		dispatchEvents(port.InboundEvent{Type: port.EventOptInReply, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Address: "+244923000000", Token: "654321"})
+		if st, _ := getDestStatus(pendingWA); st != "pending_verification" {
+			t.Fatalf("opt-in with wrong phone must NOT verify, got %q", st)
+		}
+		// Wrong code -> increments attempts, stays pending.
+		dispatchEvents(port.InboundEvent{Type: port.EventOptInReply, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Address: "+244923999888", Token: "000000"})
+		var attempts int
+		_ = adminPool.QueryRow(ctx, `SELECT attempts FROM whatsapp_optin_challenges WHERE id = $1`, chalID).Scan(&attempts)
+		if attempts != 1 {
+			t.Fatalf("expected attempts=1 after wrong code, got %d", attempts)
+		}
+		// Correct phone + correct code -> verified + verified_sender set + confirmation sent!
+		beforeOptInConf := waConfirmCount.Load()
+		dispatchEvents(port.InboundEvent{Type: port.EventOptInReply, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Address: "+244923999888", Token: "654321"})
+		var vs *string
+		_ = adminPool.QueryRow(ctx, `SELECT verified_sender FROM notification_destinations WHERE id = $1`, pendingWA).Scan(&vs)
+		if st, _ := getDestStatus(pendingWA); st != "active" || vs == nil || *vs != "+244900000000" {
+			t.Fatalf("expected active destination with verified_sender, got st=%q vs=%v", st, vs)
+		}
+		if waConfirmCount.Load() != beforeOptInConf+1 {
+			t.Fatalf("expected 1 opt-in confirmation sent")
+		}
+		// Replay same code -> zero additional confirmations!
+		dispatchEvents(port.InboundEvent{Type: port.EventOptInReply, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Address: "+244923999888", Token: "654321"})
+		if waConfirmCount.Load() != beforeOptInConf+1 {
+			t.Fatalf("replay of opt-in code must have no effect")
+		}
+
+		// 5f. connection_down & connection_up update HealthMonitor immediately.
+		dispatchEvents(port.InboundEvent{Type: port.EventConnectionDown, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Reason: "instance_closed"})
+		if !healthMon.IsDegraded(port.ChannelWhatsApp) {
+			t.Fatal("expected HealthMonitor degraded after connection_down")
+		}
+		dispatchEvents(port.InboundEvent{Type: port.EventConnectionUp, Channel: port.ChannelWhatsApp, Provider: "electrosoftware"})
+		if healthMon.IsDegraded(port.ChannelWhatsApp) {
+			t.Fatal("expected HealthMonitor healthy after connection_up")
+		}
+	})
+}
+
+type dynamicInboundHandler struct {
+	channel  port.Channel
+	provider string
+	eventsFn func() []port.InboundEvent
+}
+
+func (d *dynamicInboundHandler) Channel() port.Channel                  { return d.channel }
+func (d *dynamicInboundHandler) Provider() string                       { return d.provider }
+func (d *dynamicInboundHandler) Route() string                          { return "/integrations/whatsapp/fake-prov/webhook" }
+func (d *dynamicInboundHandler) Verify(_ *http.Request, _ []byte) error { return nil }
+func (d *dynamicInboundHandler) Parse(_ []byte) ([]port.InboundEvent, error) {
+	return d.eventsFn(), nil
 }

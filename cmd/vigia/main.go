@@ -523,12 +523,19 @@ func runAPI() error {
 			if encrypter != nil {
 				notifCipher = encrypter
 			}
+			addrPepper := []byte(cfg.APIKeyPepper.Value())
+			if len(addrPepper) == 0 {
+				addrPepper = []byte(cfg.SessionSecret.Value())
+			}
+			inboundSenders, _ := providerRegistry.BuildSenders(cfg, providerEnv)
 			httpInbound := make([]*notifications.InboundHTTPHandler, 0, len(inboundHandlers))
 			for _, ih := range inboundHandlers {
 				h, hErr := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
 					Handler:        ih,
 					Pool:           pool,
 					Cipher:         notifCipher,
+					AddressPepper:  addrPepper,
+					Senders:        inboundSenders,
 					Limiter:        limiter,
 					TrustedProxies: cfg.TrustedProxies,
 					Clock:          clk,
