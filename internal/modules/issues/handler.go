@@ -155,6 +155,8 @@ func (h *Handler) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId 
 			Environment:    ev.Environment,
 			Release:        ev.Release,
 			Level:          ev.Level,
+			Platform:       ev.Platform,
+			PayloadSize:    int(ev.PayloadSize),
 			ReceivedAt:     ev.ReceivedAt,
 			OccurredAt:     ev.OccurredAt,
 			Tags:           tags,

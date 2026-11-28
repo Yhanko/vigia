@@ -43,6 +43,7 @@ type GroupingResult struct {
 	Title           string
 	Culprit         string
 	Level           string
+	Platform        string
 	Release         string
 	Tags            map[string]string
 	HasUser         bool
@@ -70,6 +71,7 @@ type rawException struct {
 type rawEventForGrouping struct {
 	Timestamp   string         `json:"timestamp"`
 	Level       string         `json:"level"`
+	Platform    string         `json:"platform"`
 	Release     string         `json:"release"`
 	Message     string         `json:"message"`
 	Culprit     string         `json:"culprit"`
@@ -166,6 +168,7 @@ func ComputeGrouping(payload []byte, fallbackTime time.Time) GroupingResult {
 		Title:           title,
 		Culprit:         culprit,
 		Level:           level,
+		Platform:        strings.TrimSpace(ev.Platform),
 		Release:         strings.TrimSpace(ev.Release),
 		Tags:            tags,
 		HasUser:         hasUser,

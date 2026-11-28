@@ -62,6 +62,8 @@ CREATE TABLE issue_events (
     release         TEXT NOT NULL DEFAULT '',
     level           TEXT NOT NULL DEFAULT 'error'
         CHECK (level IN ('fatal', 'error', 'warning', 'info', 'debug')),
+    platform        TEXT NOT NULL DEFAULT '',
+    payload_size    INT NOT NULL DEFAULT 0 CHECK (payload_size >= 0),
     received_at     TIMESTAMPTZ NOT NULL,
     occurred_at     TIMESTAMPTZ NOT NULL,
     tags            JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -252,6 +254,7 @@ GRANT EXECUTE ON FUNCTION purge_retention_batch(timestamptz, int) TO vigia_app;
 DROP FUNCTION IF EXISTS purge_retention_batch(timestamptz, int);
 DROP FUNCTION IF EXISTS drop_old_issue_event_chunks(timestamptz);
 DROP FUNCTION IF EXISTS purge_audit_logs(int);
+REVOKE SELECT, DELETE ON TABLE audit_logs, sessions, user_tokens, usage_aggregates FROM vigia_definer;
 DROP TABLE IF EXISTS issue_event_ids;
 DROP TABLE IF EXISTS issue_events;
 DROP TABLE IF EXISTS issues;

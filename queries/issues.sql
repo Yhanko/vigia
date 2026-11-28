@@ -61,10 +61,12 @@ FROM upserted u;
 -- name: InsertIssueEvent :exec
 INSERT INTO issue_events (
     id, organization_id, project_id, issue_id, event_id,
-    environment, release, level, received_at, occurred_at, tags, payload
+    environment, release, level, platform, payload_size,
+    received_at, occurred_at, tags, payload
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9, $10, $11, $12
+    $6, $7, $8, $9, $10,
+    $11, $12, $13, $14
 );
 
 -- name: GetIssueByID :one
@@ -98,7 +100,8 @@ LIMIT sqlc.arg(page_limit);
 
 -- name: ListIssueEventsByIssue :many
 SELECT id, organization_id, project_id, issue_id, event_id,
-       environment, release, level, received_at, occurred_at, tags, payload
+       environment, release, level, platform, payload_size,
+       received_at, occurred_at, tags, payload
 FROM issue_events
 WHERE organization_id = $1
   AND issue_id = $2

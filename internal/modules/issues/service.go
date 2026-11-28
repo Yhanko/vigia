@@ -223,6 +223,8 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 			Environment:    env,
 			Release:        grp.Release,
 			Level:          grp.Level,
+			Platform:       grp.Platform,
+			PayloadSize:    int32(len(args.Payload)), //nolint:gosec // payload capped <= 1 MiB at ingestion
 			ReceivedAt:     receivedAt,
 			OccurredAt:     grp.OccurredAt,
 			Tags:           tagsJSON,

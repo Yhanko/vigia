@@ -2846,6 +2846,7 @@ components:
         affectedUsersEstimate:
           type: integer
           format: int64
+          description: Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
         lastEnvironment:
           type: string
         lastRelease:
@@ -2880,6 +2881,8 @@ components:
         - environment
         - release
         - level
+        - platform
+        - payloadSize
         - receivedAt
         - occurredAt
         - tags
@@ -2901,6 +2904,10 @@ components:
           type: string
         level:
           type: string
+        platform:
+          type: string
+        payloadSize:
+          type: integer
         receivedAt:
           type: string
           format: date-time

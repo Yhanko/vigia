@@ -21,6 +21,8 @@ type IssueEvent struct {
 	Environment    string
 	Release        string
 	Level          string
+	Platform       string
+	PayloadSize    int32
 	ReceivedAt     time.Time
 	OccurredAt     time.Time
 	Tags           map[string]string
@@ -37,6 +39,8 @@ type InsertEventParams struct {
 	Environment    string
 	Release        string
 	Level          string
+	Platform       string
+	PayloadSize    int32
 	ReceivedAt     time.Time
 	OccurredAt     time.Time
 	Tags           []byte
@@ -87,6 +91,8 @@ func (s *PostgresEventStore) InsertTx(ctx context.Context, tx pgx.Tx, p InsertEv
 		Environment:    p.Environment,
 		Release:        p.Release,
 		Level:          p.Level,
+		Platform:       p.Platform,
+		PayloadSize:    p.PayloadSize,
 		ReceivedAt:     pgtype.Timestamptz{Time: p.ReceivedAt.UTC(), Valid: true},
 		OccurredAt:     pgtype.Timestamptz{Time: p.OccurredAt.UTC(), Valid: true},
 		Tags:           tags,
@@ -126,6 +132,8 @@ func (s *PostgresEventStore) ListByIssueTx(ctx context.Context, tx pgx.Tx, f Lis
 			Environment:    r.Environment,
 			Release:        r.Release,
 			Level:          r.Level,
+			Platform:       r.Platform,
+			PayloadSize:    r.PayloadSize,
 			ReceivedAt:     r.ReceivedAt.Time.UTC(),
 			OccurredAt:     r.OccurredAt.Time.UTC(),
 			Tags:           tags,

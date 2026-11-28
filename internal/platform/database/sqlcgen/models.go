@@ -148,6 +148,8 @@ type IssueEvent struct {
 	Environment    string             `json:"environment"`
 	Release        string             `json:"release"`
 	Level          string             `json:"level"`
+	Platform       string             `json:"platform"`
+	PayloadSize    int32              `json:"payload_size"`
 	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
 	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
 	Tags           []byte             `json:"tags"`

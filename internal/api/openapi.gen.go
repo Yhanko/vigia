@@ -346,6 +346,8 @@ type IssueEventResponse struct {
 	OccurredAt     time.Time         `json:"occurredAt"`
 	OrganizationId string            `json:"organizationId"`
 	Payload        map[string]any    `json:"payload"`
+	PayloadSize    int               `json:"payloadSize"`
+	Platform       string            `json:"platform"`
 	ProjectId      string            `json:"projectId"`
 	ReceivedAt     time.Time         `json:"receivedAt"`
 	Release        string            `json:"release"`
@@ -360,6 +362,7 @@ type IssueListResponse struct {
 
 // IssueResponse defines model for IssueResponse.
 type IssueResponse struct {
+	// AffectedUsersEstimate Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
 	AffectedUsersEstimate int64      `json:"affectedUsersEstimate"`
 	AssignedTo            *string    `json:"assignedTo,omitempty"`
 	CreatedAt             time.Time  `json:"createdAt"`

@@ -156,10 +156,12 @@ func (q *Queries) GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Iss
 const insertIssueEvent = `-- name: InsertIssueEvent :exec
 INSERT INTO issue_events (
     id, organization_id, project_id, issue_id, event_id,
-    environment, release, level, received_at, occurred_at, tags, payload
+    environment, release, level, platform, payload_size,
+    received_at, occurred_at, tags, payload
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9, $10, $11, $12
+    $6, $7, $8, $9, $10,
+    $11, $12, $13, $14
 )
 `
 
@@ -172,6 +174,8 @@ type InsertIssueEventParams struct {
 	Environment    string             `json:"environment"`
 	Release        string             `json:"release"`
 	Level          string             `json:"level"`
+	Platform       string             `json:"platform"`
+	PayloadSize    int32              `json:"payload_size"`
 	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
 	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
 	Tags           []byte             `json:"tags"`
@@ -188,6 +192,8 @@ func (q *Queries) InsertIssueEvent(ctx context.Context, arg InsertIssueEventPara
 		arg.Environment,
 		arg.Release,
 		arg.Level,
+		arg.Platform,
+		arg.PayloadSize,
 		arg.ReceivedAt,
 		arg.OccurredAt,
 		arg.Tags,
@@ -228,7 +234,8 @@ func (q *Queries) InsertIssueEventDedupID(ctx context.Context, arg InsertIssueEv
 
 const listIssueEventsByIssue = `-- name: ListIssueEventsByIssue :many
 SELECT id, organization_id, project_id, issue_id, event_id,
-       environment, release, level, received_at, occurred_at, tags, payload
+       environment, release, level, platform, payload_size,
+       received_at, occurred_at, tags, payload
 FROM issue_events
 WHERE organization_id = $1
   AND issue_id = $2
@@ -272,6 +279,8 @@ func (q *Queries) ListIssueEventsByIssue(ctx context.Context, arg ListIssueEvent
 			&i.Environment,
 			&i.Release,
 			&i.Level,
+			&i.Platform,
+			&i.PayloadSize,
 			&i.ReceivedAt,
 			&i.OccurredAt,
 			&i.Tags,
