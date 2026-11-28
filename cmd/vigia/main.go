@@ -1292,9 +1292,11 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			}
 			notifCipher = enc
 		}
+		healthMon := notifications.NewHealthMonitor(senders, 2*time.Minute, clock.System{}, logger)
 		disp, dErr := notifications.NewDispatcher(notifications.DispatcherConfig{
 			Pool:    pool,
 			Senders: senders,
+			Health:  healthMon,
 			Cipher:  notifCipher,
 			AppURL:  cfg.AppURL,
 			Clock:   clock.System{},
@@ -1304,6 +1306,16 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			return dErr
 		}
 		river.AddWorker(workers, notifications.NewAlertNotificationWorker(disp))
+		if healthMon.HasCheckers() {
+			river.AddWorker(workers, notifications.NewCheckProviderHealthWorker(healthMon))
+			periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return notifications.CheckProviderHealthArgs{}, nil
+				},
+				&river.PeriodicJobOpts{RunOnStart: true},
+			))
+		}
 	}
 
 	var metrics jobs.Metrics

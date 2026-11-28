@@ -108,6 +108,28 @@ func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T)
 	if err != nil || len(ihs) != 1 || ihs[0].Route() != "/integrations/email/brevo/events" {
 		t.Fatalf("BuildInboundHandlers(brevo): handlers=%v err=%v", ihs, err)
 	}
+
+	// Enabling WHATSAPP_PROVIDER=electrosoftware validates allowlist + secrets at startup.
+	esBadEnv := map[string]string{
+		"WHATSAPP_PROVIDER":        "electrosoftware",
+		"ELECTROSOFTWARE_BASE_URL": "https://evil.example.com",
+		"ELECTROSOFTWARE_INSTANCE": "vigia",
+	}
+	cfgESBad, _ := config.LoadFrom(func(k string) string { return esBadEnv[k] })
+	if _, err := reg.BuildSenders(cfgESBad, mapEnv(esBadEnv, map[string]string{"ELECTROSOFTWARE_API_KEY_FILE": "k"})); err == nil {
+		t.Fatal("expected BuildSenders(electrosoftware) to reject host outside allowlist")
+	}
+	esGoodEnv := map[string]string{
+		"EMAIL_PROVIDER":           "none",
+		"WHATSAPP_PROVIDER":        "electrosoftware",
+		"ELECTROSOFTWARE_BASE_URL": "https://api.electrosoftwares.com",
+		"ELECTROSOFTWARE_INSTANCE": "vigia-prod",
+	}
+	cfgESGood, _ := config.LoadFrom(func(k string) string { return esGoodEnv[k] })
+	esSenders, err := reg.BuildSenders(cfgESGood, mapEnv(esGoodEnv, map[string]string{"ELECTROSOFTWARE_API_KEY_FILE": "k"}))
+	if err != nil || len(esSenders) != 1 || esSenders[0].Provider() != "electrosoftware" {
+		t.Fatalf("BuildSenders(electrosoftware valid): senders=%v err=%v", esSenders, err)
+	}
 }
 
 type customConfigFakeSender struct {

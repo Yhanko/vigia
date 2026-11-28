@@ -116,6 +116,10 @@ func (h *InboundHTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// 3. Provider-specific authentication / signature verification.
 	if err := h.handler.Verify(r, body); err != nil {
+		if errors.Is(err, port.ErrWebhookNotFound) {
+			httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "The requested resource was not found.")
+			return
+		}
 		httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_WEBHOOK_SECRET", "Invalid webhook signature or secret.")
 		return
 	}

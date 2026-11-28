@@ -41,6 +41,7 @@ type Dispatcher struct {
 	q           *sqlcgen.Queries
 	senders     map[port.Channel]port.Sender
 	breaker     *CircuitBreaker
+	health      *HealthMonitor
 	cipher      SecretCipher
 	appURL      string
 	sendTimeout time.Duration
@@ -53,6 +54,7 @@ type DispatcherConfig struct {
 	Pool        *pgxpool.Pool
 	Senders     []port.Sender
 	Breaker     *CircuitBreaker
+	Health      *HealthMonitor
 	Cipher      SecretCipher
 	AppURL      string
 	SendTimeout time.Duration
@@ -92,6 +94,7 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 		q:           sqlcgen.New(cfg.Pool),
 		senders:     senderMap,
 		breaker:     breaker,
+		health:      cfg.Health,
 		cipher:      cfg.Cipher,
 		appURL:      strings.TrimRight(cfg.AppURL, "/"),
 		sendTimeout: timeout,
@@ -268,13 +271,17 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 		return nil
 	}
 
-	// Step 2: Check channel adapter & circuit breaker before external I/O.
+	// Step 2: Check channel adapter, health degradation (ADR-018 §3.6), and circuit breaker.
 	if !hasSender {
-		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail,
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail, args,
 			&port.DeliveryError{Class: port.ErrClassPermanent, Code: "channel_not_configured"}, attempt, maxAttempts)
 	}
+	if d.health != nil && d.health.IsDegraded(channel) {
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail, args,
+			&port.DeliveryError{Class: port.ErrClassUnavailable, Code: "channel_unavailable"}, attempt, maxAttempts)
+	}
 	if !d.breaker.Allow(string(channel)) {
-		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail,
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail, args,
 			&port.DeliveryError{Class: port.ErrClassRetryable, Code: "circuit_open", RetryAfter: 15 * time.Second}, attempt, maxAttempts)
 	}
 
@@ -320,7 +327,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 		})
 	}
 
-	return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail, sendErr, attempt, maxAttempts)
+	return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail, args, sendErr, attempt, maxAttempts)
 }
 
 func (d *Dispatcher) recordFailureAndDecide(
@@ -332,6 +339,7 @@ func (d *Dispatcher) recordFailureAndDecide(
 	channel port.Channel,
 	providerName string,
 	ownerEmail string,
+	args alerts.AlertNotificationArgs,
 	sendErr error,
 	attempt int,
 	maxAttempts int,
@@ -339,7 +347,7 @@ func (d *Dispatcher) recordFailureAndDecide(
 	class, code, retryAfter := port.ClassifyError(sendErr)
 	now := d.clk.Now().UTC()
 
-	isFinal := class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination || (maxAttempts > 0 && attempt >= maxAttempts)
+	isFinal := class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination || class == port.ErrClassUnavailable || (maxAttempts > 0 && attempt >= maxAttempts)
 	status := "pending"
 	if isFinal {
 		status = "failed"
@@ -370,6 +378,36 @@ func (d *Dispatcher) recordFailureAndDecide(
 		return nil
 	})
 
+	// ADR-018 §3.6: when WhatsApp instance is unavailable/degraded, fall back immediately
+	// to email so the alert is never lost, and cancel retries on the unavailable channel.
+	if class == port.ErrClassUnavailable && channel == port.ChannelWhatsApp && ownerEmail != "" {
+		if emailSender, ok := d.senders[port.ChannelEmail]; ok {
+			fbCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
+			issueURL := ""
+			if d.appURL != "" && args.IssueID != "" {
+				issueURL = fmt.Sprintf("%s/organizations/%s/issues/%s", d.appURL, args.OrganizationID, args.IssueID)
+			}
+			fbMsg := RenderAlert(port.ChannelEmail, emailSender.Capabilities(), AlertContent{
+				TemplateID:      "alert_fallback",
+				TemplateVersion: TemplateVersionV1,
+				ProjectName:     "Vigia",
+				Environment:     args.Environment,
+				TriggerType:     args.TriggerType,
+				Level:           args.Level,
+				Title:           "[Fallback WhatsApp indisponível] " + args.IssueTitle,
+				EventCount:      args.EventCount,
+				IssueURL:        issueURL,
+				TriggeredAt:     now,
+			})
+			_, _ = emailSender.Send(fbCtx, port.Destination{
+				Channel: port.ChannelEmail,
+				Address: ownerEmail,
+				Label:   maskEmail(ownerEmail),
+			}, fbMsg)
+			cancel()
+		}
+	}
+
 	// TASKS 2.7: if Telegram bot was blocked/removed (403 -> invalid_destination), notify owner by email.
 	if class == port.ErrClassInvalidDestination && channel == port.ChannelTelegram && ownerEmail != "" {
 		if emailSender, ok := d.senders[port.ChannelEmail]; ok {
@@ -394,7 +432,7 @@ func (d *Dispatcher) recordFailureAndDecide(
 		}
 	}
 
-	if class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination {
+	if class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination || class == port.ErrClassUnavailable {
 		return river.JobCancel(sendErr)
 	}
 	if retryAfter > 0 {

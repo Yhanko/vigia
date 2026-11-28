@@ -10,6 +10,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/brevo"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/smtp"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/telegram/botapi"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/whatsapp/electrosoftware"
 	"github.com/Yhanko/vigia/internal/platform/config"
 )
 
@@ -98,6 +99,24 @@ func defaultProviderRegistry() *ProviderRegistry {
 			return nil, nil
 		}
 		return botapi.NewInbound(c.WebhookSecret)
+	})
+
+	r.RegisterWhatsAppSender("electrosoftware", func(env ProviderEnv) (port.Sender, error) {
+		c, err := electrosoftware.LoadConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		return electrosoftware.New(c)
+	})
+	r.RegisterWhatsAppInbound("electrosoftware", func(env ProviderEnv) (port.InboundHandler, error) {
+		c, err := electrosoftware.LoadConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(c.WebhookToken) == "" {
+			return nil, nil
+		}
+		return electrosoftware.NewInbound(c)
 	})
 
 	return r

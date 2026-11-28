@@ -21,6 +21,11 @@ const (
 	ErrClassUnavailable        ErrorClass = "unavailable"
 )
 
+// ErrWebhookNotFound is returned by InboundHandler.Verify when a path-embedded
+// webhook token is invalid and the endpoint MUST respond 404 Not Found without
+// disclosing that the route exists (ADR-018 §3.5).
+var ErrWebhookNotFound = errors.New("webhook not found")
+
 // DeliveryError wraps a provider send error with its classification and optional retry_after.
 type DeliveryError struct {
 	Class      ErrorClass
