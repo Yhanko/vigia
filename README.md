@@ -1523,8 +1523,8 @@ Cada decisão que altera a arquitectura tem um ADR em `docs/adr/` com: contexto,
 | 015 | Gestão de chaves de encriptação (envelope encryption, rotação) |
 | 016 | Armazenamento de eventos genéricos (`/ingest/events`) |
 | 017 | Compatibilidade com o protocolo de ingestão dos SDKs Sentry |
-| 018 | Fornecedor de WhatsApp (Cloud API da Meta vs BSP) |
-| 019 | Fornecedor de email transaccional em produção |
+| 018 | Fornecedor de WhatsApp (Cloud API da Meta vs BSP) — proposto: Cloud API directa |
+| 019 | Fornecedor de email transaccional em produção — proposto: Amazon SES (SMTP) |
 
 ### 24.2 Perguntas a validar antes de codar
 

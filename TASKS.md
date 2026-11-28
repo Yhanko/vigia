@@ -214,8 +214,8 @@
   - algoritmo de agrupamento (fingerprint) e suporte ao campo `fingerprint` com `{{ default }}`;
   - matriz de SDKs suportados e versões mínimas testadas;
   - notas legais: protocolo implementado a partir da documentação pública (develop.sentry.dev), sem código do servidor Sentry; política de nome/branding.
-- [ ] **ADR-018: Fornecedor de WhatsApp** — *antes de 2.7*. Comparar Meta WhatsApp Cloud API directa vs BSP (Twilio, 360dialog, Infobip) em custo por mensagem para números `+244`, prazo de activação, SLA e suporte; templates necessários (categoria *utility*); janela de 24 h; opt-in e opt-out; o que fazer se a verificação da Meta atrasar (lançar com email + Telegram). 👔 o CEO aprova o custo
-- [ ] **ADR-019: Fornecedor de email transaccional em produção** (Resend, Postmark, Amazon SES ou SMTP próprio) — *antes de 2.9*
+- [~] **ADR-018: Fornecedor de WhatsApp** — *antes de 2.7*. **Proposto pelo CTO (2026-11-28):** Cloud API da Meta directa, com a 360dialog como recurso (`docs/adr/018-whatsapp-provider.md`). 👔 Aguarda o CEO: aprovação do custo, verificação da empresa na Meta, número dedicado e nome de apresentação (§7 do ADR)
+- [~] **ADR-019: Fornecedor de email transaccional em produção** — *antes de 2.9*. **Proposto pelo CTO (2026-11-28):** Amazon SES por SMTP na região do VPS, com a Resend como recurso (`docs/adr/019-transactional-email-provider.md`). 👔 Aguarda o CEO: região do VPS, domínio e DNS, conta AWS e saída do *sandbox* (§7 do ADR)
 
 ### 0.3 Segurança, requisitos e convenções
 - [x] Threat model formal em `docs/security/threat-model.md` (activos e ameaças da §11.7, STRIDE por fronteira de confiança) (§11.7)
