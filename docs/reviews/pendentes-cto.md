@@ -112,3 +112,12 @@
 - [x] **54. Desvios ao ADR-003 §3.2/§3.3 (menor):** (a) **aceito** `status` com `regressed`, em vez de `status` + `substatus`; o CTO regista-o no ADR; (b) acrescentar `platform` e `payload_size` em `issue_events`, necessários para filtros e para a métrica de disco; (c) `affected_users_estimate` soma eventos com utilizador, não utilizadores distintos: documentar na spec OpenAPI que é um majorante até existir HLL; (d) o `Down` da `00012` retira os `GRANT` dados a `vigia_definer` em `audit_logs`, `sessions`, `user_tokens` e `usage_aggregates`.
 - [x] **55. Instabilidade no pacote `issues`:** na primeira corrida do CTO (`issues` e `database` em paralelo) o pacote `issues` deu `FAIL`; as duas seguintes passaram. Correr `go test -count=5 -tags=integration ./internal/modules/issues/...` e corrigir a causa (contentores partilhados, tempo, dependência do relógio real), em vez de repetir até passar.
 
+## Decisão do CEO e do CTO: Etapa A aprovada com condições — 2026-11-28
+
+> A pedido do CEO, a Etapa A (2.0–2.3) fica **aprovada com condições**, para o Gemini avançar.
+>
+> - **Antes de qualquer código novo:** #46, #47, #48, #49 e #50 (correcções pequenas na `00012` e no `issues`), push para `development` e CI verde. O #50 é também pré-requisito da 2.5.
+> - **Autorizado a seguir:** 2.5 (alertas de erro) e depois 2.6 (motor de notificações) com o canal **email** (SMTP/Mailpit) e o **Telegram** da 2.7. O WhatsApp continua bloqueado pela verificação da Meta e pelo ADR-018; o fornecedor de email de produção, pelo ADR-019.
+> - **Antes da porta da Fase 2 (não bloqueiam a 2.5):** #51, #52, #54 e #55. **Antes do go-live:** #53 (teste de carga).
+> - A 2.4 (source maps) fica para depois de 2.2–2.8, como está no `TASKS.md`.
+
