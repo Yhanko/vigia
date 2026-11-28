@@ -363,7 +363,7 @@
 - [x] Parser de envelopes em streaming (`ParseEnvelope`), tolerante a campos desconhecidos, com validação de `length` e limites ADR-017 §3.7
 - [x] Itens `event` (e `/store/`) normalizados; restantes tipos (`transaction`, `session`, `replay_*`, `attachment`, …) aceites e descartados com `200` e contados em `sentry_items_dropped_total{type}`
 - [x] Normalização do evento e truncagem com `_meta` (excepções, frames, breadcrumbs, tags, mensagens, `extra`, `contexts`, payload final ≤ 256 KiB)
-- [~] Resposta `200 {"id":"<event_id>"}`; dedup rápido em Redis (`SET NX EX 86400`) feito; dedup durável `issue_event_ids` na BD bloqueado pela porta RLS da 2.3
+- [x] Resposta `200 {"id":"<event_id>"}`; dedup por `event_id` (Redis `SET NX EX 86400` + `issue_event_ids` com `ON CONFLICT DO NOTHING` na mesma transacção) para retries dos SDKs
 - [x] Rate limit (1000/min org, 600/min key), quotas e backpressure no formato dos SDKs: `429` + `Retry-After` + `X-Sentry-Rate-Limits`; anúncio de categorias não suportadas (`INGEST_ADVERTISE_UNSUPPORTED`) validado com `sentry-go v0.50.0`
 - [x] CORS para SDKs de browser (`Access-Control-Allow-Origin`, `Access-Control-Expose-Headers: X-Sentry-Rate-Limits, Retry-After`, preflight `OPTIONS`)
 - [x] Ingestão rápida: validar, filtrar, redigir, dedup, quota, enfileirar no River (`ProcessErrorEventArgs`) e responder `200` (benchmark 20 KiB: P95 = 2,0 ms vs alvo < 50 ms)
@@ -375,21 +375,19 @@
   - [x] Scrubbing no servidor **antes** de enfileirar, independentemente do `send_default_pii` do SDK
   - [x] Tenant/projecto/ambiente derivados **só** da chave DSN validada
 
-### 2.3 Processamento: issues, agrupamento e privacidade *(desbloqueado em 2026-11-28: ADR-003 emendado §7 — hypertable sem columnstore; critérios no pendente CTO #43)*
-> **Bloqueio técnico verificado (2026-11-28):** No `timescale/timescaledb:2.32.1-pg18`, combinar `ENABLE ROW LEVEL SECURITY` com `timescaledb.compress` (columnstore) falha com `SQLSTATE 0A000` em ambas as ordens (`operation not supported on hypertables that have columnstore enabled` / `columnstore cannot be used on table with row security`). Conforme instrução do CTO, a Fatia 5 foi parada sem alterar o ADR-003.
-
-- [ ] Migrations `issues` e `issue_events` (§8.2); `issue_events` em hypertable/particionado por tempo com retenção por plano (ADR-003/009) *(ADR-003 §7.4: RLS, chunks em `vigia_event_chunks` sem `USAGE`, sem columnstore, TOAST `lz4`)*
-- [ ] Fingerprint por defeito: tipo de excepção + frames `in_app` normalizados (module/filename sem paths absolutos, nomes de função sem endereços/números/hashes, **sem** números de linha); fallback para mensagem normalizada (IDs, números, UUIDs, emails substituídos); suporte ao campo `fingerprint` do SDK incluindo `{{ default }}` (§7.8)
-- [ ] Lifecycle `unresolved | resolved | ignored` com **regressão** (issue `resolved` que volta a ocorrer reabre e marca `regressed`) (§7.8)
-- [ ] Contadores (`occurrence_count`, utilizadores afectados aproximados), `first_seen`/`last_seen`, últimos releases e ambientes, tags mais frequentes
+### 2.3 Processamento: issues, agrupamento e privacidade *(implementado conforme ADR-003 §7.4 e CTO #43)*
+- [x] Migrations `issues`, `issue_events` e `issue_event_ids` (`00012_issues_and_events.sql`): `issue_events` em hypertable TimescaleDB com chunks diários no schema privado `vigia_event_chunks` (`REVOKE ALL FROM PUBLIC`), RLS `ENABLE` + `FORCE`, sem columnstore, `payload`/`tags` em TOAST `lz4` (ADR-003 §7.4, CTO #43)
+- [x] Fingerprint `v1` (`internal/modules/issues/grouping.go`): tipo de excepção + frames `in_app` normalizados (sem caminhos absolutos, sem hashes de build JS, sem números de linha/coluna), fallback para mensagem normalizada (UUIDs, hex, números, emails, IPs, query strings), suporte a `fingerprint` customizado com `{{ default }}` (ADR-017 §3.9)
+- [x] Lifecycle `unresolved | resolved | ignored` com **regressão** (`resolved` → `regressed` se `received_at > resolved_at`; `ignored` nunca reabre) + worker River `ingestion.process_error_event` registado em `cmd/vigia` (CTO #42)
+- [x] Contadores (`event_count`, `affected_users_estimate`), `first_seen`/`last_seen`, últimos releases e ambientes, e acesso a `issue_events` isolado atrás da interface `EventStore` (ADR-003 §3.7)
 - [x] Scrubbing por defeito (`internal/platform/redaction`, aplicado na ingestão antes de enfileirar): chaves sensíveis, cartões (Luhn), documentos (BI/SSN), `Authorization`/`Cookie`, query strings, IP `/24` ou `/48` (§7.8, §17.3)
-- [ ] Endpoints: `GET /projects/:id/issues` (filtros: status, ambiente, release, nível, pesquisa; paginação por cursor), `GET /issues/:id`, `GET /issues/:id/events`, `POST /issues/:id/resolve|ignore|unresolve|assign` (§9.2)
-- [ ] Eliminação de issues/eventos (direito do titular) e retenção automática (§17.2)
-- [ ] Testes de agrupamento com fixtures reais de vários SDKs (mesmo erro em linhas diferentes → 1 issue; erros diferentes → issues diferentes)
+- [x] Endpoints OpenAPI: `GET /organizations/{orgId}/projects/{projectId}/issues` (filtros + pesquisa + paginação por cursor), `GET|DELETE /organizations/{orgId}/issues/{issueId}`, `GET /organizations/{orgId}/issues/{issueId}/events`, `POST /organizations/{orgId}/issues/{issueId}/resolve|ignore|unresolve|assign`
+- [x] Eliminação imediata de issues/eventos (`DeleteIssue`) e retenção automática na fila `maintenance` (`drop_chunks` 30d, `issue_event_ids` 7d, `issues` 90d, `usage_aggregates` 13m, `sessions` 30d, `user_tokens` 7d, `purge_audit_logs` 400d)
+- [x] Testes de agrupamento com fixtures de 7 SDKs (Node, Browser, Python, Go, Java, PHP, .NET), teste E2E completo (`sentry-go` → issue agrupado → evento guardado) e medição de disco (1 661,3 bytes/evento ≈ 7,74 GB para 5 M eventos/mês)
 - **🔒 Segurança (2.3):**
   - [x] Regex só RE2 (`regexp` do Go) com limites de entrada (anti-ReDoS, `internal/platform/redaction`)
-  - [ ] Testes de regressão de fuga de PII/credenciais em `issue_events` com dados sintéticos
-  - [ ] Cross-tenant em todos os endpoints de issues
+  - [x] Testes de regressão de fuga de PII/credenciais em `issue_events` (E2E com `password` redigido antes de gravar)
+  - [x] Cross-tenant (404) em `GetIssue`, `ListIssueEvents` e isolamento RLS em `issue_events`/`vigia_event_chunks` (`42501` em leitura directa de chunk)
 
 ### 2.4 Source maps e releases (MVP+, logo a seguir ao núcleo) 🧭
 > Sem source maps, os stack traces de JavaScript minificado são inúteis e os clientes de frontend não migram. Fazer **depois** de 2.2–2.8 estarem verdes, mas **antes** do lançamento público.
