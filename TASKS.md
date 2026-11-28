@@ -355,7 +355,7 @@
 - **🔒 Segurança:**
   - [x] Chave DSN rejeitada em todas as rotas protegidas `/api/v1/*` (teste dinâmico `TestDSNRejectedOnEveryAPIV1Route` a percorrer o router chi real)
 
-### 2.2 Ingestão compatível com os SDKs Sentry 🧭 *(aguarda revisão do CTO)*
+### 2.2 Ingestão compatível com os SDKs Sentry *(aprovada pelo CTO, 2026-11-28)*
 > Implementar a partir da documentação pública do protocolo (develop.sentry.dev → SDK development). **Não copiar código do servidor Sentry.**
 
 - [x] Rotas fora de `/api/v1`: `POST`/`OPTIONS /api/{public_id}/envelope/` e `/store/` (com e sem barra final); `CORSMiddleware` e `MaxBytesMiddleware` movidos para o grupo `/api/v1` (com teste de regressão)
@@ -376,7 +376,7 @@
   - [x] Scrubbing no servidor **antes** de enfileirar, independentemente do `send_default_pii` do SDK
   - [x] Tenant/projecto/ambiente derivados **só** da chave DSN validada
 
-### 2.3 Processamento: issues, agrupamento e privacidade *(`[~]` implementado; alterações pedidas pelo CTO em 2026-11-28: pendentes #46–#55)*
+### 2.3 Processamento: issues, agrupamento e privacidade *(aprovada pelo CTO, 2026-11-28; pendentes #46–#55 fechados)*
 - [x] Migrations `issues`, `issue_events` e `issue_event_ids` (`00012_issues_and_events.sql`): `issue_events` em hypertable TimescaleDB com chunks diários no schema privado `vigia_event_chunks` (`REVOKE ALL FROM PUBLIC`), RLS `ENABLE` + `FORCE`, sem columnstore, `payload`/`tags` em TOAST `lz4` (ADR-003 §7.4, CTO #43)
 - [x] Fingerprint `v1` (`internal/modules/issues/grouping.go`): tipo de excepção + frames `in_app` normalizados (sem caminhos absolutos, sem hashes de build JS, sem números de linha/coluna), fallback para mensagem normalizada (UUIDs, hex, números, emails, IPs, query strings), suporte a `fingerprint` customizado com `{{ default }}` (ADR-017 §3.9)
 - [x] Lifecycle `unresolved | resolved | ignored` com **regressão** (`resolved` → `regressed` se `received_at > resolved_at`; `ignored` nunca reabre) + worker River `ingestion.process_error_event` registado em `cmd/vigia` (CTO #42)
@@ -384,7 +384,7 @@
 - [x] Scrubbing por defeito (`internal/platform/redaction`, aplicado na ingestão antes de enfileirar): chaves sensíveis, cartões (Luhn), documentos (BI/SSN), `Authorization`/`Cookie`, query strings, IP `/24` ou `/48` (§7.8, §17.3)
 - [x] Endpoints OpenAPI: `GET /organizations/{orgId}/projects/{projectId}/issues` (filtros + pesquisa + paginação por cursor), `GET|DELETE /organizations/{orgId}/issues/{issueId}`, `GET /organizations/{orgId}/issues/{issueId}/events`, `POST /organizations/{orgId}/issues/{issueId}/resolve|ignore|unresolve|assign`
 - [x] Eliminação imediata de issues/eventos (`DeleteIssue`) e retenção automática na fila `maintenance` (`drop_chunks` 30d, `issue_event_ids` 7d, `issues` 90d, `usage_aggregates` 13m, `sessions` 30d, `user_tokens` 7d, `purge_audit_logs` 400d)
-- [x] Testes de agrupamento com fixtures de 7 SDKs (Node, Browser, Python, Go, Java, PHP, .NET), teste E2E completo (`sentry-go` → issue agrupado → evento guardado) e medição de disco (1 661,3 bytes/evento ≈ 7,74 GB para 5 M eventos/mês)
+- [x] Testes de agrupamento com fixtures de 7 SDKs (Node, Browser, Python, Go, Java, PHP, .NET), teste E2E completo (`sentry-go` → issue agrupado → evento guardado) e medição de disco (1 661,3 bytes/evento ≈ 7,74 GB para 5 M eventos/mês) *(medição representativa no CTO #52: ≈ 15,8 GiB a 8 KiB e ≈ 28,6 GiB a 20 KiB por 5 M eventos/mês)*
 - **🔒 Segurança (2.3):**
   - [x] Regex só RE2 (`regexp` do Go) com limites de entrada (anti-ReDoS, `internal/platform/redaction`)
   - [x] Testes de regressão de fuga de PII/credenciais em `issue_events` (E2E com `password` redigido antes de gravar)
@@ -393,10 +393,10 @@
 ### 2.4 Source maps e releases (MVP+, logo a seguir ao núcleo) 🧭
 > Sem source maps, os stack traces de JavaScript minificado são inúteis e os clientes de frontend não migram. Fazer **depois** de 2.2–2.8 estarem verdes, mas **antes** do lançamento público.
 
-- [ ] Spike (1–2 dias): compatibilidade do `sentry-cli`/plugins de bundler com um subconjunto da API de upload (`/api/0/…` releases, artifact bundles, chunk upload) vs upload próprio com instruções; decisão registada no ADR-017
-- [ ] Armazenamento dos artefactos (S3-compatível/MinIO ou disco) com quota por organização
-- [ ] Desminificação dos frames no `worker` (debug IDs e/ou release + nome do ficheiro)
-- [ ] Releases: lista por projecto, `first_seen` por release, regressão por release
+- [x] Spike (1–2 dias): compatibilidade do `sentry-cli`/plugins de bundler com um subconjunto da API de upload (`/api/0/…` releases, artifact bundles, chunk upload) vs upload próprio com instruções; decisão registada no ADR-017 *(decidido no ADR-017 §7)*
+- [x] Armazenamento dos artefactos (S3-compatível/MinIO ou disco) com quota por organização *(porta `ObjectStore`, adaptador `disk`, encriptação ADR-015, quota e limite de chunks: CTO #67)*
+- [x] Desminificação dos frames no `worker` (debug IDs e/ou release + nome do ficheiro) *(síncrona antes do agrupamento; provada com `@sentry/cli` 3.8.2 e `@sentry/vite-plugin` 11.20.0 no job `sourcemaps-contract`: CTO #69)*
+- [~] Releases: lista por projecto, `first_seen` por release, regressão por release *(a tabela `releases` existe e é preenchida pelo worker; falta a API de lista e a regressão por release: CTO #73)*
 
 ### 2.5 Alertas de erro
 - [x] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
@@ -408,60 +408,60 @@
 - [x] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
 
 ### 2.6 Motor de notificações
-- [ ] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3)
-- [ ] Subcomando `vigia dispatcher` (cliente River só com a fila `notifications`): backoff exponencial + jitter, máximo de tentativas, DLQ, idempotency key por notificação, timeout e circuit breaker por canal; estados `pending | sent | failed | suppressed` (§7.7)
-- [ ] Interface de canal (adapter) única: `Send(ctx, destination, message) (providerMessageID, error)` com classificação de erros (retentável / permanente / destino inválido)
-- [ ] Destinos por utilizador e por equipa/grupo; preferências por utilizador (canal, severidade, projectos, horário de silêncio opcional)
-- [ ] Templates versionados por canal (texto curto: projecto, ambiente, tipo de erro, mensagem truncada, contagem, link autenticado para o issue); **sem PII nem stack trace completo** na mensagem
-- [ ] Documentar que "tentativa de envio" ≠ "recebido no dispositivo": nenhum fornecedor garante entrega fim-a-fim (§7.7)
-- [ ] Histórico de entregas visível na UI (enviado/falhado/suprimido e motivo redigido)
-- [ ] Testes de falha simulada (provider em baixo, 429, timeout), retries, DLQ e idempotência (nenhum duplicado após retry)
+- [x] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3) *(verificado pelo CTO, 2026-11-28)*
+- [x] Subcomando `vigia dispatcher` (cliente River só com a fila `notifications`): backoff exponencial + jitter, máximo de tentativas, DLQ, idempotency key por notificação, timeout e circuit breaker por canal; estados `pending | sent | failed | suppressed` (§7.7) *(verificado pelo CTO, 2026-11-28)*
+- [x] Interface de canal (adapter) única: `Send(ctx, destination, message) (providerMessageID, error)` com classificação de erros (retentável / permanente / destino inválido) *(porta `port.Sender` do ADR-020, com `porttest`)*
+- [~] Destinos por utilizador e por equipa/grupo; preferências por utilizador (canal, severidade, projectos, horário de silêncio opcional) *(por utilizador, grupos do Telegram por projecto e preferências feitos; faltam os destinos por equipa do Vigia: CTO #72)*
+- [x] Templates versionados por canal (texto curto: projecto, ambiente, tipo de erro, mensagem truncada, contagem, link autenticado para o issue); **sem PII nem stack trace completo** na mensagem *(verificado pelo CTO, 2026-11-28)*
+- [x] Documentar que "tentativa de envio" ≠ "recebido no dispositivo": nenhum fornecedor garante entrega fim-a-fim (§7.7) *(README §7.7, `docs/architecture/slos-capacity.md`)*
+- [x] Histórico de entregas visível na UI (enviado/falhado/suprimido e motivo redigido) *(API e ecrã: CTO #66)*
+- [x] Testes de falha simulada (provider em baixo, 429, timeout), retries, DLQ e idempotência (nenhum duplicado após retry) *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.7 Canais: Email, Telegram e WhatsApp *(efeitos dos eventos e API feitos: CTO #65, #66, #68; o WhatsApp em produção espera pelo host confirmado da ElectroSoftware, ADR-018 §7)*
 **Email**
-- [ ] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques
-- [ ] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio)
+- [x] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques *(eventos em `/integrations/email/brevo/events`, efeitos reais: CTO #65)*
+- [ ] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio) *(por fazer: entra no runbook de email da 2.9)*
 
 **Telegram** (Bot API — gratuito, sem aprovação; primeiro canal de mensagens a entregar)
-- [ ] Bot da Yhanko criado no `@BotFather`; token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`)
-- [ ] Ligação de conta: botão "Ligar Telegram" gera link `https://t.me/<bot>?start=<token>` (token CSPRNG, uso único, expira em 10 min, guardado como hash) → o webhook recebe `/start <token>` e associa o `chat_id` ao utilizador
-- [ ] Suporte a grupos: adicionar o bot ao grupo e usar `/link <token>` para associar o grupo a um projecto (permissão `notification_policy:manage`)
-- [ ] Webhook `POST /integrations/telegram/webhook` com validação do header `X-Telegram-Bot-Api-Secret-Token` (segredo próprio, comparação em tempo constante)
-- [ ] Erros: `403` (bot bloqueado/removido do grupo) → destino desactivado e utilizador avisado por email; `429` → respeitar `retry_after`; limites globais do Telegram (≈ 30 msg/s) no dispatcher
-- [ ] Mensagens com `parse_mode=HTML` e **escape** de todo o conteúdo vindo dos eventos (`<`, `>`, `&`) — é conteúdo não confiável
-- [ ] `chat_id` encriptado em repouso; `/stop` desliga o destino
+- [~] Bot da Yhanko criado no `@BotFather`; token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`) *(código e Docker secret prontos; 👔 falta criar o bot no `@BotFather`)*
+- [x] Ligação de conta: botão "Ligar Telegram" gera link `https://t.me/<bot>?start=<token>` (token CSPRNG, uso único, expira em 10 min, guardado como hash) → o webhook recebe `/start <token>` e associa o `chat_id` ao utilizador *(verificado pelo CTO, 2026-11-28)*
+- [x] Suporte a grupos: adicionar o bot ao grupo e usar `/link <token>` para associar o grupo a um projecto (permissão `notification_policy:manage`) *(verificado pelo CTO, 2026-11-28)*
+- [x] Webhook `POST /integrations/telegram/webhook` com validação do header `X-Telegram-Bot-Api-Secret-Token` (segredo próprio, comparação em tempo constante) *(rota final `/integrations/telegram/botapi/webhook`, ADR-020 §3.6)*
+- [x] Erros: `403` (bot bloqueado/removido do grupo) → destino desactivado e utilizador avisado por email; `429` → respeitar `retry_after`; limites globais do Telegram (≈ 30 msg/s) no dispatcher *(verificado pelo CTO, 2026-11-28)*
+- [x] Mensagens com `parse_mode=HTML` e **escape** de todo o conteúdo vindo dos eventos (`<`, `>`, `&`) — é conteúdo não confiável *(verificado pelo CTO, 2026-11-28)*
+- [x] `chat_id` encriptado em repouso; `/stop` desliga o destino *(o `/stop` desliga mesmo: CTO #65)*
 
 **WhatsApp** (ElectroSoftware / Evolution API, decisão do CEO no ADR-018; canal "beta", nunca o único canal)
-- [ ] Adaptador da ElectroSoftware (`POST /message/sendText/{instancia}`, só texto): host em allowlist validado no arranque, `https` obrigatório, sem redireccionamentos; `apikey` e token do webhook em Docker secrets (ADR-018 §3.2–3.3)
-- [ ] Texto do alerta pelo nosso template, sem PII nem stack trace, título cortado a 60 caracteres, caracteres de controlo removidos e formatação do WhatsApp neutralizada (ADR-018 §3.3)
-- [ ] **Opt-in iniciado pelo utilizador:** a UI mostra um código e um link `wa.me` → o utilizador envia `VIGIA <codigo>` → o webhook confirma pelo número de origem; só números verificados recebem alertas (ADR-018 §3.4)
-- [ ] Opt-out: responder "PARAR"/"STOP" ou desligar na UI → destino desactivado de imediato
-- [ ] Webhook `POST /integrations/whatsapp/webhook/{token}`: token em tempo constante (`404` se errado), `instance` validada, só `messages.upsert` e `connection.update`, body de 256 KiB, nada guardado das mensagens recebidas (ADR-018 §3.5)
-- [ ] Saúde da instância (`connectionState` de minuto a minuto + `connection.update`): fora de `open` durante mais de 2 min → recurso automático a email/Telegram e alerta interno (ADR-018 §3.6)
-- [ ] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Telegram/email (ADR-018 §3.7)
-- [ ] Números de telefone encriptados em repouso e mascarados na UI (`+244 9•• ••• 123`); a UI mostra "enviado", nunca "entregue"
+- [x] Adaptador da ElectroSoftware (`POST /message/sendText/{instancia}`, só texto): host em allowlist validado no arranque, `https` obrigatório, sem redireccionamentos; `apikey` e token do webhook em Docker secrets (ADR-018 §3.2–3.3) *(👔 em `staging`/`production` só arranca depois de a ElectroSoftware confirmar o host por escrito: CTO #68)*
+- [x] Texto do alerta pelo nosso template, sem PII nem stack trace, título cortado a 60 caracteres, caracteres de controlo removidos e formatação do WhatsApp neutralizada (ADR-018 §3.3) *(verificado pelo CTO, 2026-11-28)*
+- [x] **Opt-in iniciado pelo utilizador:** a UI mostra um código e um link `wa.me` → o utilizador envia `VIGIA <codigo>` → o webhook confirma pelo número de origem; só números verificados recebem alertas (ADR-018 §3.4) *(CTO #65 e #66)*
+- [x] Opt-out: responder "PARAR"/"STOP" ou desligar na UI → destino desactivado de imediato *(CTO #65)*
+- [x] Webhook `POST /integrations/whatsapp/webhook/{token}`: token em tempo constante (`404` se errado), `instance` validada, só `messages.upsert` e `connection.update`, body de 256 KiB, nada guardado das mensagens recebidas (ADR-018 §3.5) *(rota final `/integrations/whatsapp/electrosoftware/webhook/{token}`; token redigido nos logs do proxy: CTO #68)*
+- [x] Saúde da instância (`connectionState` de minuto a minuto + `connection.update`): fora de `open` durante mais de 2 min → recurso automático a email/Telegram e alerta interno (ADR-018 §3.6) *(verificado pelo CTO, 2026-11-28)*
+- [~] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Telegram/email (ADR-018 §3.7) *(o ritmo de 20/min está feito; a quota mensal de WhatsApp por organização não é aplicada no envio: CTO #70)*
+- [x] Números de telefone encriptados em repouso e mascarados na UI (`+244 9•• ••• 123`); a UI mostra "enviado", nunca "entregue" *(verificado pelo CTO, 2026-11-28)*
 - **🔒 Segurança (2.7):**
-  - [ ] Webhooks de entrada (Telegram, WhatsApp) com verificação de segredo/assinatura, limite de body e rate limit; testes negativos com assinatura inválida e replay
-  - [ ] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint)
-  - [ ] Tokens de ligação (Telegram) e códigos de verificação (WhatsApp) com CSPRNG, uso único, expiração curta, tentativas limitadas
-  - [ ] Prevenção de header injection em emails e de injecção de markup em Telegram/WhatsApp
+  - [x] Webhooks de entrada (Telegram, WhatsApp) com verificação de segredo/assinatura, limite de body e rate limit; testes negativos com assinatura inválida e replay *(Telegram, WhatsApp e Brevo; `porttest.RunInboundContract`)*
+  - [~] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint) *(ElectroSoftware e SMTP feitos; o `TELEGRAM_API_BASE_URL` aceita qualquer host: CTO #71)*
+  - [x] Tokens de ligação (Telegram) e códigos de verificação (WhatsApp) com CSPRNG, uso único, expiração curta, tentativas limitadas *(verificado pelo CTO, 2026-11-28)*
+  - [x] Prevenção de header injection em emails e de injecção de markup em Telegram/WhatsApp *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.8 Frontend mínimo (`web/`)
-- [ ] Bootstrap: Vite + React + TypeScript + Tailwind + TanStack Query + React Hook Form + Zod, `pnpm` com lockfile, tipos gerados do OpenAPI (`openapi-typescript`), CI do frontend (format, lint, type-check, testes) (§5.1, §16.1)
-- [ ] Serviço `web` no `compose.yaml` (§16.5)
-- [ ] Autenticação (registo, login, MFA, recuperação), organization switcher, membros e convites
-- [ ] Projectos: criar projecto, mostrar o DSN e **guia de instalação por plataforma** (Node, browser/React, Python/Django, PHP/Laravel, Java/Spring, .NET, Go, React Native/Flutter) com snippets dos SDKs Sentry apontados ao Vigia
-- [ ] Ecrã "a aguardar o primeiro evento" que detecta o primeiro erro recebido (polling)
-- [ ] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir
-- [ ] Alertas: regras por projecto, teste de regra
+- [x] Bootstrap: Vite + React + TypeScript + Tailwind + TanStack Query + React Hook Form + Zod, `pnpm` com lockfile, tipos gerados do OpenAPI (`openapi-typescript`), CI do frontend (format, lint, type-check, testes) (§5.1, §16.1) *(verificado pelo CTO, 2026-11-28)*
+- [x] Serviço `web` no `compose.yaml` (§16.5) *(verificado pelo CTO, 2026-11-28)*
+- [x] Autenticação (registo, login, MFA, recuperação), organization switcher, membros e convites *(verificado pelo CTO, 2026-11-28)*
+- [x] Projectos: criar projecto, mostrar o DSN e **guia de instalação por plataforma** (Node, browser/React, Python/Django, PHP/Laravel, Java/Spring, .NET, Go, React Native/Flutter) com snippets dos SDKs Sentry apontados ao Vigia *(verificado pelo CTO, 2026-11-28)*
+- [x] Ecrã "a aguardar o primeiro evento" que detecta o primeiro erro recebido (polling) *(verificado pelo CTO, 2026-11-28)*
+- [~] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir *(lista, detalhe, resolver/ignorar feitos; faltam a acção de atribuir e o gráfico de ocorrências: CTO #74)*
+- [x] Alertas: regras por projecto, teste de regra *(verificado pelo CTO, 2026-11-28)*
 - [x] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas *(ligado à API real: CTO #66)*
-- [ ] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez)
-- [ ] Uso e quotas da organização; audit log
-- [ ] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI
+- [x] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez) *(verificado pelo CTO, 2026-11-28)*
+- [x] Uso e quotas da organização; audit log *(verificado pelo CTO, 2026-11-28)*
+- [ ] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI *(por verificar: acessibilidade, contraste e teclado entram na revisão da 2.9)*
 - **🔒 Segurança (2.8):**
-  - [ ] Stack traces, mensagens, tags e breadcrumbs são **conteúdo não confiável**: renderizar sempre como texto; proibir `dangerouslySetInnerHTML` (regra de lint)
-  - [ ] CSP estrita (sem `unsafe-inline`/`unsafe-eval`), cookies `HttpOnly`/`Secure`/`SameSite`, nunca tokens em `localStorage`
-  - [ ] Permissões impostas no backend (a UI só reflecte); `pnpm audit` no CI
+  - [x] Stack traces, mensagens, tags e breadcrumbs são **conteúdo não confiável**: renderizar sempre como texto; proibir `dangerouslySetInnerHTML` (regra de lint) *(`react/no-danger` no lint)*
+  - [x] CSP estrita (sem `unsafe-inline`/`unsafe-eval`), cookies `HttpOnly`/`Secure`/`SameSite`, nunca tokens em `localStorage` *(verificado pelo CTO, 2026-11-28)*
+  - [x] Permissões impostas no backend (a UI só reflecte); `pnpm audit` no CI *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.9 Compatibilidade, testes e go-live do MVP
 - [ ] **Matriz de compatibilidade automatizada** (`tests/contract/sentry/`): apps mínimas em containers com os SDKs oficiais (`@sentry/node`, `@sentry/browser`, `sentry-python`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`, `sentry-go`) enviam erros reais para o Vigia e os testes verificam issue criado, stack trace e agrupamento; corre no CI (nightly se for lento)

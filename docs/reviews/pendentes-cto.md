@@ -232,3 +232,13 @@
 >
 > **Nota para a UI e o guia de instalação:** o `org` e o `project` do `sentry-cli` e do plugin são os **UUIDs** da organização e do projecto no Vigia, não os slugs.
 
+## Auditoria do `TASKS.md` da Fase 2 — 2026-11-28 (CTO)
+
+> A pedido do CEO, o CTO marcou `[x]` só os itens da Fase 2 que verificou no código, com testes e CI verde. Os que funcionam em parte ficam `[~]`, com a nota do que falta. As lacunas encontradas são estas:
+
+- [ ] **70. Quota mensal de WhatsApp não aplicada no envio:** o plano tem `MaxWhatsAppPerMonth` e o uso aparece em `/usage`, mas o dispatcher não consome nem verifica a quota antes de enviar por WhatsApp. Consumir no envio aceite (incluindo as confirmações de opt-in e opt-out), avisar a 80 % e 100 %, e a 100 % seguir por email/Telegram com `suppressed` e motivo `quota_exceeded` (ADR-018 §3.7). Teste.
+- [ ] **71. `TELEGRAM_API_BASE_URL` aceita qualquer host:** um valor errado manda o token do bot para outro servidor. Em `staging` e `production`, só `https://api.telegram.org`; o override fica apenas em dev e testes (o mesmo padrão do CTO #68). Teste de arranque.
+- [ ] **72. Destinos por equipa:** a 2.6 pede destinos por utilizador **e por equipa**. As equipas existem (Fase 1), mas uma regra ou política não consegue notificar uma equipa. Acrescentar o alvo "equipa" na política (os membros activos, resolvidos no envio, com as preferências de cada um). Teste.
+- [ ] **73. Releases:** a tabela `releases` é preenchida, mas falta `GET /organizations/{orgId}/projects/{projectId}/releases` (com `first_seen` e contagem de issues), e falta a regressão por release (um issue resolvido "na próxima release" regride quando aparece numa release posterior; `business-defaults.md` §6.1).
+- [ ] **74. Ecrã de issues:** faltam a acção **atribuir** (a API existe) e o **gráfico simples de ocorrências** no detalhe.
+
