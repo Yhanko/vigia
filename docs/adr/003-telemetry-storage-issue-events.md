@@ -68,7 +68,7 @@ Sem esta decisão não se pode escrever a migration de `issues`/`issue_events` (
 - Índices: `(organization_id, issue_id, received_at DESC)` (eventos de um issue) e `(organization_id, project_id, received_at DESC)`.
 - **RLS fail-closed** igual às restantes tabelas de tenant (ADR-008): `ENABLE` + `FORCE` + política por `organization_id`. O teste-guarda do catálogo tem de a apanhar.
 - ~~Compressão dos chunks com mais de 2 dias~~ **Retirado pela emenda de 2026-11-28 (§7):** o TimescaleDB 2.32.1 recusa columnstore em tabelas com RLS. `payload` e `tags` usam compressão TOAST **`lz4`** (`ALTER COLUMN ... SET COMPRESSION lz4`).
-- **Schema interno fechado:** `REVOKE USAGE ON SCHEMA _timescaledb_internal FROM PUBLIC` na migration de `issue_events`. Sem isto, `vigia_app` lê os chunks directamente e **contorna o RLS** (verificado em 2026-11-28, §7).
+- **Chunks num schema próprio e fechado:** `create_hypertable(..., associated_schema_name => 'vigia_event_chunks')`, com o schema criado na migration e `REVOKE ALL ON SCHEMA vigia_event_chunks FROM PUBLIC`. Sem isto, `vigia_app` lê os chunks directamente e **contorna o RLS** (verificado em 2026-11-28, §7). **Não** se revoga `USAGE` em `_timescaledb_internal`: parte todas as ligações novas de papéis sem superuser (§7.4).
 - Sem FK de `issue_events` para `issues` (FKs de hypertables para tabelas normais funcionam, mas tornam a remoção de chunks e o `DELETE` de issues caros); a integridade é garantida pelo `worker` na mesma transacção, e a eliminação de um issue apaga os seus eventos explicitamente.
 
 ### 3.4 Deduplicação por `event_id`
@@ -107,7 +107,7 @@ O módulo `issues` acede aos eventos só através de uma interface própria (por
 
 | Risco | Probabilidade / Impacto | Mitigação |
 |---|---|---|
-| RLS contornado por queries directas aos chunks | **Certa se não se fizer nada** / Crítico | `REVOKE USAGE ON SCHEMA _timescaledb_internal FROM PUBLIC` na migration; teste-guarda do catálogo: `has_schema_privilege('vigia_app', '_timescaledb_internal', 'USAGE') = false`; repetir após `ALTER EXTENSION timescaledb UPDATE` |
+| RLS contornado por queries directas aos chunks | **Certa se não se fizer nada** / Crítico | Chunks em `vigia_event_chunks` sem `USAGE` para `PUBLIC` nem `vigia_app`; teste-guarda do catálogo: `has_schema_privilege('vigia_app', 'vigia_event_chunks', 'USAGE') = false` e todos os chunks de `issue_events` nesse schema; repetir após `ALTER EXTENSION timescaledb UPDATE` |
 | Rajada de ingestão degrada a API | Média / Alto | Ingestão assíncrona (ADR-004), escrita em lote, limites por organização (ADR-009), `statement_timeout`, monitorização do lag |
 | Disco do VPS esgota antes da retenção | Média / Alto | Quotas (ADR-009), alerta a 70 % de disco, compressão a 2 dias, tamanho máximo por evento (ADR-017) |
 | Mudança de termos da TSL | Baixa / Médio | Nenhuma correcção depende da TSL (§3.6); plano de recurso: opção C |
@@ -117,7 +117,7 @@ O módulo `issues` acede aos eventos só através de uma interface própria (por
 
 Obrigatório na tarefa 2.3, antes de fechar a migration:
 
-1. **RLS** *(reescrito pela emenda, §7)***:** teste de integração como `vigia_app` que insere eventos de duas organizações em vários chunks diários e prova que `WithTenantTx(orgA)` nunca vê, altera nem apaga eventos de B; que sem tenant definido vê 0 linhas; que `INSERT` com `organization_id` de outra organização falha; e que `vigia_app` recebe `permission denied` ao ler um chunk directamente em `_timescaledb_internal`.
+1. **RLS** *(reescrito pela emenda, §7)***:** teste de integração como `vigia_app` que insere eventos de duas organizações em vários chunks diários e prova que `WithTenantTx(orgA)` nunca vê, altera nem apaga eventos de B; que sem tenant definido vê 0 linhas; que `INSERT` com `organization_id` de outra organização falha; e que `vigia_app`, numa **ligação nova**, recebe `permission denied` ao ler um chunk directamente em `vigia_event_chunks`.
 2. **Carga:** inserção em lote de 250 eventos/s durante 5 minutos (payload sintético de 8 KiB) no perfil de recursos do `compose.yaml`, com P95 da API de login abaixo de 300 ms durante a carga.
 3. **Disco:** medir `pg_total_relation_size('issue_events')` por evento (TOAST `lz4`) com as fixtures dos SDKs e actualizar a estimativa de disco do go-live.
 4. **Retenção:** `drop_chunks` remove só os chunks fora da janela e `issue_event_ids` é limpo pelo `scheduler`.
@@ -136,7 +136,7 @@ Na porta do §6.1, o Gemini verificou e o CTO confirmou num contentor limpo `tim
 ### 7.2 Decisão
 - `issue_events` continua **hypertable TimescaleDB** com chunks diários, `drop_chunks` (Apache 2.0) e **RLS `ENABLE` + `FORCE`**, **sem columnstore**.
 - `payload` e `tags` com `SET COMPRESSION lz4` (TOAST nativo do PostgreSQL).
-- `REVOKE USAGE ON SCHEMA _timescaledb_internal FROM PUBLIC` na mesma migration, com teste-guarda no catálogo.
+- Chunks em `vigia_event_chunks` (`associated_schema_name`), sem `USAGE` para `PUBLIC`, com teste-guarda no catálogo (corrigido em §7.4).
 - O isolamento entre clientes (ADR-008) não cede para poupar disco. O isolamento só no código, por funções `SECURITY DEFINER` sobre uma tabela sem RLS, foi **rejeitado**.
 - O particionamento nativo (opção C) não traz vantagem enquanto não houver compressão em nenhum dos dois: obrigaria a escrever a criação de partições à mão. Continua a ser o plano de recurso se a TSL ou o TimescaleDB se tornarem um problema.
 
@@ -144,4 +144,16 @@ Na porta do §6.1, o Gemini verificou e o CTO confirmou num contentor limpo `tim
 - `issue_events` deixa de depender da TSL.
 - Mais disco. O alerta a 70 % de disco e as quotas (ADR-009) passam a ser a protecção principal. Se a medição do §6.3 der mais de **80 GB** a 30 dias com 5 M eventos/mês, o CTO revê (retenção mais curta, `payload` mais pequeno ou o caminho ClickHouse do §3.7).
 - **Fase 3 (métricas, TASKS §3):** a mesma limitação vale para a hypertable `metrics`, a compressão e os continuous aggregates. O ADR de métricas tem de partir deste facto, e não do desenho original.
+
+### 7.4 Correcção de 2026-11-28 (tarde): schema próprio para os chunks
+O `REVOKE USAGE ON SCHEMA _timescaledb_internal FROM PUBLIC` do §7.1 só foi testado com `SET ROLE` dentro de uma sessão de superuser. O Gemini mostrou, e o CTO confirmou, que com ele **qualquer ligação nova** de um papel sem superuser falha em todas as queries, mesmo em tabelas normais (`permission denied for schema _timescaledb_internal`): a extensão usa esse schema no arranque da sessão. Fica proibido.
+
+Testado pelo CTO com ligações novas, no `timescale/timescaledb:2.32.1-pg18`: com `create_hypertable('issue_events', 'received_at', chunk_time_interval => INTERVAL '1 day', associated_schema_name => 'vigia_event_chunks')` e o schema sem `USAGE` para `PUBLIC`, o papel da aplicação:
+- insere pela hypertable, incluindo a criação de chunks novos;
+- vê só o seu tenant, e 0 linhas sem tenant;
+- falha o `INSERT` de outro tenant (RLS);
+- não altera nem apaga linhas de outro tenant (0 linhas);
+- recebe `permission denied for schema vigia_event_chunks` ao ler um chunk directamente.
+
+O `drop_chunks` como dono continua a funcionar. Rejeitados: o particionamento nativo (troca o TimescaleDB por manutenção de partições à mão, sem ganho) e o `EVENT TRIGGER` que aplica RLS a cada chunk (mais peças móveis, para o mesmo resultado).
 
