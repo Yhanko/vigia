@@ -15,6 +15,7 @@ type Querier interface {
 	AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error
 	AssignIssue(ctx context.Context, arg AssignIssueParams) (Issue, error)
 	CancelOrganizationDeletion(ctx context.Context, arg CancelOrganizationDeletionParams) (Organization, error)
+	ConsumeTelegramLinkToken(ctx context.Context, arg ConsumeTelegramLinkTokenParams) (ConsumeTelegramLinkTokenRow, error)
 	ConsumeUserToken(ctx context.Context, arg ConsumeUserTokenParams) (ConsumeUserTokenRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
@@ -30,6 +31,11 @@ type Querier interface {
 	CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) (Environment, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (CreateInvitationRow, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
+	CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (NotificationDestination, error)
+	// Tenant-scoped notification policies, encrypted destinations, user subscriptions,
+	// delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3).
+	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
+	CreateNotificationPolicy(ctx context.Context, arg CreateNotificationPolicyParams) (NotificationPolicy, error)
 	// Tenant-scoped organization, membership, invitation, and team queries (ADR-008, TASKS 1.2).
 	// Every tenant-scoped query MUST run inside database.WithTenantTx(ctx, pool, tenantID, ...).
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
@@ -38,6 +44,7 @@ type Querier interface {
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
 	CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, error)
+	CreateTelegramLinkToken(ctx context.Context, arg CreateTelegramLinkTokenParams) (CreateTelegramLinkTokenRow, error)
 	// Identity core queries: users and sessions (ADR-005, TASKS 1.2 D3).
 	// Both tables are global (no organization_id).
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -47,8 +54,11 @@ type Querier interface {
 	DeleteIssue(ctx context.Context, arg DeleteIssueParams) (pgtype.UUID, error)
 	DeleteIssueEventsByIssue(ctx context.Context, arg DeleteIssueEventsByIssueParams) (int64, error)
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
+	DeleteNotificationDestination(ctx context.Context, arg DeleteNotificationDestinationParams) (pgtype.UUID, error)
+	DeleteNotificationPolicy(ctx context.Context, arg DeleteNotificationPolicyParams) (pgtype.UUID, error)
 	DeleteOldUsageAggregates(ctx context.Context, arg DeleteOldUsageAggregatesParams) (int64, error)
 	DeleteTeam(ctx context.Context, arg DeleteTeamParams) (int64, error)
+	DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (NotificationDestination, error)
 	DropOldIssueEventChunks(ctx context.Context, olderThan pgtype.Timestamptz) (int32, error)
 	EnableUserMFA(ctx context.Context, arg EnableUserMFAParams) (int64, error)
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)
@@ -60,6 +70,9 @@ type Querier interface {
 	GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatusForUpdateParams) (string, error)
 	GetMembershipByID(ctx context.Context, arg GetMembershipByIDParams) (Membership, error)
 	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (Membership, error)
+	GetNotificationByIdempotencyKey(ctx context.Context, arg GetNotificationByIdempotencyKeyParams) (Notification, error)
+	GetNotificationDestinationByID(ctx context.Context, arg GetNotificationDestinationByIDParams) (NotificationDestination, error)
+	GetNotificationPolicyByID(ctx context.Context, arg GetNotificationPolicyByIDParams) (NotificationPolicy, error)
 	GetOrganizationByID(ctx context.Context, id pgtype.UUID) (Organization, error)
 	GetOrganizationPlan(ctx context.Context, id pgtype.UUID) (GetOrganizationPlanRow, error)
 	GetPendingMFASessionByTokenHash(ctx context.Context, arg GetPendingMFASessionByTokenHashParams) (GetPendingMFASessionByTokenHashRow, error)
@@ -78,6 +91,7 @@ type Querier interface {
 	// (TASKS 2.3, ADR-003, ADR-009 §3.5, ADR-017 §3.9).
 	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
 	InsertIssueEventDedupID(ctx context.Context, arg InsertIssueEventDedupIDParams) (string, error)
+	InsertNotificationPending(ctx context.Context, arg InsertNotificationPendingParams) (Notification, error)
 	// Tenant-scoped append-only audit log queries (ADR-008, README §7.10, §9.2).
 	// Every query MUST run inside database.WithTenantTx(ctx, pool, tenantID, ...).
 	InsertTenantAuditLog(ctx context.Context, arg InsertTenantAuditLogParams) error
@@ -88,9 +102,12 @@ type Querier interface {
 	ListEnabledProjectEventRules(ctx context.Context, arg ListEnabledProjectEventRulesParams) ([]AlertRule, error)
 	ListIssueEventsByIssue(ctx context.Context, arg ListIssueEventsByIssueParams) ([]IssueEvent, error)
 	ListIssueSpikeCounts(ctx context.Context, arg ListIssueSpikeCountsParams) ([]ListIssueSpikeCountsRow, error)
+	ListNotificationDestinations(ctx context.Context, organizationID pgtype.UUID) ([]NotificationDestination, error)
+	ListNotificationPolicies(ctx context.Context, organizationID pgtype.UUID) ([]NotificationPolicy, error)
 	ListOrgOwnerAndAdminEmails(ctx context.Context, organizationID pgtype.UUID) ([]string, error)
 	ListOrganizationInvitations(ctx context.Context, arg ListOrganizationInvitationsParams) ([]ListOrganizationInvitationsRow, error)
 	ListOrganizationMembers(ctx context.Context, arg ListOrganizationMembersParams) ([]ListOrganizationMembersRow, error)
+	ListOrganizationNotifications(ctx context.Context, arg ListOrganizationNotificationsParams) ([]Notification, error)
 	ListOrganizationTeams(ctx context.Context, arg ListOrganizationTeamsParams) ([]Team, error)
 	ListProjectAlertRules(ctx context.Context, arg ListProjectAlertRulesParams) ([]AlertRule, error)
 	ListProjectCredentials(ctx context.Context, arg ListProjectCredentialsParams) ([]ListProjectCredentialsRow, error)
@@ -99,7 +116,11 @@ type Querier interface {
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error)
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
+	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
 	LookupDSNKey(ctx context.Context, publicKey string) (LookupDSNKeyRow, error)
+	LookupTelegramLinkToken(ctx context.Context, tokenHash []byte) (LookupTelegramLinkTokenRow, error)
+	MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (Notification, error)
+	MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (Notification, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
 	PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, error)
 	PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error)
@@ -130,6 +151,7 @@ type Querier interface {
 	UpsertAlertRuleState(ctx context.Context, arg UpsertAlertRuleStateParams) (AlertRuleState, error)
 	UpsertIssue(ctx context.Context, arg UpsertIssueParams) (UpsertIssueRow, error)
 	UpsertIssueBatch(ctx context.Context, arg UpsertIssueBatchParams) (UpsertIssueBatchRow, error)
+	UpsertNotificationSubscription(ctx context.Context, arg UpsertNotificationSubscriptionParams) (NotificationSubscription, error)
 	UpsertUsageAggregate(ctx context.Context, arg UpsertUsageAggregateParams) error
 }
 

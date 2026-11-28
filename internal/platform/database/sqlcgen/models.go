@@ -222,6 +222,65 @@ type Membership struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type Notification struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type NotificationDestination struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
+	Channel         string             `json:"channel"`
+	Name            string             `json:"name"`
+	ConfigEncrypted []byte             `json:"config_encrypted"`
+	Status          string             `json:"status"`
+	DisabledReason  *string            `json:"disabled_reason"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type NotificationPolicy struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Name           string             `json:"name"`
+	Config         []byte             `json:"config"`
+	Enabled        bool               `json:"enabled"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type NotificationSubscription struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	DestinationID   pgtype.UUID        `json:"destination_id"`
+	SeverityFilter  []string           `json:"severity_filter"`
+	ProjectFilter   []pgtype.UUID      `json:"project_filter"`
+	QuietHoursStart *int16             `json:"quiet_hours_start"`
+	QuietHoursEnd   *int16             `json:"quiet_hours_end"`
+	QuietHoursTz    string             `json:"quiet_hours_tz"`
+	Enabled         bool               `json:"enabled"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Organization struct {
 	ID         pgtype.UUID        `json:"id"`
 	Name       string             `json:"name"`
@@ -353,6 +412,18 @@ type TeamMember struct {
 	OrganizationID pgtype.UUID        `json:"organization_id"`
 	TeamID         pgtype.UUID        `json:"team_id"`
 	UserID         pgtype.UUID        `json:"user_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type TelegramLinkToken struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Purpose        string             `json:"purpose"`
+	TokenHash      []byte             `json:"token_hash"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
