@@ -19,6 +19,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/api"
+	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/audit"
 	"github.com/Yhanko/vigia/internal/modules/credentials"
 	"github.com/Yhanko/vigia/internal/modules/identity"
@@ -215,6 +216,7 @@ func runAPI() error {
 		credHandler      *credentials.Handler
 		quotaHandler     *quotas.Handler
 		issueHandler     *issues.Handler
+		alertHandler     *alerts.Handler
 		mountIngestion   func(r chi.Router)
 		apiAuthMW        func(http.Handler) http.Handler
 		apiIdempotencyMW func(http.Handler) http.Handler
@@ -394,10 +396,35 @@ func runAPI() error {
 			return err
 		}
 
+		riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
+			Pool:   pool,
+			Role:   jobs.RoleInsertOnly,
+			Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+
+		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
+			Pool:       pool,
+			Authorizer: orgSvc,
+			Enqueuer:   alerts.RiverTxEnqueuer{Client: riverInsertClient},
+			Clock:      clk,
+			Logger:     logger,
+		})
+		if err != nil {
+			return err
+		}
+		alertHandler, err = alerts.NewHandler(alertSvc, cfg.TrustedProxies, logger)
+		if err != nil {
+			return err
+		}
+
 		projSvc, err := projects.NewService(projects.ServiceConfig{
 			Pool:                     pool,
 			CredentialInvalidator:    credInvalidator,
 			QuotaChecker:             quotaSvc,
+			DefaultAlertRules:        alertSvc,
 			MFARequiredForPrivileged: cfg.MFARequiredForPrivileged,
 			Clock:                    clk,
 		})
@@ -410,10 +437,11 @@ func runAPI() error {
 		}
 
 		issueSvc, err := issues.NewService(issues.ServiceConfig{
-			Pool:       pool,
-			Authorizer: orgSvc,
-			Clock:      clk,
-			Logger:     logger,
+			Pool:           pool,
+			Authorizer:     orgSvc,
+			AlertEvaluator: alerts.NewIssuesAdapter(alertSvc),
+			Clock:          clk,
+			Logger:         logger,
 		})
 		if err != nil {
 			return err
@@ -424,14 +452,6 @@ func runAPI() error {
 		}
 
 		if credSvc != nil {
-			riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
-				Pool:   pool,
-				Role:   jobs.RoleInsertOnly,
-				Logger: logger,
-			})
-			if err != nil {
-				return err
-			}
 			ingestHandler, err := ingestion.NewHandler(ingestion.HandlerOptions{
 				DSNAuth:              credSvc,
 				Quotas:               quotaSvc,
@@ -462,6 +482,7 @@ func runAPI() error {
 		credentials: credHandler,
 		quotas:      quotaHandler,
 		issues:      issueHandler,
+		alerts:      alertHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -529,6 +550,7 @@ type compositeAPIServer struct {
 	credentials *credentials.Handler
 	quotas      *quotas.Handler
 	issues      *issues.Handler
+	alerts      *alerts.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -941,6 +963,54 @@ func (s compositeAPIServer) AssignOrganizationIssue(w http.ResponseWriter, r *ht
 	s.issues.AssignOrganizationIssue(w, r, orgId, issueId, params)
 }
 
+func (s compositeAPIServer) ListProjectAlertRules(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.ListProjectAlertRules(w, r, orgId, projectId)
+}
+
+func (s compositeAPIServer) CreateProjectAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.CreateProjectAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.CreateProjectAlertRule(w, r, orgId, projectId, params)
+}
+
+func (s compositeAPIServer) GetOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.GetOrganizationAlertRule(w, r, orgId, ruleId)
+}
+
+func (s compositeAPIServer) UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath, params api.UpdateOrganizationAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.UpdateOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
+func (s compositeAPIServer) DeleteOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath, params api.DeleteOrganizationAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.DeleteOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
+func (s compositeAPIServer) TestOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath, params api.TestOrganizationAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.TestOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
 func writeServiceUnavailable(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", "5")
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Service temporarily unavailable.")
@@ -1081,11 +1151,38 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	if role == jobs.RoleWorker {
 		workers = river.NewWorkers()
 
-		// Register error event processor (CTO #42, TASKS 2.3) and daily retention sweep (ADR-009 §3.5).
-		issueSvc, err := issues.NewService(issues.ServiceConfig{
+		workerInsertClient, err := jobs.NewClient(jobs.ClientOptions{
 			Pool:   pool,
-			Clock:  clock.System{},
+			Role:   jobs.RoleInsertOnly,
 			Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
+			Pool:     pool,
+			Enqueuer: alerts.RiverTxEnqueuer{Client: workerInsertClient},
+			Clock:    clock.System{},
+			Logger:   logger,
+		})
+		if err != nil {
+			return err
+		}
+		river.AddWorker(workers, alerts.NewSpikeEvaluatorWorker(alertSvc))
+		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+			river.PeriodicInterval(time.Minute),
+			func() (river.JobArgs, *river.InsertOpts) {
+				return alerts.EvaluateSpikesArgs{}, nil
+			},
+			&river.PeriodicJobOpts{RunOnStart: false},
+		))
+
+		// Register error event processor (CTO #42, TASKS 2.3/2.5) and hourly retention sweep (ADR-009 §3.5).
+		issueSvc, err := issues.NewService(issues.ServiceConfig{
+			Pool:           pool,
+			AlertEvaluator: alerts.NewIssuesAdapter(alertSvc),
+			Clock:          clock.System{},
+			Logger:         logger,
 		})
 		if err != nil {
 			return err

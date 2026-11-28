@@ -913,6 +913,186 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/alert-rules:
+    get:
+      operationId: listProjectAlertRules
+      summary: List alert rules for a project
+      security:
+        - sessionCookie: []
+      tags:
+        - alerts
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+      responses:
+        "200":
+          description: Project alert rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRuleListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createProjectAlertRule
+      summary: Create an error alert rule for a project
+      security:
+        - sessionCookie: []
+      tags:
+        - alerts
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAlertRuleRequest"
+      responses:
+        "201":
+          description: Alert rule created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRuleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/alert-rules/{ruleId}:
+    get:
+      operationId: getOrganizationAlertRule
+      summary: Get an alert rule by ID
+      security:
+        - sessionCookie: []
+      tags:
+        - alerts
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+      responses:
+        "200":
+          description: Alert rule details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRuleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    patch:
+      operationId: updateOrganizationAlertRule
+      summary: Update an alert rule
+      security:
+        - sessionCookie: []
+      tags:
+        - alerts
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAlertRuleRequest"
+      responses:
+        "200":
+          description: Alert rule updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRuleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteOrganizationAlertRule
+      summary: Delete an alert rule
+      security:
+        - sessionCookie: []
+      tags:
+        - alerts
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Alert rule deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/alert-rules/{ruleId}/test:
+    post:
+      operationId: testOrganizationAlertRule
+      summary: Trigger a test notification for an alert rule
+      security:
+        - sessionCookie: []
+      tags:
+        - alerts
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Test alert dispatched
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestAlertRuleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/usage:
     get:
       operationId: getOrganizationUsage
@@ -1746,6 +1926,16 @@ components:
       in: path
       required: true
       description: Issue UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+
+    AlertRuleIDPath:
+      name: ruleId
+      in: path
+      required: true
+      description: Alert rule UUID.
       schema:
         type: string
         format: uuid
@@ -2933,3 +3123,170 @@ components:
             $ref: "#/components/schemas/IssueEventResponse"
         nextCursor:
           type: string
+
+    AlertRuleResponse:
+      type: object
+      required:
+        - id
+        - organizationId
+        - projectId
+        - name
+        - ruleType
+        - spikeScope
+        - minLevel
+        - tags
+        - threshold
+        - windowMinutes
+        - cooldownMinutes
+        - digestMinutes
+        - targetKind
+        - enabled
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        organizationId:
+          type: string
+        projectId:
+          type: string
+        name:
+          type: string
+        ruleType:
+          type: string
+          enum: [new_issue, regression, spike]
+        spikeScope:
+          type: string
+          enum: [project, issue]
+        environment:
+          type: string
+        minLevel:
+          type: string
+          enum: [debug, info, warning, error, fatal]
+        tags:
+          type: object
+          additionalProperties:
+            type: string
+        threshold:
+          type: integer
+        windowMinutes:
+          type: integer
+        cooldownMinutes:
+          type: integer
+        digestMinutes:
+          type: integer
+        targetKind:
+          type: string
+          enum: [org_owners_email, policy]
+        notificationPolicyId:
+          type: string
+        enabled:
+          type: boolean
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AlertRuleListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertRuleResponse"
+
+    CreateAlertRuleRequest:
+      type: object
+      required:
+        - name
+        - ruleType
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        ruleType:
+          type: string
+          enum: [new_issue, regression, spike]
+        spikeScope:
+          type: string
+          enum: [project, issue]
+        environment:
+          type: string
+        minLevel:
+          type: string
+          enum: [debug, info, warning, error, fatal]
+        tags:
+          type: object
+          maxProperties: 5
+          additionalProperties:
+            type: string
+        threshold:
+          type: integer
+          minimum: 1
+        windowMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        cooldownMinutes:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        digestMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        enabled:
+          type: boolean
+
+    UpdateAlertRuleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        environment:
+          type: string
+        minLevel:
+          type: string
+          enum: [debug, info, warning, error, fatal]
+        tags:
+          type: object
+          maxProperties: 5
+          additionalProperties:
+            type: string
+        threshold:
+          type: integer
+          minimum: 1
+        windowMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        cooldownMinutes:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        digestMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        enabled:
+          type: boolean
+
+    TestAlertRuleResponse:
+      type: object
+      required:
+        - queued
+        - suppressed
+      properties:
+        queued:
+          type: integer
+        suppressed:
+          type: integer

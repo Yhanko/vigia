@@ -200,6 +200,24 @@ func (s e2eAPIServer) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.
 func (s e2eAPIServer) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.AssignOrganizationIssueParams) {
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
 }
+func (s e2eAPIServer) ListProjectAlertRules(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.ProjectIDPath) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "alerts not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) CreateProjectAlertRule(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.ProjectIDPath, _ api.CreateProjectAlertRuleParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "alerts not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) GetOrganizationAlertRule(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.AlertRuleIDPath) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "alerts not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.AlertRuleIDPath, _ api.UpdateOrganizationAlertRuleParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "alerts not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) DeleteOrganizationAlertRule(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.AlertRuleIDPath, _ api.DeleteOrganizationAlertRuleParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "alerts not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) TestOrganizationAlertRule(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.AlertRuleIDPath, _ api.TestOrganizationAlertRuleParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "alerts not mounted in fase1 e2e")
+}
 
 func randomHex(t *testing.T, nBytes int) string {
 	t.Helper()

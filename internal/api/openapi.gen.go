@@ -14,6 +14,156 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AlertRuleResponseMinLevel.
+const (
+	AlertRuleResponseMinLevelDebug   AlertRuleResponseMinLevel = "debug"
+	AlertRuleResponseMinLevelError   AlertRuleResponseMinLevel = "error"
+	AlertRuleResponseMinLevelFatal   AlertRuleResponseMinLevel = "fatal"
+	AlertRuleResponseMinLevelInfo    AlertRuleResponseMinLevel = "info"
+	AlertRuleResponseMinLevelWarning AlertRuleResponseMinLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the AlertRuleResponseMinLevel enum.
+func (e AlertRuleResponseMinLevel) Valid() bool {
+	switch e {
+	case AlertRuleResponseMinLevelDebug:
+		return true
+	case AlertRuleResponseMinLevelError:
+		return true
+	case AlertRuleResponseMinLevelFatal:
+		return true
+	case AlertRuleResponseMinLevelInfo:
+		return true
+	case AlertRuleResponseMinLevelWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertRuleResponseRuleType.
+const (
+	AlertRuleResponseRuleTypeNewIssue   AlertRuleResponseRuleType = "new_issue"
+	AlertRuleResponseRuleTypeRegression AlertRuleResponseRuleType = "regression"
+	AlertRuleResponseRuleTypeSpike      AlertRuleResponseRuleType = "spike"
+)
+
+// Valid indicates whether the value is a known member of the AlertRuleResponseRuleType enum.
+func (e AlertRuleResponseRuleType) Valid() bool {
+	switch e {
+	case AlertRuleResponseRuleTypeNewIssue:
+		return true
+	case AlertRuleResponseRuleTypeRegression:
+		return true
+	case AlertRuleResponseRuleTypeSpike:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertRuleResponseSpikeScope.
+const (
+	AlertRuleResponseSpikeScopeIssue   AlertRuleResponseSpikeScope = "issue"
+	AlertRuleResponseSpikeScopeProject AlertRuleResponseSpikeScope = "project"
+)
+
+// Valid indicates whether the value is a known member of the AlertRuleResponseSpikeScope enum.
+func (e AlertRuleResponseSpikeScope) Valid() bool {
+	switch e {
+	case AlertRuleResponseSpikeScopeIssue:
+		return true
+	case AlertRuleResponseSpikeScopeProject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertRuleResponseTargetKind.
+const (
+	OrgOwnersEmail AlertRuleResponseTargetKind = "org_owners_email"
+	Policy         AlertRuleResponseTargetKind = "policy"
+)
+
+// Valid indicates whether the value is a known member of the AlertRuleResponseTargetKind enum.
+func (e AlertRuleResponseTargetKind) Valid() bool {
+	switch e {
+	case OrgOwnersEmail:
+		return true
+	case Policy:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAlertRuleRequestMinLevel.
+const (
+	CreateAlertRuleRequestMinLevelDebug   CreateAlertRuleRequestMinLevel = "debug"
+	CreateAlertRuleRequestMinLevelError   CreateAlertRuleRequestMinLevel = "error"
+	CreateAlertRuleRequestMinLevelFatal   CreateAlertRuleRequestMinLevel = "fatal"
+	CreateAlertRuleRequestMinLevelInfo    CreateAlertRuleRequestMinLevel = "info"
+	CreateAlertRuleRequestMinLevelWarning CreateAlertRuleRequestMinLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the CreateAlertRuleRequestMinLevel enum.
+func (e CreateAlertRuleRequestMinLevel) Valid() bool {
+	switch e {
+	case CreateAlertRuleRequestMinLevelDebug:
+		return true
+	case CreateAlertRuleRequestMinLevelError:
+		return true
+	case CreateAlertRuleRequestMinLevelFatal:
+		return true
+	case CreateAlertRuleRequestMinLevelInfo:
+		return true
+	case CreateAlertRuleRequestMinLevelWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAlertRuleRequestRuleType.
+const (
+	CreateAlertRuleRequestRuleTypeNewIssue   CreateAlertRuleRequestRuleType = "new_issue"
+	CreateAlertRuleRequestRuleTypeRegression CreateAlertRuleRequestRuleType = "regression"
+	CreateAlertRuleRequestRuleTypeSpike      CreateAlertRuleRequestRuleType = "spike"
+)
+
+// Valid indicates whether the value is a known member of the CreateAlertRuleRequestRuleType enum.
+func (e CreateAlertRuleRequestRuleType) Valid() bool {
+	switch e {
+	case CreateAlertRuleRequestRuleTypeNewIssue:
+		return true
+	case CreateAlertRuleRequestRuleTypeRegression:
+		return true
+	case CreateAlertRuleRequestRuleTypeSpike:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAlertRuleRequestSpikeScope.
+const (
+	CreateAlertRuleRequestSpikeScopeIssue   CreateAlertRuleRequestSpikeScope = "issue"
+	CreateAlertRuleRequestSpikeScopeProject CreateAlertRuleRequestSpikeScope = "project"
+)
+
+// Valid indicates whether the value is a known member of the CreateAlertRuleRequestSpikeScope enum.
+func (e CreateAlertRuleRequestSpikeScope) Valid() bool {
+	switch e {
+	case CreateAlertRuleRequestSpikeScopeIssue:
+		return true
+	case CreateAlertRuleRequestSpikeScopeProject:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateCredentialRequestKind.
 const (
 	Client CreateCredentialRequestKind = "client"
@@ -50,6 +200,33 @@ func (e CreateInvitationRequestRole) Valid() bool {
 	case CreateInvitationRequestRoleMember:
 		return true
 	case CreateInvitationRequestRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateAlertRuleRequestMinLevel.
+const (
+	UpdateAlertRuleRequestMinLevelDebug   UpdateAlertRuleRequestMinLevel = "debug"
+	UpdateAlertRuleRequestMinLevelError   UpdateAlertRuleRequestMinLevel = "error"
+	UpdateAlertRuleRequestMinLevelFatal   UpdateAlertRuleRequestMinLevel = "fatal"
+	UpdateAlertRuleRequestMinLevelInfo    UpdateAlertRuleRequestMinLevel = "info"
+	UpdateAlertRuleRequestMinLevelWarning UpdateAlertRuleRequestMinLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the UpdateAlertRuleRequestMinLevel enum.
+func (e UpdateAlertRuleRequestMinLevel) Valid() bool {
+	switch e {
+	case UpdateAlertRuleRequestMinLevelDebug:
+		return true
+	case UpdateAlertRuleRequestMinLevelError:
+		return true
+	case UpdateAlertRuleRequestMinLevelFatal:
+		return true
+	case UpdateAlertRuleRequestMinLevelInfo:
+		return true
+	case UpdateAlertRuleRequestMinLevelWarning:
 		return true
 	default:
 		return false
@@ -103,25 +280,25 @@ func (e ListProjectIssuesParamsStatus) Valid() bool {
 
 // Defines values for ListProjectIssuesParamsLevel.
 const (
-	Debug   ListProjectIssuesParamsLevel = "debug"
-	Error   ListProjectIssuesParamsLevel = "error"
-	Fatal   ListProjectIssuesParamsLevel = "fatal"
-	Info    ListProjectIssuesParamsLevel = "info"
-	Warning ListProjectIssuesParamsLevel = "warning"
+	ListProjectIssuesParamsLevelDebug   ListProjectIssuesParamsLevel = "debug"
+	ListProjectIssuesParamsLevelError   ListProjectIssuesParamsLevel = "error"
+	ListProjectIssuesParamsLevelFatal   ListProjectIssuesParamsLevel = "fatal"
+	ListProjectIssuesParamsLevelInfo    ListProjectIssuesParamsLevel = "info"
+	ListProjectIssuesParamsLevelWarning ListProjectIssuesParamsLevel = "warning"
 )
 
 // Valid indicates whether the value is a known member of the ListProjectIssuesParamsLevel enum.
 func (e ListProjectIssuesParamsLevel) Valid() bool {
 	switch e {
-	case Debug:
+	case ListProjectIssuesParamsLevelDebug:
 		return true
-	case Error:
+	case ListProjectIssuesParamsLevelError:
 		return true
-	case Fatal:
+	case ListProjectIssuesParamsLevelFatal:
 		return true
-	case Info:
+	case ListProjectIssuesParamsLevelInfo:
 		return true
-	case Warning:
+	case ListProjectIssuesParamsLevelWarning:
 		return true
 	default:
 		return false
@@ -143,6 +320,46 @@ type AcceptedMessageResponse struct {
 	// Message Example: If your request is eligible, check your email for further instructions.
 	Message string `json:"message"`
 }
+
+// AlertRuleListResponse defines model for AlertRuleListResponse.
+type AlertRuleListResponse struct {
+	Items []AlertRuleResponse `json:"items"`
+}
+
+// AlertRuleResponse defines model for AlertRuleResponse.
+type AlertRuleResponse struct {
+	CooldownMinutes      int                         `json:"cooldownMinutes"`
+	CreatedAt            time.Time                   `json:"createdAt"`
+	CreatedBy            *string                     `json:"createdBy,omitempty"`
+	DigestMinutes        int                         `json:"digestMinutes"`
+	Enabled              bool                        `json:"enabled"`
+	Environment          *string                     `json:"environment,omitempty"`
+	Id                   string                      `json:"id"`
+	MinLevel             AlertRuleResponseMinLevel   `json:"minLevel"`
+	Name                 string                      `json:"name"`
+	NotificationPolicyId *string                     `json:"notificationPolicyId,omitempty"`
+	OrganizationId       string                      `json:"organizationId"`
+	ProjectId            string                      `json:"projectId"`
+	RuleType             AlertRuleResponseRuleType   `json:"ruleType"`
+	SpikeScope           AlertRuleResponseSpikeScope `json:"spikeScope"`
+	Tags                 map[string]string           `json:"tags"`
+	TargetKind           AlertRuleResponseTargetKind `json:"targetKind"`
+	Threshold            int                         `json:"threshold"`
+	UpdatedAt            time.Time                   `json:"updatedAt"`
+	WindowMinutes        int                         `json:"windowMinutes"`
+}
+
+// AlertRuleResponseMinLevel defines model for AlertRuleResponse.MinLevel.
+type AlertRuleResponseMinLevel string
+
+// AlertRuleResponseRuleType defines model for AlertRuleResponse.RuleType.
+type AlertRuleResponseRuleType string
+
+// AlertRuleResponseSpikeScope defines model for AlertRuleResponse.SpikeScope.
+type AlertRuleResponseSpikeScope string
+
+// AlertRuleResponseTargetKind defines model for AlertRuleResponse.TargetKind.
+type AlertRuleResponseTargetKind string
 
 // AssignIssueRequest defines model for AssignIssueRequest.
 type AssignIssueRequest struct {
@@ -193,6 +410,30 @@ type AuthUser struct {
 type ConfirmSlugRequest struct {
 	ConfirmSlug string `json:"confirmSlug"`
 }
+
+// CreateAlertRuleRequest defines model for CreateAlertRuleRequest.
+type CreateAlertRuleRequest struct {
+	CooldownMinutes *int                              `json:"cooldownMinutes,omitempty"`
+	DigestMinutes   *int                              `json:"digestMinutes,omitempty"`
+	Enabled         *bool                             `json:"enabled,omitempty"`
+	Environment     *string                           `json:"environment,omitempty"`
+	MinLevel        *CreateAlertRuleRequestMinLevel   `json:"minLevel,omitempty"`
+	Name            string                            `json:"name"`
+	RuleType        CreateAlertRuleRequestRuleType    `json:"ruleType"`
+	SpikeScope      *CreateAlertRuleRequestSpikeScope `json:"spikeScope,omitempty"`
+	Tags            *map[string]string                `json:"tags,omitempty"`
+	Threshold       *int                              `json:"threshold,omitempty"`
+	WindowMinutes   *int                              `json:"windowMinutes,omitempty"`
+}
+
+// CreateAlertRuleRequestMinLevel defines model for CreateAlertRuleRequest.MinLevel.
+type CreateAlertRuleRequestMinLevel string
+
+// CreateAlertRuleRequestRuleType defines model for CreateAlertRuleRequest.RuleType.
+type CreateAlertRuleRequestRuleType string
+
+// CreateAlertRuleRequestSpikeScope defines model for CreateAlertRuleRequest.SpikeScope.
+type CreateAlertRuleRequestSpikeScope string
 
 // CreateCredentialRequest defines model for CreateCredentialRequest.
 type CreateCredentialRequest struct {
@@ -573,11 +814,33 @@ type TeamResponse struct {
 	Slug           string    `json:"slug"`
 }
 
+// TestAlertRuleResponse defines model for TestAlertRuleResponse.
+type TestAlertRuleResponse struct {
+	Queued     int `json:"queued"`
+	Suppressed int `json:"suppressed"`
+}
+
 // TransferOwnershipRequest defines model for TransferOwnershipRequest.
 type TransferOwnershipRequest struct {
 	ConfirmSlug    string `json:"confirmSlug"`
 	NewOwnerUserId string `json:"newOwnerUserId"`
 }
+
+// UpdateAlertRuleRequest defines model for UpdateAlertRuleRequest.
+type UpdateAlertRuleRequest struct {
+	CooldownMinutes *int                            `json:"cooldownMinutes,omitempty"`
+	DigestMinutes   *int                            `json:"digestMinutes,omitempty"`
+	Enabled         *bool                           `json:"enabled,omitempty"`
+	Environment     *string                         `json:"environment,omitempty"`
+	MinLevel        *UpdateAlertRuleRequestMinLevel `json:"minLevel,omitempty"`
+	Name            *string                         `json:"name,omitempty"`
+	Tags            *map[string]string              `json:"tags,omitempty"`
+	Threshold       *int                            `json:"threshold,omitempty"`
+	WindowMinutes   *int                            `json:"windowMinutes,omitempty"`
+}
+
+// UpdateAlertRuleRequestMinLevel defines model for UpdateAlertRuleRequest.MinLevel.
+type UpdateAlertRuleRequestMinLevel string
 
 // UpdateMemberRoleRequest defines model for UpdateMemberRoleRequest.
 type UpdateMemberRoleRequest struct {
@@ -602,6 +865,9 @@ type UpdateProjectRequest struct {
 type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
+
+// AlertRuleIDPath defines model for AlertRuleIDPath.
+type AlertRuleIDPath = string
 
 // CSRFTokenHeader defines model for CSRFTokenHeader.
 type CSRFTokenHeader = string
@@ -704,6 +970,24 @@ type DeleteOrganizationParams struct {
 
 // UpdateOrganizationParams defines parameters for UpdateOrganization.
 type UpdateOrganizationParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// DeleteOrganizationAlertRuleParams defines parameters for DeleteOrganizationAlertRule.
+type DeleteOrganizationAlertRuleParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UpdateOrganizationAlertRuleParams defines parameters for UpdateOrganizationAlertRule.
+type UpdateOrganizationAlertRuleParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// TestOrganizationAlertRuleParams defines parameters for TestOrganizationAlertRule.
+type TestOrganizationAlertRuleParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
@@ -818,6 +1102,12 @@ type UpdateOrganizationProjectParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// CreateProjectAlertRuleParams defines parameters for CreateProjectAlertRule.
+type CreateProjectAlertRuleParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // CreateProjectCredentialParams defines parameters for CreateProjectCredential.
 type CreateProjectCredentialParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -898,6 +1188,9 @@ type DeleteOrganizationJSONRequestBody = ConfirmSlugRequest
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
 type UpdateOrganizationJSONRequestBody = UpdateOrganizationRequest
 
+// UpdateOrganizationAlertRuleJSONRequestBody defines body for UpdateOrganizationAlertRule for application/json ContentType.
+type UpdateOrganizationAlertRuleJSONRequestBody = UpdateAlertRuleRequest
+
 // RotateOrganizationCredentialJSONRequestBody defines body for RotateOrganizationCredential for application/json ContentType.
 type RotateOrganizationCredentialJSONRequestBody = RotateCredentialRequest
 
@@ -918,6 +1211,9 @@ type DeleteOrganizationProjectJSONRequestBody = ConfirmSlugRequest
 
 // UpdateOrganizationProjectJSONRequestBody defines body for UpdateOrganizationProject for application/json ContentType.
 type UpdateOrganizationProjectJSONRequestBody = UpdateProjectRequest
+
+// CreateProjectAlertRuleJSONRequestBody defines body for CreateProjectAlertRule for application/json ContentType.
+type CreateProjectAlertRuleJSONRequestBody = CreateAlertRuleRequest
 
 // CreateProjectCredentialJSONRequestBody defines body for CreateProjectCredential for application/json ContentType.
 type CreateProjectCredentialJSONRequestBody = CreateCredentialRequest
@@ -981,6 +1277,18 @@ type ServerInterface interface {
 	// UpdateOrganization Update organization name
 	// (PATCH /organizations/{orgId})
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params UpdateOrganizationParams)
+	// DeleteOrganizationAlertRule Delete an alert rule
+	// (DELETE /organizations/{orgId}/alert-rules/{ruleId})
+	DeleteOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath, params DeleteOrganizationAlertRuleParams)
+	// GetOrganizationAlertRule Get an alert rule by ID
+	// (GET /organizations/{orgId}/alert-rules/{ruleId})
+	GetOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath)
+	// UpdateOrganizationAlertRule Update an alert rule
+	// (PATCH /organizations/{orgId}/alert-rules/{ruleId})
+	UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath, params UpdateOrganizationAlertRuleParams)
+	// TestOrganizationAlertRule Trigger a test notification for an alert rule
+	// (POST /organizations/{orgId}/alert-rules/{ruleId}/test)
+	TestOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath, params TestOrganizationAlertRuleParams)
 	// ListOrganizationAuditLogs List tenant-scoped append-only audit logs with cursor pagination
 	// (GET /organizations/{orgId}/audit-logs)
 	ListOrganizationAuditLogs(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationAuditLogsParams)
@@ -1047,6 +1355,12 @@ type ServerInterface interface {
 	// UpdateOrganizationProject Update project name and platform
 	// (PATCH /organizations/{orgId}/projects/{projectId})
 	UpdateOrganizationProject(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params UpdateOrganizationProjectParams)
+	// ListProjectAlertRules List alert rules for a project
+	// (GET /organizations/{orgId}/projects/{projectId}/alert-rules)
+	ListProjectAlertRules(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
+	// CreateProjectAlertRule Create an error alert rule for a project
+	// (POST /organizations/{orgId}/projects/{projectId}/alert-rules)
+	CreateProjectAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectAlertRuleParams)
 	// ListProjectCredentials List API credentials metadata for a project (never returns secrets)
 	// (GET /organizations/{orgId}/projects/{projectId}/credentials)
 	ListProjectCredentials(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
@@ -1184,6 +1498,30 @@ func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteOrganizationAlertRule Delete an alert rule
+// (DELETE /organizations/{orgId}/alert-rules/{ruleId})
+func (_ Unimplemented) DeleteOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath, params DeleteOrganizationAlertRuleParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganizationAlertRule Get an alert rule by ID
+// (GET /organizations/{orgId}/alert-rules/{ruleId})
+func (_ Unimplemented) GetOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateOrganizationAlertRule Update an alert rule
+// (PATCH /organizations/{orgId}/alert-rules/{ruleId})
+func (_ Unimplemented) UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath, params UpdateOrganizationAlertRuleParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestOrganizationAlertRule Trigger a test notification for an alert rule
+// (POST /organizations/{orgId}/alert-rules/{ruleId}/test)
+func (_ Unimplemented) TestOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, ruleId AlertRuleIDPath, params TestOrganizationAlertRuleParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListOrganizationAuditLogs List tenant-scoped append-only audit logs with cursor pagination
 // (GET /organizations/{orgId}/audit-logs)
 func (_ Unimplemented) ListOrganizationAuditLogs(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationAuditLogsParams) {
@@ -1313,6 +1651,18 @@ func (_ Unimplemented) GetOrganizationProject(w http.ResponseWriter, r *http.Req
 // UpdateOrganizationProject Update project name and platform
 // (PATCH /organizations/{orgId}/projects/{projectId})
 func (_ Unimplemented) UpdateOrganizationProject(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params UpdateOrganizationProjectParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectAlertRules List alert rules for a project
+// (GET /organizations/{orgId}/projects/{projectId}/alert-rules)
+func (_ Unimplemented) ListProjectAlertRules(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateProjectAlertRule Create an error alert rule for a project
+// (POST /organizations/{orgId}/projects/{projectId}/alert-rules)
+func (_ Unimplemented) CreateProjectAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectAlertRuleParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1921,6 +2271,230 @@ func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganization(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrganizationAlertRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationAlertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleId" -------------
+	var ruleId AlertRuleIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleId", chi.URLParam(r, "ruleId"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteOrganizationAlertRuleParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationAlertRule(w, r, orgId, ruleId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationAlertRule operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationAlertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleId" -------------
+	var ruleId AlertRuleIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleId", chi.URLParam(r, "ruleId"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationAlertRule(w, r, orgId, ruleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationAlertRule operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleId" -------------
+	var ruleId AlertRuleIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleId", chi.URLParam(r, "ruleId"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateOrganizationAlertRuleParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationAlertRule(w, r, orgId, ruleId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestOrganizationAlertRule operation middleware
+func (siw *ServerInterfaceWrapper) TestOrganizationAlertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleId" -------------
+	var ruleId AlertRuleIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleId", chi.URLParam(r, "ruleId"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TestOrganizationAlertRuleParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestOrganizationAlertRule(w, r, orgId, ruleId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3140,6 +3714,104 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationProject(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// ListProjectAlertRules operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectAlertRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectAlertRules(w, r, orgId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProjectAlertRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateProjectAlertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateProjectAlertRuleParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProjectAlertRule(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectCredentials operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectCredentials(w http.ResponseWriter, r *http.Request) {
 
@@ -3913,6 +4585,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/assign", wrapper.AssignOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/alert-rules", wrapper.ListProjectAlertRules)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/alert-rules", wrapper.CreateProjectAlertRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/alert-rules/{ruleId}", wrapper.DeleteOrganizationAlertRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/alert-rules/{ruleId}", wrapper.GetOrganizationAlertRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/organizations/{orgId}/alert-rules/{ruleId}", wrapper.UpdateOrganizationAlertRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/alert-rules/{ruleId}/test", wrapper.TestOrganizationAlertRule)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/usage", wrapper.GetOrganizationUsage)
