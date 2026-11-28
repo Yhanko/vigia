@@ -267,6 +267,31 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		if err != nil || len(listA) != 1 {
 			t.Fatalf("fresh Org A issue was unexpectedly removed: len=%d err=%v", len(listA), err)
 		}
+
+		// CTO #47: insert 12,000 expired issue_event_ids (10d old) and verify a single
+		// RunRetentionSweep loops batches of 5,000 and deletes all 12,000 rows.
+		_, err = adminPool.Exec(ctx, `
+			INSERT INTO issue_event_ids (organization_id, project_id, event_id, received_at)
+			SELECT $1, $2, lpad(to_hex(g), 32, '9'), now() - INTERVAL '10 days'
+			FROM generate_series(1, 12000) AS g
+		`, orgB, projB)
+		if err != nil {
+			t.Fatalf("seed 12000 expired issue_event_ids: %v", err)
+		}
+		rep12k, err := svc.RunRetentionSweep(ctx)
+		if err != nil {
+			t.Fatalf("RunRetentionSweep (12k): %v", err)
+		}
+		if rep12k.DeletedEventIDs < 12000 {
+			t.Fatalf("CTO #47: expected >= 12000 deleted_event_ids in single sweep, got %d", rep12k.DeletedEventIDs)
+		}
+		var remExpired int64
+		if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM issue_event_ids WHERE received_at < now() - INTERVAL '7 days'`).Scan(&remExpired); err != nil {
+			t.Fatalf("count remaining expired event_ids: %v", err)
+		}
+		if remExpired != 0 {
+			t.Fatalf("CTO #47: expected 0 remaining expired issue_event_ids, got %d", remExpired)
+		}
 	})
 
 	t.Run("disk bytes per event measurement with realistic SDK fixtures (ADR-003 §6.3, CTO #43f)", func(t *testing.T) {

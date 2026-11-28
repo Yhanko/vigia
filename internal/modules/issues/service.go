@@ -493,12 +493,16 @@ func (s *Service) DeleteIssue(ctx context.Context, tenantID database.TenantID, a
 	})
 }
 
-// RunRetentionSweep executes ADR-009 §3.5 retention policies:
-//   - drop_chunks on issue_events older than 30 days
-//   - batch delete (<= 5000) of issue_event_ids (7d), issues (90d), usage_aggregates (13m),
-//     sessions (30d), user_tokens (7d), and audit_logs (400d via SECURITY DEFINER).
+// RunRetentionSweep executes ADR-009 §3.5 retention policies in bounded batches
+// (<= 5,000 rows per transaction, looping while any table hits the batch limit,
+// capped at 5 minutes wall time per sweep, CTO #47).
 func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error) {
+	const (
+		batchLimit  int32 = 5000
+		maxDuration       = 5 * time.Minute
+	)
 	now := s.clk.Now().UTC()
+	deadline := time.Now().Add(maxDuration)
 	var rep RetentionReport
 
 	dropped, err := s.eventStore.DropOldChunks(ctx, now.Add(-30*24*time.Hour))
@@ -507,24 +511,40 @@ func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error
 	}
 	rep.DroppedEventChunks = dropped
 
-	batch, err := s.q.PurgeRetentionBatch(ctx, sqlcgen.PurgeRetentionBatchParams{
-		RefNow:     pgtype.Timestamptz{Time: now, Valid: true},
-		BatchLimit: 5000,
-	})
-	if err != nil {
-		return rep, fmt.Errorf("purge retention batch: %w", err)
-	}
-	rep.DeletedEventIDs = batch.DeletedEventIds
-	rep.DeletedIssues = batch.DeletedIssues
-	rep.DeletedUsage = batch.DeletedUsage
-	rep.DeletedSessions = batch.DeletedSessions
-	rep.DeletedUserTokens = batch.DeletedUserTokens
+	for ctx.Err() == nil && time.Now().Before(deadline) {
+		batch, bErr := s.q.PurgeRetentionBatch(ctx, sqlcgen.PurgeRetentionBatchParams{
+			RefNow:     pgtype.Timestamptz{Time: now, Valid: true},
+			BatchLimit: batchLimit,
+		})
+		if bErr != nil {
+			return rep, fmt.Errorf("purge retention batch: %w", bErr)
+		}
+		rep.DeletedEventIDs += batch.DeletedEventIds
+		rep.DeletedIssues += batch.DeletedIssues
+		rep.DeletedUsage += batch.DeletedUsage
+		rep.DeletedSessions += batch.DeletedSessions
+		rep.DeletedUserTokens += batch.DeletedUserTokens
 
-	auditDel, err := s.q.PurgeAuditLogs(ctx, 5000)
-	if err != nil {
-		return rep, fmt.Errorf("purge audit logs: %w", err)
+		limit64 := int64(batchLimit)
+		if batch.DeletedEventIds < limit64 &&
+			batch.DeletedIssues < limit64 &&
+			batch.DeletedUsage < limit64 &&
+			batch.DeletedSessions < limit64 &&
+			batch.DeletedUserTokens < limit64 {
+			break
+		}
 	}
-	rep.DeletedAuditLogs = auditDel
+
+	for ctx.Err() == nil && time.Now().Before(deadline) {
+		auditDel, aErr := s.q.PurgeAuditLogs(ctx, batchLimit)
+		if aErr != nil {
+			return rep, fmt.Errorf("purge audit logs: %w", aErr)
+		}
+		rep.DeletedAuditLogs += auditDel
+		if auditDel < int64(batchLimit) {
+			break
+		}
+	}
 	return rep, nil
 }
 

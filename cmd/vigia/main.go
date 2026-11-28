@@ -1093,7 +1093,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		river.AddWorker(workers, issues.NewProcessErrorEventWorker(issueSvc))
 		river.AddWorker(workers, issues.NewRetentionSweepWorker(issueSvc))
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
-			river.PeriodicInterval(24*time.Hour),
+			river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {
 				return issues.RetentionSweepArgs{}, nil
 			},
