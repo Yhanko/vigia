@@ -443,8 +443,23 @@ func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor 
 	now := s.clk.Now().UTC()
 	var row sqlcgen.Issue
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+		// Validate that the assignee is an active member of this organization (CTO #48).
+		// Non-existent users and users from other organizations produce the exact same
+		// ErrInvalidAssignee error to prevent user-ID enumeration.
+		if assigneeUUID.Valid {
+			if _, mErr := qtx.GetMembershipByUser(ctx, sqlcgen.GetMembershipByUserParams{
+				OrganizationID: orgUUID,
+				UserID:         assigneeUUID,
+			}); mErr != nil {
+				if errors.Is(mErr, pgx.ErrNoRows) {
+					return ErrInvalidAssignee
+				}
+				return mErr
+			}
+		}
 		var qErr error
-		row, qErr = s.q.WithTx(tx).AssignIssue(ctx, sqlcgen.AssignIssueParams{
+		row, qErr = qtx.AssignIssue(ctx, sqlcgen.AssignIssueParams{
 			OrganizationID: orgUUID,
 			ID:             issUUID,
 			AssignedTo:     assigneeUUID,

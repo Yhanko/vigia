@@ -234,6 +234,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	switch {
 	case errors.Is(err, ErrInvalidInput):
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
+	case errors.Is(err, ErrInvalidAssignee):
+		httpserver.WriteError(w, r, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Assignee must be an active member of this organization.")
 	case errors.Is(err, ErrMFARequired):
 		httpserver.WriteError(w, r, http.StatusForbidden, "MFA_SETUP_REQUIRED", "Multi-factor authentication setup is required for privileged roles.")
 	case errors.Is(err, ErrForbidden):

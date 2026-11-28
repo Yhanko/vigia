@@ -198,6 +198,24 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		if iss.Status != "ignored" || iss.EventCount != 3 {
 			t.Fatalf("ignored issue must stay ignored with count=3, got %+v", iss)
 		}
+
+		// CTO #48: Assign MUST validate active membership inside WithTenantTx.
+		// Assigning to a user from Org B or a non-existent user MUST return the exact same ErrInvalidAssignee.
+		if _, err := svc.Assign(ctx, tidA, actorA, res1.IssueID, userB.String()); !errors.Is(err, issues.ErrInvalidAssignee) {
+			t.Fatalf("CTO #48: assign to Org B user: expected ErrInvalidAssignee, got %v", err)
+		}
+		if _, err := svc.Assign(ctx, tidA, actorA, res1.IssueID, uuid.NewString()); !errors.Is(err, issues.ErrInvalidAssignee) {
+			t.Fatalf("CTO #48: assign to non-existent user: expected ErrInvalidAssignee, got %v", err)
+		}
+		// Assigning to an active Org A member succeeds, and unassigning ("") succeeds.
+		assigned, err := svc.Assign(ctx, tidA, actorA, res1.IssueID, userA.String())
+		if err != nil || assigned.AssignedTo == nil || *assigned.AssignedTo != userA.String() {
+			t.Fatalf("CTO #48: assign to active Org A member: got %+v err=%v", assigned, err)
+		}
+		unassigned, err := svc.Assign(ctx, tidA, actorA, res1.IssueID, "")
+		if err != nil || unassigned.AssignedTo != nil {
+			t.Fatalf("CTO #48: unassign issue: got %+v err=%v", unassigned, err)
+		}
 	})
 
 	t.Run("retention sweep removes only data outside window", func(t *testing.T) {
