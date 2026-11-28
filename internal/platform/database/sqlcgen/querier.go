@@ -65,6 +65,8 @@ type Querier interface {
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
 	GetAlertRuleByID(ctx context.Context, arg GetAlertRuleByIDParams) (AlertRule, error)
 	GetAlertRuleStateForUpdate(ctx context.Context, arg GetAlertRuleStateForUpdateParams) (AlertRuleState, error)
+	GetArtifactBundleByChecksum(ctx context.Context, arg GetArtifactBundleByChecksumParams) (ArtifactBundle, error)
+	GetArtifactChunk(ctx context.Context, arg GetArtifactChunkParams) (ArtifactChunk, error)
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
 	GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatusForUpdateParams) (string, error)
@@ -75,9 +77,12 @@ type Querier interface {
 	GetNotificationDestinationByID(ctx context.Context, arg GetNotificationDestinationByIDParams) (GetNotificationDestinationByIDRow, error)
 	GetNotificationPolicyByID(ctx context.Context, arg GetNotificationPolicyByIDParams) (NotificationPolicy, error)
 	GetOrganizationByID(ctx context.Context, id pgtype.UUID) (Organization, error)
+	GetOrganizationMaxArtifactBytes(ctx context.Context, id pgtype.UUID) (int64, error)
 	GetOrganizationPlan(ctx context.Context, id pgtype.UUID) (GetOrganizationPlanRow, error)
 	GetPendingMFASessionByTokenHash(ctx context.Context, arg GetPendingMFASessionByTokenHashParams) (GetPendingMFASessionByTokenHashRow, error)
 	GetProjectByID(ctx context.Context, arg GetProjectByIDParams) (Project, error)
+	GetSourceMapArtifactByDebugID(ctx context.Context, arg GetSourceMapArtifactByDebugIDParams) (SourcemapArtifact, error)
+	GetSourceMapArtifactByReleasePath(ctx context.Context, arg GetSourceMapArtifactByReleasePathParams) (SourcemapArtifact, error)
 	GetTeamByID(ctx context.Context, arg GetTeamByIDParams) (Team, error)
 	GetUsageAggregate(ctx context.Context, arg GetUsageAggregateParams) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
@@ -114,6 +119,7 @@ type Querier interface {
 	ListProjectCredentials(ctx context.Context, arg ListProjectCredentialsParams) ([]ListProjectCredentialsRow, error)
 	ListProjectEnvironments(ctx context.Context, arg ListProjectEnvironmentsParams) ([]Environment, error)
 	ListProjectIssues(ctx context.Context, arg ListProjectIssuesParams) ([]Issue, error)
+	ListProjectReleases(ctx context.Context, arg ListProjectReleasesParams) ([]Release, error)
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error)
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
@@ -139,8 +145,11 @@ type Querier interface {
 	SetAPICredentialOverlapExpiry(ctx context.Context, arg SetAPICredentialOverlapExpiryParams) error
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error
 	SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) (Project, error)
+	SumOrganizationArtifactBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	TouchAPICredentialLastUsed(ctx context.Context, arg TouchAPICredentialLastUsedParams) error
+	TouchSourceMapArtifactLastUsed(ctx context.Context, arg TouchSourceMapArtifactLastUsedParams) error
 	UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams) (AlertRule, error)
+	UpdateArtifactBundleStatus(ctx context.Context, arg UpdateArtifactBundleStatusParams) (ArtifactBundle, error)
 	UpdateIssueStatus(ctx context.Context, arg UpdateIssueStatusParams) (Issue, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (Membership, error)
 	UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error)
@@ -150,9 +159,16 @@ type Querier interface {
 	UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error
 	UpsertAlertRuleState(ctx context.Context, arg UpsertAlertRuleStateParams) (AlertRuleState, error)
+	UpsertArtifactBundle(ctx context.Context, arg UpsertArtifactBundleParams) (ArtifactBundle, error)
+	UpsertArtifactChunk(ctx context.Context, arg UpsertArtifactChunkParams) (ArtifactChunk, error)
 	UpsertIssue(ctx context.Context, arg UpsertIssueParams) (UpsertIssueRow, error)
 	UpsertIssueBatch(ctx context.Context, arg UpsertIssueBatchParams) (UpsertIssueBatchRow, error)
 	UpsertNotificationSubscription(ctx context.Context, arg UpsertNotificationSubscriptionParams) (NotificationSubscription, error)
+	// Tenant-scoped source map artifacts, chunk-upload staging, bundle assembly,
+	// and releases queries (TASKS 2.4, ADR-017 §7).
+	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
+	UpsertRelease(ctx context.Context, arg UpsertReleaseParams) (Release, error)
+	UpsertSourceMapArtifact(ctx context.Context, arg UpsertSourceMapArtifactParams) (SourcemapArtifact, error)
 	UpsertUsageAggregate(ctx context.Context, arg UpsertUsageAggregateParams) error
 }
 

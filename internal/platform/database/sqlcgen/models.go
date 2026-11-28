@@ -127,6 +127,27 @@ type ApiCredential struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type ArtifactBundle struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	ChecksumSha1   string             `json:"checksum_sha1"`
+	Status         string             `json:"status"`
+	ErrorDetail    *string            `json:"error_detail"`
+	FileCount      int32              `json:"file_count"`
+	TotalBytes     int64              `json:"total_bytes"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ArtifactChunk struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Sha1           string             `json:"sha1"`
+	ObjectKey      string             `json:"object_key"`
+	SizeBytes      int64              `json:"size_bytes"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type AuditLog struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -336,6 +357,16 @@ type QuotaNotification struct {
 	NotifiedAt     pgtype.Timestamptz `json:"notified_at"`
 }
 
+type Release struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Version        string             `json:"version"`
+	FirstSeen      pgtype.Timestamptz `json:"first_seen"`
+	LastSeen       pgtype.Timestamptz `json:"last_seen"`
+	EventCount     int64              `json:"event_count"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type RiverJob struct {
 	ID           int64              `json:"id"`
 	State        RiverJobState      `json:"state"`
@@ -399,6 +430,20 @@ type Session struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	MfaPending        bool               `json:"mfa_pending"`
 	MfaFailedAttempts int16              `json:"mfa_failed_attempts"`
+}
+
+type SourcemapArtifact struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	DebugID        string             `json:"debug_id"`
+	ReleaseVersion string             `json:"release_version"`
+	AbsPath        string             `json:"abs_path"`
+	Sha256         string             `json:"sha256"`
+	ObjectKey      string             `json:"object_key"`
+	SizeBytes      int64              `json:"size_bytes"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type Team struct {
