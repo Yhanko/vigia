@@ -1,0 +1,527 @@
+package notifications
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/Yhanko/vigia/internal/modules/alerts"
+	"github.com/Yhanko/vigia/internal/platform/clock"
+	"github.com/Yhanko/vigia/internal/platform/crypto"
+	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/database/sqlcgen"
+)
+
+const defaultSendTimeout = 10 * time.Second
+
+// SecretCipher encrypts and decrypts destination configs at rest (ADR-015).
+type SecretCipher interface {
+	Encrypt(scope crypto.Scope, plaintext []byte) ([]byte, error)
+	Decrypt(scope crypto.Scope, ciphertext []byte) ([]byte, error)
+}
+
+// Dispatcher consumes alerts.AlertNotificationArgs jobs from the River
+// notifications queue, enforces per-notification idempotency, user quiet-hours,
+// per-channel timeouts and circuit breakers, retries with backoff+jitter, and
+// DLQ state tracking (TASKS 2.6, ADR-004 §3.3).
+type Dispatcher struct {
+	pool        *pgxpool.Pool
+	q           *sqlcgen.Queries
+	channels    map[string]Channel
+	breaker     *CircuitBreaker
+	cipher      SecretCipher
+	appURL      string
+	sendTimeout time.Duration
+	clk         clock.Clock
+	logger      *slog.Logger
+}
+
+// DispatcherConfig configures a notification Dispatcher.
+type DispatcherConfig struct {
+	Pool        *pgxpool.Pool
+	Channels    []Channel
+	Breaker     *CircuitBreaker
+	Cipher      SecretCipher
+	AppURL      string
+	SendTimeout time.Duration
+	Clock       clock.Clock
+	Logger      *slog.Logger
+}
+
+// NewDispatcher constructs a notification Dispatcher.
+func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
+	if cfg.Pool == nil {
+		return nil, errors.New("notifications: pgx pool is required")
+	}
+	clk := cfg.Clock
+	if clk == nil {
+		clk = clock.System{}
+	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	timeout := cfg.SendTimeout
+	if timeout <= 0 {
+		timeout = defaultSendTimeout
+	}
+	breaker := cfg.Breaker
+	if breaker == nil {
+		breaker = NewCircuitBreaker(defaultBreakerThreshold, defaultBreakerCooldown, clk)
+	}
+	chMap := make(map[string]Channel, len(cfg.Channels))
+	for _, ch := range cfg.Channels {
+		if ch != nil {
+			chMap[ch.Name()] = ch
+		}
+	}
+	return &Dispatcher{
+		pool:        cfg.Pool,
+		q:           sqlcgen.New(cfg.Pool),
+		channels:    chMap,
+		breaker:     breaker,
+		cipher:      cfg.Cipher,
+		appURL:      strings.TrimRight(cfg.AppURL, "/"),
+		sendTimeout: timeout,
+		clk:         clk,
+		logger:      logger,
+	}, nil
+}
+
+// DeliverAlert processes a single AlertNotificationArgs idempotently.
+// attempt and maxAttempts come from River's job metadata (used for DLQ finalization).
+func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotificationArgs, attempt, maxAttempts int) error {
+	tid, err := database.ParseTenantID(args.OrganizationID)
+	if err != nil {
+		return river.JobCancel(fmt.Errorf("notifications: invalid organization_id: %w", err))
+	}
+	orgUUID, err := parseUUID(args.OrganizationID)
+	if err != nil {
+		return river.JobCancel(err)
+	}
+	projUUID, _ := parseUUID(args.ProjectID)
+	ruleUUID, _ := parseUUID(args.AlertRuleID)
+	var issUUID pgtype.UUID
+	if args.IssueID != "" {
+		issUUID, _ = parseUUID(args.IssueID)
+	}
+
+	channelName := inferChannelFromDestKey(args.DestinationKey)
+	idempKey := "alert:" + args.DispatchID
+	if args.DispatchID == "" {
+		idempKey = fmt.Sprintf("alert:%s:%s:%s", args.AlertRuleID, args.DestinationKey, args.TriggeredAt.UTC().Format(time.RFC3339Nano))
+	}
+	now := d.clk.Now().UTC()
+
+	// Step 1: Resolve target, check idempotency & quiet hours inside WithTenantTx.
+	var (
+		notifID     pgtype.UUID
+		alreadyDone bool
+		target      DestinationTarget
+		projectName string
+		destUUID    pgtype.UUID
+		ownerEmail  string
+	)
+	err = database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
+		qtx := d.q.WithTx(tx)
+
+		// Fetch project name for template rendering (best-effort).
+		if projUUID.Valid {
+			if p, pErr := qtx.GetProjectByID(ctx, sqlcgen.GetProjectByIDParams{
+				OrganizationID: orgUUID,
+				ID:             projUUID,
+			}); pErr == nil {
+				projectName = p.Name
+			}
+		}
+
+		// Check if notification already exists (idempotency guard per ADR-004 §3.3).
+		existing, gErr := qtx.GetNotificationByIdempotencyKey(ctx, sqlcgen.GetNotificationByIdempotencyKeyParams{
+			OrganizationID: orgUUID,
+			IdempotencyKey: idempKey,
+		})
+		if gErr == nil {
+			notifID = existing.ID
+			if existing.Status == "sent" || existing.Status == "suppressed" {
+				alreadyDone = true
+				return nil
+			}
+		} else if !errors.Is(gErr, pgx.ErrNoRows) {
+			return fmt.Errorf("lookup notification idempotency: %w", gErr)
+		}
+
+		// Resolve recipient target.
+		var resolveErr error
+		target, destUUID, ownerEmail, resolveErr = d.resolveTargetTx(ctx, qtx, orgUUID, channelName, args)
+		if resolveErr != nil {
+			// No valid destination -> record suppressed ('no_recipient') and finish cleanly.
+			if !notifID.Valid {
+				reason := "no_recipient"
+				_, _ = qtx.InsertNotificationPending(ctx, sqlcgen.InsertNotificationPendingParams{
+					ID:                newPgUUID(),
+					OrganizationID:    orgUUID,
+					ProjectID:         projUUID,
+					AlertRuleID:       ruleUUID,
+					IssueID:           issUUID,
+					IdempotencyKey:    idempKey,
+					Channel:           channelName,
+					DestinationID:     destUUID,
+					DestinationLabel:  "unresolvable",
+					TriggerType:       args.TriggerType,
+					Status:            "suppressed",
+					SuppressionReason: &reason,
+					CreatedAt:         pgtype.Timestamptz{Time: now, Valid: true},
+				})
+			}
+			alreadyDone = true
+			return nil
+		}
+
+		// Respect user subscriptions / quiet hours if configured for this user & destination.
+		if args.RecipientUserID != "" && destUUID.Valid {
+			if uUUID, uErr := parseUUID(args.RecipientUserID); uErr == nil {
+				if subs, sErr := qtx.ListUserNotificationSubscriptions(ctx, sqlcgen.ListUserNotificationSubscriptionsParams{
+					OrganizationID: orgUUID,
+					UserID:         uUUID,
+				}); sErr == nil {
+					for _, sub := range subs {
+						if sub.DestinationID != destUUID {
+							continue
+						}
+						if !sub.Enabled || IsInQuietHours(now, sub.QuietHoursStart, sub.QuietHoursEnd, sub.QuietHoursTz) {
+							if !notifID.Valid {
+								reason := "quiet_hours"
+								if !sub.Enabled {
+									reason = "unsubscribed"
+								}
+								_, _ = qtx.InsertNotificationPending(ctx, sqlcgen.InsertNotificationPendingParams{
+									ID:                newPgUUID(),
+									OrganizationID:    orgUUID,
+									ProjectID:         projUUID,
+									AlertRuleID:       ruleUUID,
+									IssueID:           issUUID,
+									IdempotencyKey:    idempKey,
+									Channel:           channelName,
+									DestinationID:     destUUID,
+									DestinationLabel:  target.Label,
+									TriggerType:       args.TriggerType,
+									Status:            "suppressed",
+									SuppressionReason: &reason,
+									CreatedAt:         pgtype.Timestamptz{Time: now, Valid: true},
+								})
+							}
+							alreadyDone = true
+							return nil
+						}
+					}
+				}
+			}
+		}
+
+		// Create pending notification record BEFORE calling external provider (ADR-004 §3.3).
+		if !notifID.Valid {
+			row, iErr := qtx.InsertNotificationPending(ctx, sqlcgen.InsertNotificationPendingParams{
+				ID:               newPgUUID(),
+				OrganizationID:   orgUUID,
+				ProjectID:        projUUID,
+				AlertRuleID:      ruleUUID,
+				IssueID:          issUUID,
+				IdempotencyKey:   idempKey,
+				Channel:          channelName,
+				DestinationID:    destUUID,
+				DestinationLabel: target.Label,
+				TriggerType:      args.TriggerType,
+				Status:           "pending",
+				CreatedAt:        pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			if iErr != nil {
+				return fmt.Errorf("insert pending notification: %w", iErr)
+			}
+			notifID = row.ID
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if alreadyDone {
+		return nil
+	}
+
+	// Step 2: Check channel adapter & circuit breaker before external I/O.
+	ch, ok := d.channels[channelName]
+	if !ok {
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channelName, ownerEmail,
+			&DeliveryError{Class: ErrClassPermanent, Code: "channel_not_configured"}, attempt, maxAttempts)
+	}
+	if !d.breaker.Allow(channelName) {
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channelName, ownerEmail,
+			&DeliveryError{Class: ErrClassRetryable, Code: "circuit_open", RetryAfter: 15 * time.Second}, attempt, maxAttempts)
+	}
+
+	issueURL := ""
+	if d.appURL != "" && args.IssueID != "" {
+		issueURL = fmt.Sprintf("%s/organizations/%s/issues/%s", d.appURL, args.OrganizationID, args.IssueID)
+	}
+	msg := Message{
+		IdempotencyKey:  idempKey,
+		TemplateVersion: TemplateVersionV1,
+		ProjectName:     projectName,
+		Environment:     args.Environment,
+		TriggerType:     args.TriggerType,
+		Level:           args.Level,
+		Title:           args.IssueTitle,
+		EventCount:      args.EventCount,
+		IssueURL:        issueURL,
+		TriggeredAt:     args.TriggeredAt,
+	}
+
+	// Step 3: External send with explicit timeout.
+	sendCtx, sendCancel := context.WithTimeout(ctx, d.sendTimeout)
+	defer sendCancel()
+	providerMsgID, sendErr := ch.Send(sendCtx, target, msg)
+
+	if sendErr == nil {
+		d.breaker.RecordSuccess(channelName)
+		sentAt := d.clk.Now().UTC()
+		return database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
+			var pID *string
+			if providerMsgID != "" {
+				pID = &providerMsgID
+			}
+			_, mErr := d.q.WithTx(tx).MarkNotificationSent(ctx, sqlcgen.MarkNotificationSentParams{
+				OrganizationID:    orgUUID,
+				ID:                notifID,
+				ProviderMessageID: pID,
+				SentAt:            pgtype.Timestamptz{Time: sentAt, Valid: true},
+			})
+			return mErr
+		})
+	}
+
+	return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channelName, ownerEmail, sendErr, attempt, maxAttempts)
+}
+
+func (d *Dispatcher) recordFailureAndDecide(
+	ctx context.Context,
+	tid database.TenantID,
+	orgUUID pgtype.UUID,
+	notifID pgtype.UUID,
+	destUUID pgtype.UUID,
+	channelName string,
+	ownerEmail string,
+	sendErr error,
+	attempt int,
+	maxAttempts int,
+) error {
+	class, code, retryAfter := ClassifyError(sendErr)
+	now := d.clk.Now().UTC()
+
+	isFinal := class == ErrClassPermanent || class == ErrClassInvalidDestination || (maxAttempts > 0 && attempt >= maxAttempts)
+	status := "pending"
+	if isFinal {
+		status = "failed"
+	}
+	if class == ErrClassRetryable {
+		d.breaker.RecordFailure(channelName)
+	}
+
+	_ = database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
+		qtx := d.q.WithTx(tx)
+		_, _ = qtx.MarkNotificationAttemptFailed(ctx, sqlcgen.MarkNotificationAttemptFailedParams{
+			OrganizationID: orgUUID,
+			ID:             notifID,
+			Status:         status,
+			LastErrorCode:  &code,
+			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if class == ErrClassInvalidDestination && destUUID.Valid {
+			reason := code
+			_, _ = qtx.DisableNotificationDestination(ctx, sqlcgen.DisableNotificationDestinationParams{
+				OrganizationID: orgUUID,
+				ID:             destUUID,
+				DisabledReason: &reason,
+				UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+			})
+		}
+		return nil
+	})
+
+	// TASKS 2.7: if Telegram bot was blocked/removed (403 -> invalid_destination), notify owner by email.
+	if class == ErrClassInvalidDestination && channelName == ChannelTelegram && ownerEmail != "" {
+		if emailCh, ok := d.channels[ChannelEmail]; ok {
+			warnCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
+			_, _ = emailCh.Send(warnCtx, DestinationTarget{
+				Channel: ChannelEmail,
+				Address: ownerEmail,
+				Label:   maskEmail(ownerEmail),
+			}, Message{
+				TemplateVersion: TemplateVersionV1,
+				ProjectName:     "Vigia",
+				Environment:     "system",
+				TriggerType:     "telegram_disabled",
+				Level:           "warning",
+				Title:           "O destino Telegram foi desactivado porque o bot foi bloqueado ou removido.",
+				EventCount:      1,
+				TriggeredAt:     now,
+			})
+			cancel()
+		}
+	}
+
+	if class == ErrClassPermanent || class == ErrClassInvalidDestination {
+		return river.JobCancel(sendErr)
+	}
+	if retryAfter > 0 {
+		return river.JobSnooze(RetryDelay(attempt, retryAfter))
+	}
+	return sendErr
+}
+
+func (d *Dispatcher) resolveTargetTx(
+	ctx context.Context,
+	qtx *sqlcgen.Queries,
+	orgUUID pgtype.UUID,
+	channelName string,
+	args alerts.AlertNotificationArgs,
+) (DestinationTarget, pgtype.UUID, string, error) {
+	// Direct destination UUID format: "dest:<uuid>:<channel>".
+	if strings.HasPrefix(args.DestinationKey, "dest:") {
+		parts := strings.Split(args.DestinationKey, ":")
+		if len(parts) >= 2 {
+			if dUUID, err := parseUUID(parts[1]); err == nil {
+				row, gErr := qtx.GetNotificationDestinationByID(ctx, sqlcgen.GetNotificationDestinationByIDParams{
+					OrganizationID: orgUUID,
+					ID:             dUUID,
+				})
+				if gErr != nil || row.Status != "active" {
+					return DestinationTarget{}, pgtype.UUID{}, "", errors.New("destination inactive or missing")
+				}
+				addr, decErr := d.decryptDestinationAddress(row.OrganizationID.String(), row.ID.String(), row.ConfigEncrypted)
+				if decErr != nil {
+					return DestinationTarget{}, pgtype.UUID{}, "", decErr
+				}
+				var ownerEmail string
+				if row.OwnerUserID.Valid {
+					if u, uErr := qtx.GetVerifiedActiveUserByID(ctx, row.OwnerUserID); uErr == nil {
+						ownerEmail = u.Email
+					}
+				}
+				return DestinationTarget{
+					Channel:       row.Channel,
+					DestinationID: row.ID.String(),
+					Address:       addr,
+					Label:         row.Name,
+				}, row.ID, ownerEmail, nil
+			}
+		}
+	}
+
+	// Default org owner email resolution (user:<uuid>:email).
+	if args.RecipientUserID != "" && channelName == ChannelEmail {
+		uUUID, err := parseUUID(args.RecipientUserID)
+		if err != nil {
+			return DestinationTarget{}, pgtype.UUID{}, "", err
+		}
+		u, err := qtx.GetVerifiedActiveUserByID(ctx, uUUID)
+		if err != nil {
+			return DestinationTarget{}, pgtype.UUID{}, "", err
+		}
+		return DestinationTarget{
+			Channel: ChannelEmail,
+			Address: u.Email,
+			Label:   maskEmail(u.Email),
+		}, pgtype.UUID{}, u.Email, nil
+	}
+
+	return DestinationTarget{}, pgtype.UUID{}, "", errors.New("no resolvable target")
+}
+
+func (d *Dispatcher) decryptDestinationAddress(orgID, destID string, ciphertext []byte) (string, error) {
+	if d.cipher == nil {
+		return "", errors.New("notifications: cipher not configured")
+	}
+	plain, err := d.cipher.Decrypt(crypto.Scope{
+		OwnerType: "org",
+		OwnerID:   orgID,
+		Table:     "notification_destinations",
+		Column:    "config_encrypted",
+		RecordID:  destID,
+	}, ciphertext)
+	if err != nil {
+		return "", fmt.Errorf("decrypt destination config: %w", err)
+	}
+	var cfg struct {
+		Address string `json:"address"`
+		ChatID  string `json:"chat_id"`
+	}
+	if err := json.Unmarshal(plain, &cfg); err != nil {
+		return "", fmt.Errorf("unmarshal destination config: %w", err)
+	}
+	if cfg.ChatID != "" {
+		return cfg.ChatID, nil
+	}
+	if cfg.Address != "" {
+		return cfg.Address, nil
+	}
+	return "", errors.New("empty destination address")
+}
+
+// AlertNotificationWorker adapts Dispatcher to river.Worker[alerts.AlertNotificationArgs].
+type AlertNotificationWorker struct {
+	river.WorkerDefaults[alerts.AlertNotificationArgs]
+	dispatcher *Dispatcher
+}
+
+// NewAlertNotificationWorker constructs an AlertNotificationWorker for vigia dispatcher.
+func NewAlertNotificationWorker(d *Dispatcher) *AlertNotificationWorker {
+	return &AlertNotificationWorker{dispatcher: d}
+}
+
+// Work executes a single AlertNotificationArgs job on the notifications queue.
+func (w *AlertNotificationWorker) Work(ctx context.Context, job *river.Job[alerts.AlertNotificationArgs]) error {
+	return w.dispatcher.DeliverAlert(ctx, job.Args, job.Attempt, job.MaxAttempts)
+}
+
+func inferChannelFromDestKey(destKey string) string {
+	switch {
+	case strings.HasSuffix(destKey, ":telegram"):
+		return ChannelTelegram
+	case strings.HasSuffix(destKey, ":whatsapp"):
+		return ChannelWhatsApp
+	default:
+		return ChannelEmail
+	}
+}
+
+func maskEmail(email string) string {
+	at := strings.IndexByte(email, '@')
+	if at <= 1 {
+		return "***"
+	}
+	return email[:1] + "***" + email[at:]
+}
+
+func parseUUID(s string) (pgtype.UUID, error) {
+	var u pgtype.UUID
+	if err := u.Scan(strings.TrimSpace(s)); err != nil {
+		return pgtype.UUID{}, err
+	}
+	return u, nil
+}
+
+func newPgUUID() pgtype.UUID {
+	var u pgtype.UUID
+	_ = u.Scan(uuid.NewString())
+	return u
+}

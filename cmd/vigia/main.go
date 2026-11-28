@@ -27,6 +27,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
+	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
@@ -1148,7 +1149,8 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		periodicJobs []*river.PeriodicJob
 		rdb          *redis.Client
 	)
-	if role == jobs.RoleWorker {
+	switch role {
+	case jobs.RoleWorker:
 		workers = river.NewWorkers()
 
 		workerInsertClient, err := jobs.NewClient(jobs.ClientOptions{
@@ -1222,6 +1224,47 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 				&river.PeriodicJobOpts{RunOnStart: false},
 			))
 		}
+	case jobs.RoleDispatcher:
+		workers = river.NewWorkers()
+		var channels []notifications.Channel
+		if cfg.SMTPURL != "" {
+			smtpCh, sErr := notifications.NewSMTPChannel(cfg.SMTPURL, "no-reply@vigia.ao")
+			if sErr != nil {
+				return sErr
+			}
+			channels = append(channels, smtpCh)
+		}
+		if !cfg.TelegramBotToken.IsEmpty() {
+			tgCh, tErr := notifications.NewTelegramChannel(cfg.TelegramBotToken.Value(), "")
+			if tErr != nil {
+				return tErr
+			}
+			channels = append(channels, tgCh)
+		}
+		var notifCipher notifications.SecretCipher
+		if !cfg.EncryptionKey.IsEmpty() {
+			kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value()))
+			if kErr != nil {
+				return fmt.Errorf("%s parse encryption keyring: %w", serviceName, kErr)
+			}
+			enc, eErr := crypto.NewEnvelopeEncrypter(kr)
+			if eErr != nil {
+				return fmt.Errorf("%s create envelope encrypter: %w", serviceName, eErr)
+			}
+			notifCipher = enc
+		}
+		disp, dErr := notifications.NewDispatcher(notifications.DispatcherConfig{
+			Pool:     pool,
+			Channels: channels,
+			Cipher:   notifCipher,
+			AppURL:   cfg.AppURL,
+			Clock:    clock.System{},
+			Logger:   logger,
+		})
+		if dErr != nil {
+			return dErr
+		}
+		river.AddWorker(workers, notifications.NewAlertNotificationWorker(disp))
 	}
 
 	var metrics jobs.Metrics
