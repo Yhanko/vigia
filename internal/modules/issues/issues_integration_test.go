@@ -245,6 +245,53 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		if !errors.As(fkErr2, &pgErr2) || pgErr2.Code != "23503" {
 			t.Fatalf("CTO #49: expected FK violation 23503 inserting issue_event_ids with (orgA, projB), got %v", fkErr2)
 		}
+
+		// CTO #51: verify audit_logs recorded resolve, ignore, assign, and delete (in the same tx).
+		// Create a disposable issue to test DeleteIssue audit log without disturbing the retention subtest.
+		delRes, err := svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+			OrganizationID: orgA.String(),
+			ProjectID:      projA.String(),
+			Environment:    "production",
+			EventID:        "10000000000000000000000000000099",
+			ReceivedAt:     now,
+			Payload:        json.RawMessage(`{"message":"disposable issue for delete audit test"}`),
+		})
+		if err != nil {
+			t.Fatalf("seed disposable issue: %v", err)
+		}
+		if err := svc.DeleteIssue(ctx, tidA, actorA, delRes.IssueID); err != nil {
+			t.Fatalf("DeleteIssue: %v", err)
+		}
+		var delAuditCount int
+		if err := adminPool.QueryRow(ctx, `
+			SELECT count(*)
+			FROM audit_logs
+			WHERE organization_id = $1
+			  AND actor_id = $2
+			  AND action = 'issue.deleted'
+			  AND resource_type = 'issue'
+			  AND resource_id = $3
+		`, orgA, userA, delRes.IssueID).Scan(&delAuditCount); err != nil {
+			t.Fatalf("query delete audit log: %v", err)
+		}
+		if delAuditCount != 1 {
+			t.Fatalf("CTO #51: expected 1 issue.deleted audit_log entry, got %d", delAuditCount)
+		}
+		var lifecycleAuditCount int
+		if err := adminPool.QueryRow(ctx, `
+			SELECT count(DISTINCT action)
+			FROM audit_logs
+			WHERE organization_id = $1
+			  AND actor_id = $2
+			  AND resource_type = 'issue'
+			  AND resource_id = $3
+			  AND action IN ('issue.resolved', 'issue.ignored', 'issue.assigned')
+		`, orgA, userA, res1.IssueID).Scan(&lifecycleAuditCount); err != nil {
+			t.Fatalf("query lifecycle audit logs: %v", err)
+		}
+		if lifecycleAuditCount != 3 {
+			t.Fatalf("CTO #51: expected 3 distinct lifecycle audit actions (resolved, ignored, assigned), got %d", lifecycleAuditCount)
+		}
 	})
 
 	t.Run("retention sweep removes only data outside window", func(t *testing.T) {

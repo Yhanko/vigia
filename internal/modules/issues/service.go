@@ -414,8 +414,9 @@ func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, 
 
 	var row sqlcgen.Issue
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
 		var qErr error
-		row, qErr = s.q.WithTx(tx).UpdateIssueStatus(ctx, sqlcgen.UpdateIssueStatusParams{
+		row, qErr = qtx.UpdateIssueStatus(ctx, sqlcgen.UpdateIssueStatusParams{
 			OrganizationID: orgUUID,
 			ID:             issUUID,
 			Status:         status,
@@ -425,7 +426,12 @@ func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, 
 		if errors.Is(qErr, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
-		return qErr
+		if qErr != nil {
+			return qErr
+		}
+		return insertIssueAuditLog(ctx, qtx, orgUUID, actor, "issue."+status, issueID, map[string]any{
+			"status": status,
+		})
 	})
 	if err != nil {
 		return Issue{}, err
@@ -482,7 +488,16 @@ func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor 
 		if errors.Is(qErr, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
-		return qErr
+		if qErr != nil {
+			return qErr
+		}
+		var assignedVal any
+		if assigneeUUID.Valid {
+			assignedVal = assigneeUUID.String()
+		}
+		return insertIssueAuditLog(ctx, qtx, orgUUID, actor, "issue.assigned", issueID, map[string]any{
+			"assigned_to": assignedVal,
+		})
 	})
 	if err != nil {
 		return Issue{}, err
@@ -506,10 +521,12 @@ func (s *Service) DeleteIssue(ctx context.Context, tenantID database.TenantID, a
 	}
 
 	return database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		if _, err := s.eventStore.DeleteByIssueTx(ctx, tx, orgUUID, issUUID); err != nil {
+		qtx := s.q.WithTx(tx)
+		deletedEvents, err := s.eventStore.DeleteByIssueTx(ctx, tx, orgUUID, issUUID)
+		if err != nil {
 			return err
 		}
-		if _, err := s.q.WithTx(tx).DeleteIssue(ctx, sqlcgen.DeleteIssueParams{
+		if _, err := qtx.DeleteIssue(ctx, sqlcgen.DeleteIssueParams{
 			OrganizationID: orgUUID,
 			ID:             issUUID,
 		}); err != nil {
@@ -518,7 +535,9 @@ func (s *Service) DeleteIssue(ctx context.Context, tenantID database.TenantID, a
 			}
 			return err
 		}
-		return nil
+		return insertIssueAuditLog(ctx, qtx, orgUUID, actor, "issue.deleted", issueID, map[string]any{
+			"deleted_events": deletedEvents,
+		})
 	})
 }
 
@@ -639,6 +658,41 @@ func newPgUUID() pgtype.UUID {
 	var u pgtype.UUID
 	_ = u.Scan(uuid.NewString())
 	return u
+}
+
+func insertIssueAuditLog(
+	ctx context.Context,
+	qtx *sqlcgen.Queries,
+	orgUUID pgtype.UUID,
+	actor organizations.Actor,
+	action string,
+	issueID string,
+	changes map[string]any,
+) error {
+	actorUUID, err := parseUUID(actor.UserID)
+	if err != nil {
+		return ErrInvalidInput
+	}
+	resID := issueID
+	changesJSON, _ := json.Marshal(changes)
+	reqID := strings.TrimSpace(actor.RequestID)
+	if reqID == "" {
+		reqID = "internal"
+	}
+	return qtx.InsertTenantAuditLog(ctx, sqlcgen.InsertTenantAuditLogParams{
+		ID:             newPgUUID(),
+		OrganizationID: orgUUID,
+		ActorType:      "user",
+		ActorID:        actorUUID,
+		Action:         action,
+		ResourceType:   "issue",
+		ResourceID:     &resID,
+		Result:         "success",
+		IpPrefix:       actor.IPPrefix,
+		UserAgent:      actor.UserAgent,
+		RequestID:      reqID,
+		Changes:        changesJSON,
+	})
 }
 
 func nullString(s string) *string {
