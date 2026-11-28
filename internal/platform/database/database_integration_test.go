@@ -353,6 +353,36 @@ func TestDatabaseIntegration(t *testing.T) {
 		if rogueChunks != 0 {
 			t.Fatalf("SECURITY FAILURE (CTO #43d): found %d issue_events chunks outside vigia_event_chunks", rogueChunks)
 		}
+
+		// CTO #57 catalog guard: no multi-column FK with ON DELETE SET NULL (confdeltype = 'n')
+		// may omit column-scoped confdelsetcols (which would attempt to NULL NOT NULL organization_id).
+		badFKRows, err := adminPool.Query(ctx, `
+			SELECT t.relname, c.conname
+			FROM pg_constraint c
+			JOIN pg_class t ON t.oid = c.conrelid
+			JOIN pg_namespace n ON n.oid = t.relnamespace
+			WHERE n.nspname = 'public'
+			  AND c.contype = 'f'
+			  AND array_length(c.conkey, 1) > 1
+			  AND c.confdeltype = 'n'
+			  AND (c.confdelsetcols IS NULL OR array_length(c.confdelsetcols, 1) = 0)
+		`)
+		if err != nil {
+			t.Fatalf("query composite ON DELETE SET NULL FKs: %v", err)
+		}
+		var badFKs []string
+		for badFKRows.Next() {
+			var tbl, con string
+			if err := badFKRows.Scan(&tbl, &con); err != nil {
+				badFKRows.Close()
+				t.Fatalf("scan bad FK: %v", err)
+			}
+			badFKs = append(badFKs, tbl+"."+con)
+		}
+		badFKRows.Close()
+		if len(badFKs) > 0 {
+			t.Fatalf("SCHEMA FAILURE (CTO #57): multi-column ON DELETE SET NULL FKs missing column list: %v", badFKs)
+		}
 	})
 
 	t.Run("RLS fail-closed, cross-tenant isolation, and append-only audit_logs", func(t *testing.T) {
@@ -672,6 +702,52 @@ func TestDatabaseIntegration(t *testing.T) {
 		}
 		if _, err := adminPool.Exec(ctx, `DROP FUNCTION public._test_bad_secdef()`); err != nil {
 			t.Fatalf("drop negative test function: %v", err)
+		}
+
+		// CTO #57: deleting an environment referenced by api_credentials MUST succeed
+		// and set ONLY environment_id = NULL while preserving organization_id.
+		const (
+			projDelEnv = "60000000-0000-4000-8000-000000000001"
+			envDelID   = "60000000-0000-4000-8000-000000000002"
+			credDelID  = "60000000-0000-4000-8000-000000000003"
+		)
+		tidA57, err := ParseTenantID(orgA)
+		if err != nil {
+			t.Fatalf("ParseTenantID(orgA): %v", err)
+		}
+		if err := WithTenantTx(ctx, appPool, tidA57, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO projects (id, organization_id, public_id, name, slug, platform)
+				VALUES ($1, $2, 77001, 'DelEnv Proj', 'delenv-proj', 'go')
+			`, projDelEnv, orgA); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO environments (id, organization_id, project_id, name)
+				VALUES ($1, $2, $3, 'staging')
+			`, envDelID, orgA, projDelEnv); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO api_credentials (id, organization_id, project_id, environment_id, kind, name, public_key, created_by)
+				VALUES ($1, $2, $3, $4, 'dsn', 'Env DSN', repeat('a', 32), $5)
+			`, credDelID, orgA, projDelEnv, envDelID, userA); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM environments WHERE id = $1`, envDelID); err != nil {
+				return err
+			}
+			var gotEnvID *string
+			var gotOrgID string
+			if err := tx.QueryRow(ctx, `SELECT organization_id::text, environment_id::text FROM api_credentials WHERE id = $1`, credDelID).Scan(&gotOrgID, &gotEnvID); err != nil {
+				return err
+			}
+			if gotOrgID != orgA || gotEnvID != nil {
+				return fmt.Errorf("expected org=%s env=nil, got org=%s env=%v", orgA, gotOrgID, gotEnvID)
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("CTO #57 delete environment with api_credentials: %v", err)
 		}
 	})
 }

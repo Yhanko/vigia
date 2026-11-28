@@ -87,7 +87,7 @@ CREATE TABLE alert_dispatches (
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     FOREIGN KEY (organization_id, project_id) REFERENCES projects (organization_id, id) ON DELETE CASCADE,
     FOREIGN KEY (organization_id, alert_rule_id) REFERENCES alert_rules (organization_id, id) ON DELETE CASCADE,
-    FOREIGN KEY (organization_id, issue_id) REFERENCES issues (organization_id, id) ON DELETE SET NULL
+    FOREIGN KEY (organization_id, issue_id) REFERENCES issues (organization_id, id) ON DELETE SET NULL (issue_id)
 );
 
 CREATE INDEX idx_alert_dispatches_dest_rate

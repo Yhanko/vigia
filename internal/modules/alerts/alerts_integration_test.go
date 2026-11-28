@@ -545,4 +545,59 @@ func TestErrorAlertsEndToEndWithFakeClock(t *testing.T) {
 			t.Fatalf("expected all 4 alert_rule audit actions, got %d", auditActions)
 		}
 	})
+
+	// 8. CTO #57: deleting an issue with alert_dispatches AND 90d retention of issues with alert_dispatches MUST succeed.
+	t.Run("CTO #57 delete issue and 90d retention with alert_dispatches", func(t *testing.T) {
+		prodEnv := "production"
+		delRule, err := alertSvc.CreateRule(ctx, tidA, actorA, alerts.CreateRuleInput{
+			ProjectID: projA.ID, Name: "CTO57 Delete Rule", RuleType: alerts.RuleTypeNewIssue, Environment: &prodEnv, MinLevel: "error",
+		})
+		if err != nil {
+			t.Fatalf("CreateRule CTO57: %v", err)
+		}
+
+		// Issue A: deleted directly via DeleteIssue after generating an alert_dispatches row.
+		resDel, err := issueSvc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+			OrganizationID: orgA.String(),
+			ProjectID:      projA.ID,
+			Environment:    "production",
+			EventID:        "f1000000000000000000000000000001",
+			ReceivedAt:     fakeClock.Now(),
+			Payload:        json.RawMessage(`{"level":"error","fingerprint":["cto57-del-issue"],"message":"delete me with alert"}`),
+		})
+		if err != nil {
+			t.Fatalf("seed cto57 delete issue: %v", err)
+		}
+		if err := issueSvc.DeleteIssue(ctx, tidA, actorA, resDel.IssueID); err != nil {
+			t.Fatalf("CTO #57: DeleteIssue with alert_dispatches failed: %v", err)
+		}
+		var nullIssueDispatches int
+		if err := adminPool.QueryRow(ctx, `
+			SELECT count(*) FROM alert_dispatches
+			WHERE organization_id = $1 AND alert_rule_id = $2 AND issue_id IS NULL
+		`, orgA, delRule.ID).Scan(&nullIssueDispatches); err != nil || nullIssueDispatches < 1 {
+			t.Fatalf("CTO #57: expected alert_dispatches.issue_id set to NULL on issue delete, got count=%d err=%v", nullIssueDispatches, err)
+		}
+
+		// Issue B: aged > 90d with an alert_dispatches row -> purge_retention_batch MUST succeed!
+		agedTime := time.Now().UTC().Add(-100 * 24 * time.Hour)
+		resAged, err := issueSvc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+			OrganizationID: orgA.String(),
+			ProjectID:      projA.ID,
+			Environment:    "production",
+			EventID:        "f1000000000000000000000000000002",
+			ReceivedAt:     agedTime,
+			Payload:        json.RawMessage(`{"level":"error","fingerprint":["cto57-aged-issue"],"message":"aged issue with alert"}`),
+		})
+		if err != nil {
+			t.Fatalf("seed cto57 aged issue: %v", err)
+		}
+		var delIss int64
+		if err := pool.QueryRow(ctx, `SELECT deleted_issues FROM purge_retention_batch(now(), 5000)`).Scan(&delIss); err != nil {
+			t.Fatalf("CTO #57: purge_retention_batch failed on aged issue with alert_dispatches: %v", err)
+		}
+		if delIss < 1 {
+			t.Fatalf("CTO #57: expected >= 1 aged issue deleted by purge_retention_batch, got %d (issue=%s)", delIss, resAged.IssueID)
+		}
+	})
 }
