@@ -32,6 +32,9 @@ type Inbound struct {
 
 // NewInbound constructs an ElectroSoftware port.InboundHandler.
 func NewInbound(cfg Config) (*Inbound, error) {
+	if err := validateStartupEnv(cfg.AppEnv); err != nil {
+		return nil, err
+	}
 	inst := strings.TrimSpace(cfg.Instance)
 	if inst == "" {
 		return nil, errors.New("electrosoftware: instance is required for inbound webhook")

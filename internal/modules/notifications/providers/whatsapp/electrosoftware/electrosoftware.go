@@ -38,16 +38,14 @@ const (
 	defaultHTTPTimeout  = 5 * time.Second
 )
 
-// allowedHosts is the fixed compile-time host allowlist (ADR-018 §3.2).
+// allowedHosts is the fixed compile-time host allowlist (ADR-018 §3.2, §7, CTO #68).
+// Remains EMPTY until ElectroSoftware confirms the exact API host in writing.
 // No host from database or untrusted input is ever accepted.
-var allowedHosts = map[string]struct{}{
-	"api.electrosoftwares.com":       {},
-	"app.electrosoftwares.com":       {},
-	"evolution.electrosoftwares.com": {},
-}
+var allowedHosts = map[string]struct{}{}
 
 // Config configures the ElectroSoftware Evolution API adapter.
 type Config struct {
+	AppEnv               string
 	BaseURL              string
 	Instance             string
 	APIKey               string
@@ -59,8 +57,12 @@ type Config struct {
 }
 
 // LoadConfig reads and validates ELECTROSOFTWARE_* environment variables and
-// secrets directly inside the adapter package (CTO #64, ADR-018 §3.2).
+// secrets directly inside the adapter package (CTO #64, #68, ADR-018 §3.2).
 func LoadConfig(getenv func(string) string, readSecret func(string) (string, error)) (Config, error) {
+	appEnv := strings.ToLower(strings.TrimSpace(getenv("APP_ENV")))
+	if appEnv == "" {
+		appEnv = "development"
+	}
 	baseURL := strings.TrimSpace(getenv("ELECTROSOFTWARE_BASE_URL"))
 	instance := strings.TrimSpace(getenv("ELECTROSOFTWARE_INSTANCE"))
 
@@ -81,6 +83,7 @@ func LoadConfig(getenv func(string) string, readSecret func(string) (string, err
 	}
 
 	return Config{
+		AppEnv:           appEnv,
 		BaseURL:          baseURL,
 		Instance:         instance,
 		APIKey:           strings.TrimSpace(apiKey),
@@ -105,7 +108,10 @@ type Sender struct {
 
 // New constructs a validated ElectroSoftware port.Sender + port.HealthChecker.
 func New(cfg Config) (*Sender, error) {
-	if err := validateBaseURL(cfg.BaseURL, cfg.AllowLoopbackForTest); err != nil {
+	if err := validateStartupEnv(cfg.AppEnv); err != nil {
+		return nil, err
+	}
+	if err := validateBaseURL(cfg.BaseURL, cfg.AppEnv, cfg.AllowLoopbackForTest); err != nil {
 		return nil, err
 	}
 	inst := strings.TrimSpace(cfg.Instance)
@@ -145,7 +151,15 @@ func New(cfg Config) (*Sender, error) {
 	}, nil
 }
 
-func validateBaseURL(raw string, allowLoopback bool) error {
+func validateStartupEnv(appEnv string) error {
+	env := strings.ToLower(strings.TrimSpace(appEnv))
+	if len(allowedHosts) == 0 && (env == "staging" || env == "production") {
+		return fmt.Errorf("electrosoftware: refusing to start in %q — official API host not yet confirmed in writing (ADR-018 §7, CTO #68)", env)
+	}
+	return nil
+}
+
+func validateBaseURL(raw string, appEnv string, allowLoopback bool) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return errors.New("electrosoftware: ELECTROSOFTWARE_BASE_URL is required")
@@ -155,7 +169,8 @@ func validateBaseURL(raw string, allowLoopback bool) error {
 		return fmt.Errorf("electrosoftware: invalid base URL: %w", err)
 	}
 	host := strings.ToLower(u.Hostname())
-	if allowLoopback && (host == "127.0.0.1" || host == "::1" || host == "localhost") {
+	isDev := strings.ToLower(strings.TrimSpace(appEnv)) == "development"
+	if (allowLoopback || isDev) && (host == "127.0.0.1" || host == "::1" || host == "localhost") {
 		if u.Scheme != "http" && u.Scheme != "https" {
 			return errors.New("electrosoftware: unsupported URL scheme")
 		}
@@ -165,7 +180,7 @@ func validateBaseURL(raw string, allowLoopback bool) error {
 		return errors.New("electrosoftware: ELECTROSOFTWARE_BASE_URL must use https:// (ADR-018 §3.2)")
 	}
 	if _, ok := allowedHosts[host]; !ok {
-		return fmt.Errorf("electrosoftware: host %q is not in the fixed allowlist (ADR-018 §3.2)", host)
+		return fmt.Errorf("electrosoftware: host %q is not in the confirmed allowlist (ADR-018 §3.2, §7, CTO #68)", host)
 	}
 	return nil
 }

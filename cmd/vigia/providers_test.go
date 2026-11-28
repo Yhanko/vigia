@@ -109,26 +109,53 @@ func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T)
 		t.Fatalf("BuildInboundHandlers(brevo): handlers=%v err=%v", ihs, err)
 	}
 
-	// Enabling WHATSAPP_PROVIDER=electrosoftware validates allowlist + secrets at startup.
+	// CTO #68: Enabling WHATSAPP_PROVIDER=electrosoftware rejects unconfirmed external hosts
+	// and refuses to start in staging/production; in development only loopback test server is allowed.
 	esBadEnv := map[string]string{
+		"APP_ENV":                  "development",
 		"WHATSAPP_PROVIDER":        "electrosoftware",
-		"ELECTROSOFTWARE_BASE_URL": "https://evil.example.com",
+		"ELECTROSOFTWARE_BASE_URL": "https://api.electrosoftwares.com",
 		"ELECTROSOFTWARE_INSTANCE": "vigia",
 	}
 	cfgESBad, _ := config.LoadFrom(func(k string) string { return esBadEnv[k] })
 	if _, err := reg.BuildSenders(cfgESBad, mapEnv(esBadEnv, map[string]string{"ELECTROSOFTWARE_API_KEY_FILE": "k"})); err == nil {
-		t.Fatal("expected BuildSenders(electrosoftware) to reject host outside allowlist")
+		t.Fatal("expected BuildSenders(electrosoftware) to reject unconfirmed host")
 	}
-	esGoodEnv := map[string]string{
+
+	// staging and production must refuse startup even with loopback URL.
+	for _, envName := range []string{"staging", "production"} {
+		esProdEnv := map[string]string{
+			"APP_ENV":                  envName,
+			"EMAIL_PROVIDER":           "none",
+			"WHATSAPP_PROVIDER":        "electrosoftware",
+			"ELECTROSOFTWARE_BASE_URL": "http://127.0.0.1:9999",
+			"ELECTROSOFTWARE_INSTANCE": "vigia",
+		}
+		cfgESProd := config.Config{
+			AppEnv:           envName,
+			EmailProvider:    "none",
+			WhatsAppProvider: "electrosoftware",
+		}
+		if _, err := reg.BuildSenders(cfgESProd, mapEnv(esProdEnv, map[string]string{"ELECTROSOFTWARE_API_KEY_FILE": "k"})); err == nil {
+			t.Fatalf("expected BuildSenders(electrosoftware) to refuse startup in %s", envName)
+		}
+		if _, err := reg.BuildInboundHandlers(cfgESProd, mapEnv(esProdEnv, map[string]string{"ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE": "tok"})); err == nil {
+			t.Fatalf("expected BuildInboundHandlers(electrosoftware) to refuse startup in %s", envName)
+		}
+	}
+
+	// In development, local fake loopback server is allowed.
+	esDevEnv := map[string]string{
+		"APP_ENV":                  "development",
 		"EMAIL_PROVIDER":           "none",
 		"WHATSAPP_PROVIDER":        "electrosoftware",
-		"ELECTROSOFTWARE_BASE_URL": "https://api.electrosoftwares.com",
-		"ELECTROSOFTWARE_INSTANCE": "vigia-prod",
+		"ELECTROSOFTWARE_BASE_URL": "http://127.0.0.1:9999",
+		"ELECTROSOFTWARE_INSTANCE": "vigia-dev",
 	}
-	cfgESGood, _ := config.LoadFrom(func(k string) string { return esGoodEnv[k] })
-	esSenders, err := reg.BuildSenders(cfgESGood, mapEnv(esGoodEnv, map[string]string{"ELECTROSOFTWARE_API_KEY_FILE": "k"}))
+	cfgESDev, _ := config.LoadFrom(func(k string) string { return esDevEnv[k] })
+	esSenders, err := reg.BuildSenders(cfgESDev, mapEnv(esDevEnv, map[string]string{"ELECTROSOFTWARE_API_KEY_FILE": "k"}))
 	if err != nil || len(esSenders) != 1 || esSenders[0].Provider() != "electrosoftware" {
-		t.Fatalf("BuildSenders(electrosoftware valid): senders=%v err=%v", esSenders, err)
+		t.Fatalf("BuildSenders(electrosoftware dev loopback): senders=%v err=%v", esSenders, err)
 	}
 }
 

@@ -123,18 +123,42 @@ func TestElectroSoftwareInboundContract(t *testing.T) {
 }
 
 func TestElectroSoftwareADR018Safeguards(t *testing.T) {
-	// 1. Host allowlist & https-only enforcement at startup.
+	// 1. Host allowlist & https-only enforcement + CTO #68 staging/production startup refusal.
 	for _, badURL := range []string{
 		"http://api.electrosoftwares.com",
+		"https://api.electrosoftwares.com",
+		"https://app.electrosoftwares.com",
+		"https://evolution.electrosoftwares.com",
 		"https://evil.attacker.com",
 		"https://169.254.169.254",
 	} {
 		if _, err := electrosoftware.New(electrosoftware.Config{
+			AppEnv:   "development",
 			BaseURL:  badURL,
 			Instance: "vigia",
 			APIKey:   "k",
 		}); err == nil {
-			t.Fatalf("expected startup rejection for URL %q", badURL)
+			t.Fatalf("expected startup rejection for unconfirmed URL %q", badURL)
+		}
+	}
+
+	// CTO #68: staging and production MUST refuse to start until ElectroSoftware confirms host in writing.
+	for _, env := range []string{"staging", "production"} {
+		if _, err := electrosoftware.New(electrosoftware.Config{
+			AppEnv:               env,
+			BaseURL:              "http://127.0.0.1:8080",
+			Instance:             "vigia",
+			APIKey:               "k",
+			AllowLoopbackForTest: true,
+		}); err == nil || !strings.Contains(err.Error(), "CTO #68") {
+			t.Fatalf("expected New to refuse startup in %s, got %v", env, err)
+		}
+		if _, err := electrosoftware.NewInbound(electrosoftware.Config{
+			AppEnv:       env,
+			Instance:     "vigia",
+			WebhookToken: "secret-tok",
+		}); err == nil || !strings.Contains(err.Error(), "CTO #68") {
+			t.Fatalf("expected NewInbound to refuse startup in %s, got %v", env, err)
 		}
 	}
 
