@@ -60,9 +60,11 @@ type Config struct {
 	RedisAddr     string
 	RedisPassword Secret
 
-	SessionSecret Secret
-	APIKeyPepper  Secret
-	EncryptionKey Secret
+	SessionSecret         Secret
+	APIKeyPepper          Secret
+	EncryptionKey         Secret
+	TelegramBotToken      Secret
+	TelegramWebhookSecret Secret
 
 	CORSOrigins    []string
 	TrustedProxies []netip.Prefix
@@ -199,6 +201,12 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if cfg.EncryptionKey, err = readSecretFile(getenv, "ENCRYPTION_KEY_FILE"); err != nil {
+		return Config{}, err
+	}
+	if cfg.TelegramBotToken, err = readSecretFile(getenv, "TELEGRAM_BOT_TOKEN_FILE"); err != nil {
+		return Config{}, err
+	}
+	if cfg.TelegramWebhookSecret, err = readSecretFile(getenv, "TELEGRAM_WEBHOOK_SECRET_FILE"); err != nil {
 		return Config{}, err
 	}
 
