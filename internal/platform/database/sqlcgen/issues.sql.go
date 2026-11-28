@@ -421,7 +421,9 @@ SELECT
     (r).deleted_usage::bigint            AS deleted_usage,
     (r).deleted_sessions::bigint         AS deleted_sessions,
     (r).deleted_user_tokens::bigint      AS deleted_user_tokens,
-    (r).deleted_alert_dispatches::bigint AS deleted_alert_dispatches
+    (r).deleted_alert_dispatches::bigint AS deleted_alert_dispatches,
+    (r).deleted_notifications::bigint    AS deleted_notifications,
+    (r).deleted_telegram_tokens::bigint  AS deleted_telegram_tokens
 FROM purge_retention_batch($1::timestamptz, $2::int) AS r
 `
 
@@ -437,6 +439,8 @@ type PurgeRetentionBatchRow struct {
 	DeletedSessions        int64 `json:"deleted_sessions"`
 	DeletedUserTokens      int64 `json:"deleted_user_tokens"`
 	DeletedAlertDispatches int64 `json:"deleted_alert_dispatches"`
+	DeletedNotifications   int64 `json:"deleted_notifications"`
+	DeletedTelegramTokens  int64 `json:"deleted_telegram_tokens"`
 }
 
 func (q *Queries) PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error) {
@@ -449,6 +453,8 @@ func (q *Queries) PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBat
 		&i.DeletedSessions,
 		&i.DeletedUserTokens,
 		&i.DeletedAlertDispatches,
+		&i.DeletedNotifications,
+		&i.DeletedTelegramTokens,
 	)
 	return i, err
 }

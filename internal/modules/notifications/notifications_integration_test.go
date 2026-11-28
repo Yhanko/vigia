@@ -370,4 +370,51 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 			t.Fatalf("expected Telegram destination disabled after 403, got %q err=%v", destStatus, err)
 		}
 	})
+
+	// 4. CTO #63: retention of notifications (> 90d) and telegram_link_tokens (used or expired > 7d)
+	// via purge_retention_batch, plus CTO #46 guard (p_now = now() + 10y cannot delete recent rows).
+	t.Run("CTO #63 retention for notifications and telegram_link_tokens", func(t *testing.T) {
+		oldNotifID := uuid.New()
+		freshNotifID := uuid.New()
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO notifications (id, organization_id, idempotency_key, channel, provider, destination_label, trigger_type, status, created_at, updated_at)
+			VALUES
+				($1, $2, 'ret-old', 'email', 'smtp', 'a***@x.ao', 'new_issue', 'sent', now() - INTERVAL '95 days', now() - INTERVAL '95 days'),
+				($3, $2, 'ret-fresh', 'email', 'smtp', 'a***@x.ao', 'new_issue', 'sent', now() - INTERVAL '5 days', now() - INTERVAL '5 days')
+		`, oldNotifID, orgA, freshNotifID); err != nil {
+			t.Fatalf("seed notifications for retention: %v", err)
+		}
+
+		expiredTokID := uuid.New()
+		usedTokID := uuid.New()
+		freshTokID := uuid.New()
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO telegram_link_tokens (id, organization_id, user_id, purpose, token_hash, expires_at, used_at, created_at)
+			VALUES
+				($1, $2, $3, 'user_chat', sha256('ret-expired-tok'::bytea), now() - INTERVAL '8 days', NULL, now() - INTERVAL '9 days'),
+				($4, $2, $3, 'user_chat', sha256('ret-used-tok'::bytea), now() + INTERVAL '1 day', now() - INTERVAL '8 days', now() - INTERVAL '9 days'),
+				($5, $2, $3, 'user_chat', sha256('ret-fresh-tok'::bytea), now() + INTERVAL '10 minutes', NULL, now())
+		`, expiredTokID, orgA, userA, usedTokID, freshTokID); err != nil {
+			t.Fatalf("seed telegram tokens for retention: %v", err)
+		}
+
+		// Call as vigia_app with future p_now (now() + 10 years): CTO #46 must clamp to now().
+		var delNotif, delTgTok int64
+		if err := pool.QueryRow(ctx, `
+			SELECT deleted_notifications, deleted_telegram_tokens
+			FROM purge_retention_batch(now() + INTERVAL '10 years', 5000)
+		`).Scan(&delNotif, &delTgTok); err != nil {
+			t.Fatalf("purge_retention_batch: %v", err)
+		}
+		if delNotif != 1 || delTgTok != 2 {
+			t.Fatalf("expected deleted_notifications=1 deleted_telegram_tokens=2, got notif=%d tg=%d", delNotif, delTgTok)
+		}
+
+		var freshNotifExists, freshTokExists bool
+		_ = adminPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notifications WHERE id = $1)`, freshNotifID).Scan(&freshNotifExists)
+		_ = adminPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM telegram_link_tokens WHERE id = $1)`, freshTokID).Scan(&freshTokExists)
+		if !freshNotifExists || !freshTokExists {
+			t.Fatalf("CTO #46/#63 violated: recent rows were deleted (notif=%v tok=%v)", freshNotifExists, freshTokExists)
+		}
+	})
 }

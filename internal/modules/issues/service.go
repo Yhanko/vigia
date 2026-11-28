@@ -109,6 +109,8 @@ type RetentionReport struct {
 	DeletedSessions        int64
 	DeletedUserTokens      int64
 	DeletedAlertDispatches int64
+	DeletedNotifications   int64
+	DeletedTelegramTokens  int64
 	DeletedAuditLogs       int64
 }
 
@@ -881,6 +883,8 @@ func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error
 		rep.DeletedSessions += batch.DeletedSessions
 		rep.DeletedUserTokens += batch.DeletedUserTokens
 		rep.DeletedAlertDispatches += batch.DeletedAlertDispatches
+		rep.DeletedNotifications += batch.DeletedNotifications
+		rep.DeletedTelegramTokens += batch.DeletedTelegramTokens
 
 		limit64 := int64(batchLimit)
 		if batch.DeletedEventIds < limit64 &&
@@ -888,7 +892,9 @@ func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error
 			batch.DeletedUsage < limit64 &&
 			batch.DeletedSessions < limit64 &&
 			batch.DeletedUserTokens < limit64 &&
-			batch.DeletedAlertDispatches < limit64 {
+			batch.DeletedAlertDispatches < limit64 &&
+			batch.DeletedNotifications < limit64 &&
+			batch.DeletedTelegramTokens < limit64 {
 			break
 		}
 	}
