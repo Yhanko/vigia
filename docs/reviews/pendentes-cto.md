@@ -134,3 +134,27 @@
 
 - [x] **56. Cancelamento do pedido com o enqueuer em lote (menor):** se o `ctx` do pedido terminar enquanto o `InsertMany` está em curso, o handler liberta o dedup e devolve a quota, mas o lote pode ainda fazer commit. O evento fica guardado sem contar para a quota, e o reenvio do SDK só é travado pelo `issue_event_ids`. Aceitável para o beta. Medir com uma métrica (`ingest_enqueue_ctx_cancelled_total`) e documentar no código.
 
+## Revisão da 2.5 (alertas) e dos commits #51–#56 — 2026-11-28
+
+> Commits `2ad5d8e..b72620e` e `84625ac..27d9014` revistos. Verificação do CTO nesta máquina: `go build`, `go vet -tags=integration` e testes unitários verdes; `TestErrorAlertsEndToEndWithFakeClock` verde.
+>
+> **Veredicto:** **#51, #52, #55 e #56 aprovados.** **#53:** o lote no worker tem o bug do #58. **2.5 aprovada com alterações:** 57 e 58 são bloqueantes; 59 e 60 fecham junto. O desenho está certo: avaliação na mesma transacção, a função `SECURITY DEFINER` sem parâmetros, `statement_timeout` por regra, supressão sempre registada. A `00013` ainda não foi publicada, por isso **corrige-se a própria `00013`**. Push autorizado depois de #57–#60 com o CI verde. **A 2.6 está autorizada a seguir.**
+
+- [ ] **57. FK composta com `ON DELETE SET NULL` impede apagar (bloqueante):** em `alert_dispatches`, `FOREIGN KEY (organization_id, issue_id) REFERENCES issues (organization_id, id) ON DELETE SET NULL` põe as **duas** colunas a `NULL`; como `organization_id` é `NOT NULL`, apagar um issue que tenha um alerta falha (confirmado pelo CTO no PG 18: `null value in column "org" ... violates not-null constraint`). Isto parte o `DELETE` de issues e a retenção de 90 dias, que falha no lote inteiro. Correcção: `ON DELETE SET NULL (issue_id)` (PG ≥ 15). **O mesmo bug existe na `00006`, já publicada:** `api_credentials (organization_id, environment_id) → environments ... ON DELETE SET NULL`. Corrigir numa migration nova só para isso (`ALTER TABLE ... DROP CONSTRAINT` / `ADD CONSTRAINT ... ON DELETE SET NULL (environment_id)`). Teste-guarda no catálogo: nenhuma FK com mais de uma coluna e `confdeltype = 'n'` sem `confdelsetcols`. Testes: apagar um issue com alerta, a retenção de issues com alertas, e apagar um ambiente com credenciais.
+- [ ] **58. Um evento mau falha o lote inteiro (bloqueante):** o `ProcessErrorEventWorker` junta até 16 jobs num `ProcessErrorEventBatch`; qualquer erro (`ErrInvalidInput`, `CHECK` violado, título vazio) devolve erro a **todos** os jobs do lote. Cada novo intervalo de tentativa junta o evento mau a eventos bons diferentes, e depois de 5 tentativas eventos bons são descartados. Correcção: se o lote falhar, processar os eventos um a um com `ProcessErrorEvent`, para só o mau falhar; `ErrInvalidInput` → `river.JobCancel` (erro permanente, sem tentativas). Teste: um lote com 1 evento inválido e 7 válidos → 7 guardados e 1 cancelado.
+- [ ] **59. `/test` sem limite envia email a todos os owners:** o `trigger_type = 'test'` salta o limite por destino, e com 120 pedidos/min da API qualquer `admin` pode mandar centenas de emails aos owners. A notificação de teste vai **só para quem a pede** (se tiver email verificado) e conta para o limite de 10/h, mais um limite de 5 testes/hora por regra. Teste.
+- [ ] **60. Retenção de `alert_dispatches`:** a tabela cresce sem fim. Acrescentar ao `purge_retention_batch` (90 dias), com o mesmo ciclo do #47. Teste.
+- [ ] **61. Para a 2.6:** `alert_rules.notification_policy_id` sem FK. A `00014` (notificações) acrescenta a FK composta `(organization_id, notification_policy_id)` e um `CHECK`: `target_kind = 'policy'` exige `notification_policy_id`.
+- [ ] **62. Limite por destino é por organização (informativo):** com RLS, o limite de 10/h conta por `(organização, destino)`; um utilizador em 3 organizações pode receber até 30/h. Aceite no beta; documentar em `business-defaults.md` §4.1.
+
+## Plano do resto da Fase 2 (CTO, 2026-11-28)
+
+> A pedido do CEO, o Gemini segue com todas as tarefas que restam da Fase 2. Um commit por fatia; push com CI verde no fim de cada secção; relatório por secção. O CTO revê por secção, sem bloquear a seguinte, salvo bloqueante.
+>
+> 1. **#57–#60** e push.
+> 2. **2.6 — Motor de notificações** (`00014`, com o #61) e `vigia dispatcher`.
+> 3. **2.7 — Email por SMTP** (Mailpit em dev) **e Telegram.** **Paragens obrigatórias:** WhatsApp (falta o ADR-018 e a verificação da Meta); fornecedor de email de produção (falta o ADR-019). O CTO escreve os dois ADRs com o CEO.
+> 4. **2.8 — Frontend mínimo** (`web/`), com a segurança da 2.8 desde o primeiro commit.
+> 5. **2.4 — Source maps:** só o **spike** (1–2 dias), com relatório e proposta; **pára** antes de implementar. A decisão fica no ADR-017, e o armazenamento de artefactos (MinIO/S3 ou disco) é decisão do CTO.
+> 6. **2.9** fica para depois da revisão das anteriores.
+
