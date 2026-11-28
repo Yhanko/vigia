@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +24,7 @@ import (
 
 	"github.com/Yhanko/vigia/internal/modules/credentials"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
+	"github.com/Yhanko/vigia/internal/modules/issues"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
@@ -36,53 +36,28 @@ import (
 	"github.com/Yhanko/vigia/migrations"
 )
 
-type recordingEventWorker struct {
-	river.WorkerDefaults[ingestion.ProcessErrorEventArgs]
-	mu     sync.Mutex
-	events []ingestion.ProcessErrorEventArgs
-	notify chan struct{}
-}
-
-func (w *recordingEventWorker) Work(_ context.Context, job *river.Job[ingestion.ProcessErrorEventArgs]) error {
-	w.mu.Lock()
-	w.events = append(w.events, job.Args)
-	w.mu.Unlock()
-	select {
-	case w.notify <- struct{}{}:
-	default:
+func waitForIssues(t *testing.T, ctx context.Context, svc *issues.Service, tid database.TenantID, actor organizations.Actor, projID string, wantCount int, timeout time.Duration) []issues.Issue {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		list, err := svc.ListIssues(ctx, tid, actor, issues.ListIssuesFilter{ProjectID: projID})
+		if err == nil && len(list) >= wantCount {
+			return list
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
+	t.Fatalf("timed out waiting for %d grouped issues in project %s", wantCount, projID)
 	return nil
 }
 
-func (w *recordingEventWorker) snapshot() []ingestion.ProcessErrorEventArgs {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	out := make([]ingestion.ProcessErrorEventArgs, len(w.events))
-	copy(out, w.events)
-	return out
-}
-
-func (w *recordingEventWorker) waitForCount(t *testing.T, want int, timeout time.Duration) []ingestion.ProcessErrorEventArgs {
-	t.Helper()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for {
-		snap := w.snapshot()
-		if len(snap) >= want {
-			return snap
-		}
-		select {
-		case <-w.notify:
-		case <-deadline.C:
-			t.Fatalf("timed out waiting for %d processed River events; got %d", want, len(snap))
-		}
-	}
-}
-
-// TestFase2SentrySDKEndToEnd exercises the full Fase 2 ingestion pipeline over
-// real TimescaleDB 2.32.1 + PostgreSQL 18 (vigia_app + RLS), Redis 8.12.0,
-// HTTP server, and River worker using the official Sentry Go SDK (v0.50.0) and
-// browser-SDK CORS/query-auth wire flows (TASKS 2.0-2.2, ADR-004, ADR-009, ADR-017).
+// TestFase2SentrySDKEndToEnd exercises the COMPLETE Phase 2 backend path over
+// real TimescaleDB 2.32.1 + PostgreSQL 18 (vigia_app + RLS + vigia_event_chunks),
+// Redis 8.12.0, HTTP server, and real River ProcessErrorEventWorker:
+//
+//	Official Sentry Go SDK -> HTTP /api/{public_id}/envelope/ -> DSN auth ->
+//	decompression -> normalization -> PII redaction -> Redis dedup -> Redis quota ->
+//	River ingest queue -> ProcessErrorEventWorker -> grouped issue in `issues` ->
+//	stored event in `issue_events` -> cross-tenant 404 -> quota 429 headers.
 func TestFase2SentrySDKEndToEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -145,7 +120,7 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: rHost + ":" + rPort.Port()})
 	t.Cleanup(func() { _ = rdb.Close() })
 
-	// Seed a tiny test plan (max_events_per_day = 3) so we can verify real 429 quota enforcement.
+	// Seed tiny test plan (max_events_per_day = 3) for real 429 quota verification.
 	_, err = adminPool.Exec(ctx, `
 		INSERT INTO plans (
 			id, name, max_events_per_month, max_events_per_day,
@@ -158,15 +133,17 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 		t.Fatalf("seed e2e_tiny plan: %v", err)
 	}
 
-	// Seed user + org + owner membership.
+	// Seed owner + outsider + org.
 	userID := uuid.New()
+	outsiderID := uuid.New()
 	orgID := uuid.New()
 	_, err = adminPool.Exec(ctx, `
 		INSERT INTO users (id, email, name, password_hash, status, email_verified_at)
-		VALUES ($1, 'e2e-owner@vigia.ao', 'E2E Owner', 'hash', 'active', now())
-	`, userID)
+		VALUES ($1, 'e2e-owner@vigia.ao', 'E2E Owner', 'hash', 'active', now()),
+		       ($2, 'outsider@vigia.ao', 'Outsider', 'hash', 'active', now())
+	`, userID, outsiderID)
 	if err != nil {
-		t.Fatalf("seed user: %v", err)
+		t.Fatalf("seed users: %v", err)
 	}
 	_, err = adminPool.Exec(ctx, `
 		INSERT INTO organizations (id, name, slug, status, plan)
@@ -186,7 +163,12 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 	clk := clock.System{}
 	tid, _ := database.ParseTenantID(orgID.String())
 	actor := organizations.Actor{UserID: userID.String(), Email: "e2e-owner@vigia.ao", MFAEnabled: true, LastAuthAt: clk.Now()}
+	outsider := organizations.Actor{UserID: outsiderID.String(), Email: "outsider@vigia.ao", MFAEnabled: true}
 
+	orgSvc, err := organizations.NewService(organizations.ServiceConfig{Pool: pool, Clock: clk})
+	if err != nil {
+		t.Fatalf("organizations.NewService: %v", err)
+	}
 	credSvc, err := credentials.NewService(credentials.ServiceConfig{
 		Pool:       pool,
 		Cache:      credentials.NewRedisCache(rdb),
@@ -235,10 +217,18 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 		t.Fatalf("quotas.NewService: %v", err)
 	}
 
-	// Start real River worker consuming jobs.QueueIngest.
-	recWorker := &recordingEventWorker{notify: make(chan struct{}, 32)}
+	// Real issues.Service + real ProcessErrorEventWorker on River ingest queue!
+	issueSvc, err := issues.NewService(issues.ServiceConfig{
+		Pool:       pool,
+		Authorizer: orgSvc,
+		Clock:      clk,
+	})
+	if err != nil {
+		t.Fatalf("issues.NewService: %v", err)
+	}
+
 	workers := river.NewWorkers()
-	river.AddWorker(workers, recWorker)
+	river.AddWorker(workers, issues.NewProcessErrorEventWorker(issueSvc))
 	workerClient, err := jobs.NewClient(jobs.ClientOptions{
 		Pool:    pool,
 		Role:    jobs.RoleWorker,
@@ -289,7 +279,7 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 	hostPort := strings.TrimPrefix(ts.URL, "http://")
 	sentryDSN := fmt.Sprintf("http://%s@%s/%d", dsnCred.PublicKey, hostPort, proj.PublicID)
 
-	// 1. Official Sentry Go SDK (v0.50.0): real CaptureException with SendDefaultPII=true.
+	// 1. Official Sentry Go SDK (v0.50.0): transaction dropped, error grouped into `issues` + stored in `issue_events`.
 	client, err := sentry.NewClient(sentry.ClientOptions{
 		Dsn:              sentryDSN,
 		Environment:      "staging",
@@ -304,8 +294,6 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 	hub.Scope().SetContext("debug", sentry.Context{"password": "super-secret-password-123"})
 	hub.Scope().SetTag("service", "payments")
 
-	// Send a real transaction FIRST (before SDK receives X-Sentry-Rate-Limits for unsupported categories):
-	// Vigia must accept (200), drop it without enqueuing, and advertise unsupported categories.
 	txSpan := sentry.StartTransaction(sentry.SetHubOnContext(ctx, hub), "GET /checkout")
 	txSpan.Finish()
 	if !client.Flush(5 * time.Second) {
@@ -315,27 +303,39 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 		t.Fatalf("expected transaction dropped count >= 1, got %d", ingestHandler.Metrics().DroppedCount("transaction"))
 	}
 
-	// Now capture a real error: SDK must still send errors even after unsupported categories were rate-limited!
 	hub.CaptureException(errors.New("database connection timeout on checkout"))
 	if !client.Flush(5 * time.Second) {
 		t.Fatal("sentry-go client.Flush (error) timed out")
 	}
 
-	// Wait for the River worker to deliver event #1.
-	events := recWorker.waitForCount(t, 1, 10*time.Second)
-	ev1 := events[0]
-	if ev1.OrganizationID != orgID.String() || ev1.ProjectID != proj.ID {
-		t.Fatalf("tenant/project mismatch: got org=%s proj=%s", ev1.OrganizationID, ev1.ProjectID)
+	// Verify real grouped issue in `issues` and stored event in `issue_events`.
+	groupedIssues := waitForIssues(t, ctx, issueSvc, tid, actor, proj.ID, 1, 10*time.Second)
+	iss1 := groupedIssues[0]
+	if iss1.GroupingVersion != "v1" || iss1.Status != "unresolved" || iss1.EventCount != 1 {
+		t.Fatalf("unexpected grouped issue: %+v", iss1)
 	}
-	if ev1.Environment != "staging" {
-		t.Fatalf("expected environment=staging, got %q", ev1.Environment)
+	if iss1.LastEnvironment != "staging" || iss1.LastRelease != "payments-api@2.0.0" {
+		t.Fatalf("unexpected env/release on issue: env=%q release=%q", iss1.LastEnvironment, iss1.LastRelease)
 	}
-	payloadStr := string(ev1.Payload)
-	if !strings.Contains(payloadStr, "payments-api@2.0.0") || !strings.Contains(payloadStr, "database connection timeout") {
-		t.Fatalf("expected release and error message in payload: %s", payloadStr)
+
+	storedEvents, err := issueSvc.ListIssueEvents(ctx, tid, actor, iss1.ID, nil, "", 10)
+	if err != nil || len(storedEvents) != 1 {
+		t.Fatalf("ListIssueEvents: len=%d err=%v", len(storedEvents), err)
+	}
+	payloadStr := string(storedEvents[0].Payload)
+	if !strings.Contains(payloadStr, "database connection timeout on checkout") {
+		t.Fatalf("expected error message in stored event payload: %s", payloadStr)
 	}
 	if strings.Contains(payloadStr, "super-secret-password-123") {
-		t.Fatalf("PII secret leaked into enqueued payload despite redaction: %s", payloadStr)
+		t.Fatalf("PII secret leaked into stored issue_events payload: %s", payloadStr)
+	}
+
+	// Cross-tenant negative: outsider gets 404 (ErrNotFound) on both issue and events.
+	if _, err := issueSvc.GetIssue(ctx, tid, outsider, iss1.ID); !errors.Is(err, issues.ErrNotFound) {
+		t.Fatalf("outsider GetIssue: expected ErrNotFound, got %v", err)
+	}
+	if _, err := issueSvc.ListIssueEvents(ctx, tid, outsider, iss1.ID, nil, "", 10); !errors.Is(err, issues.ErrNotFound) {
+		t.Fatalf("outsider ListIssueEvents: expected ErrNotFound, got %v", err)
 	}
 
 	// 2. Browser-SDK wire flow: ?sentry_key= + Origin CORS + gzip + resend dedup.
@@ -373,7 +373,7 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 		t.Fatalf("expected Access-Control-Expose-Headers to include X-Sentry-Rate-Limits")
 	}
 
-	// Resend same event_id -> 200 OK, deduplicated in Redis (does NOT consume quota or enqueue).
+	// Resend same event_id -> 200 OK, deduplicated in Redis (does NOT consume quota or create 2nd event).
 	resp2 := sendBrowser()
 	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusOK {
@@ -383,10 +383,10 @@ func TestFase2SentrySDKEndToEnd(t *testing.T) {
 		t.Fatalf("expected duplicate event_id to be deduplicated")
 	}
 
-	// Event #3 (fills daily quota of 3 on e2e_tiny plan).
+	// Event #3 (fills daily quota of 3 on e2e_tiny plan -> creates 3rd distinct issue).
 	hub.CaptureMessage("third unique event filling daily quota")
 	client.Flush(5 * time.Second)
-	recWorker.waitForCount(t, 3, 10*time.Second)
+	waitForIssues(t, ctx, issueSvc, tid, actor, proj.ID, 3, 10*time.Second)
 
 	// 3. Event #4 exceeds daily quota -> MUST return 429 with Retry-After and X-Sentry-Rate-Limits.
 	overQuotaEnv := "{\"event_id\":\"99998888777766665555444433332222\"}\n{\"type\":\"event\"}\n{\"message\":\"over quota\"}\n"
