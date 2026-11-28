@@ -1,11 +1,13 @@
 package issues
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -249,6 +251,246 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		return nil
 	})
 	return res, err
+}
+
+// ProcessErrorEventBatch processes a micro-batch of error events with per-issue
+// aggregation inside a single WithTenantTx per organization (ADR-003 §3.2, CTO #53).
+// Eliminates row-lock contention on hot fingerprints while preserving durable
+// per-event deduplication, strict RLS tenant isolation, and exact IsNew/Regressed
+// transition semantics.
+func (s *Service) ProcessErrorEventBatch(ctx context.Context, batch []ingestion.ProcessErrorEventArgs) ([]ProcessResult, error) {
+	if len(batch) == 0 {
+		return nil, nil
+	}
+	if len(batch) == 1 {
+		r, err := s.ProcessErrorEvent(ctx, batch[0])
+		if err != nil {
+			return nil, err
+		}
+		return []ProcessResult{r}, nil
+	}
+
+	type preparedEvent struct {
+		idx        int
+		args       ingestion.ProcessErrorEventArgs
+		tid        database.TenantID
+		orgUUID    pgtype.UUID
+		projUUID   pgtype.UUID
+		receivedAt time.Time
+		env        string
+		grp        GroupingResult
+		tagsJSON   []byte
+		userInc    int64
+	}
+
+	results := make([]ProcessResult, len(batch))
+	byOrg := make(map[string][]preparedEvent)
+	orgOrder := make([]string, 0, 4)
+
+	for i, args := range batch {
+		tid, err := database.ParseTenantID(args.OrganizationID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid organization_id", ErrInvalidInput)
+		}
+		orgUUID, err := parseUUID(args.OrganizationID)
+		if err != nil {
+			return nil, ErrInvalidInput
+		}
+		projUUID, err := parseUUID(args.ProjectID)
+		if err != nil {
+			return nil, ErrInvalidInput
+		}
+		if len(args.EventID) != 32 {
+			return nil, fmt.Errorf("%w: invalid event_id", ErrInvalidInput)
+		}
+
+		receivedAt := args.ReceivedAt.UTC()
+		if receivedAt.IsZero() {
+			receivedAt = s.clk.Now().UTC()
+		}
+		env := strings.TrimSpace(args.Environment)
+		if env == "" {
+			env = "production"
+		}
+		grp := ComputeGrouping(args.Payload, receivedAt)
+		tagsJSON, _ := json.Marshal(grp.Tags)
+		var userInc int64
+		if grp.HasUser {
+			userInc = 1
+		}
+
+		results[i].EventID = args.EventID
+		if _, exists := byOrg[args.OrganizationID]; !exists {
+			orgOrder = append(orgOrder, args.OrganizationID)
+		}
+		byOrg[args.OrganizationID] = append(byOrg[args.OrganizationID], preparedEvent{
+			idx:        i,
+			args:       args,
+			tid:        tid,
+			orgUUID:    orgUUID,
+			projUUID:   projUUID,
+			receivedAt: receivedAt,
+			env:        env,
+			grp:        grp,
+			tagsJSON:   tagsJSON,
+			userInc:    userInc,
+		})
+	}
+	sort.Strings(orgOrder)
+
+	type issueKey struct {
+		projectID   string
+		fingerprint [32]byte
+	}
+	type issueAgg struct {
+		key       issueKey
+		orgUUID   pgtype.UUID
+		projUUID  pgtype.UUID
+		grp       GroupingResult
+		env       string
+		firstSeen time.Time
+		lastSeen  time.Time
+		count     int64
+		userInc   int64
+		events    []preparedEvent
+	}
+
+	for _, orgKey := range orgOrder {
+		evs := byOrg[orgKey]
+		tid := evs[0].tid
+
+		err := database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
+			qtx := s.q.WithTx(tx)
+
+			// 1. Durable per-event deduplication inside the tenant transaction.
+			aggMap := make(map[issueKey]*issueAgg)
+			for _, ev := range evs {
+				_, dErr := qtx.InsertIssueEventDedupID(ctx, sqlcgen.InsertIssueEventDedupIDParams{
+					OrganizationID: ev.orgUUID,
+					ProjectID:      ev.projUUID,
+					EventID:        ev.args.EventID,
+					ReceivedAt:     pgtype.Timestamptz{Time: ev.receivedAt, Valid: true},
+				})
+				if errors.Is(dErr, pgx.ErrNoRows) {
+					results[ev.idx].Duplicate = true
+					continue
+				}
+				if dErr != nil {
+					return fmt.Errorf("dedup event id: %w", dErr)
+				}
+
+				k := issueKey{projectID: ev.args.ProjectID, fingerprint: ev.grp.Fingerprint}
+				agg, ok := aggMap[k]
+				if !ok {
+					agg = &issueAgg{
+						key:       k,
+						orgUUID:   ev.orgUUID,
+						projUUID:  ev.projUUID,
+						grp:       ev.grp,
+						env:       ev.env,
+						firstSeen: ev.receivedAt,
+						lastSeen:  ev.receivedAt,
+					}
+					aggMap[k] = agg
+				}
+				agg.count++
+				agg.userInc += ev.userInc
+				if ev.receivedAt.Before(agg.firstSeen) {
+					agg.firstSeen = ev.receivedAt
+				}
+				if !ev.receivedAt.Before(agg.lastSeen) {
+					agg.lastSeen = ev.receivedAt
+					agg.env = ev.env
+					if ev.grp.Release != "" {
+						agg.grp.Release = ev.grp.Release
+					}
+					agg.grp.Level = ev.grp.Level
+				}
+				agg.events = append(agg.events, ev)
+			}
+
+			if len(aggMap) == 0 {
+				return nil
+			}
+
+			// 2. Sort issue keys deterministically before FOR UPDATE locking to prevent deadlocks.
+			aggs := make([]*issueAgg, 0, len(aggMap))
+			for _, a := range aggMap {
+				aggs = append(aggs, a)
+			}
+			sort.Slice(aggs, func(i, j int) bool {
+				if aggs[i].key.projectID != aggs[j].key.projectID {
+					return aggs[i].key.projectID < aggs[j].key.projectID
+				}
+				return bytes.Compare(aggs[i].key.fingerprint[:], aggs[j].key.fingerprint[:]) < 0
+			})
+
+			// 3. One UpsertIssueBatch per unique issue in the batch (ADR-003 §3.2).
+			for _, agg := range aggs {
+				prevStatus, pErr := qtx.GetIssueStatusForUpdate(ctx, sqlcgen.GetIssueStatusForUpdateParams{
+					OrganizationID: agg.orgUUID,
+					ProjectID:      agg.projUUID,
+					Fingerprint:    agg.key.fingerprint[:],
+				})
+				if pErr != nil && !errors.Is(pErr, pgx.ErrNoRows) {
+					return fmt.Errorf("lock issue status: %w", pErr)
+				}
+
+				issRow, uErr := qtx.UpsertIssueBatch(ctx, sqlcgen.UpsertIssueBatchParams{
+					ID:                    newPgUUID(),
+					OrganizationID:        agg.orgUUID,
+					ProjectID:             agg.projUUID,
+					Fingerprint:           agg.key.fingerprint[:],
+					GroupingVersion:       agg.grp.GroupingVersion,
+					Title:                 agg.grp.Title,
+					Culprit:               agg.grp.Culprit,
+					Level:                 agg.grp.Level,
+					FirstSeen:             pgtype.Timestamptz{Time: agg.firstSeen, Valid: true},
+					LastSeen:              pgtype.Timestamptz{Time: agg.lastSeen, Valid: true},
+					AffectedUsersEstimate: agg.userInc,
+					LastEnvironment:       agg.env,
+					LastRelease:           agg.grp.Release,
+					EventCount:            agg.count,
+				})
+				if uErr != nil {
+					return fmt.Errorf("upsert issue batch: %w", uErr)
+				}
+
+				isRegressed := !issRow.IsNew && prevStatus == "resolved" && issRow.Status == "regressed"
+				for j, ev := range agg.events {
+					if err := s.eventStore.InsertTx(ctx, tx, InsertEventParams{
+						ID:             newPgUUID(),
+						OrganizationID: ev.orgUUID,
+						ProjectID:      ev.projUUID,
+						IssueID:        issRow.ID,
+						EventID:        ev.args.EventID,
+						Environment:    ev.env,
+						Release:        ev.grp.Release,
+						Level:          ev.grp.Level,
+						Platform:       ev.grp.Platform,
+						PayloadSize:    int32(len(ev.args.Payload)), //nolint:gosec // payload capped <= 1 MiB at ingestion
+						ReceivedAt:     ev.receivedAt,
+						OccurredAt:     ev.grp.OccurredAt,
+						Tags:           ev.tagsJSON,
+						Payload:        ev.args.Payload,
+					}); err != nil {
+						return fmt.Errorf("insert issue event: %w", err)
+					}
+					results[ev.idx].IssueID = issRow.ID.String()
+					if j == 0 {
+						results[ev.idx].IsNew = issRow.IsNew
+						results[ev.idx].Regressed = isRegressed
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return results, nil
 }
 
 // ListIssues lists issues in a project with filters and cursor pagination.

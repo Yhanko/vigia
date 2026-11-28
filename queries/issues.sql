@@ -48,6 +48,39 @@ RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           last_environment, last_release, created_at, updated_at,
           (xmax = 0)::boolean AS is_new;
 
+-- name: UpsertIssueBatch :one
+INSERT INTO issues (
+    id, organization_id, project_id, fingerprint, grouping_version,
+    title, culprit, level, status, first_seen, last_seen,
+    event_count, affected_users_estimate, last_environment, last_release,
+    created_at, updated_at
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, 'unresolved', $9, $10,
+    $14, $11, $12, $13,
+    $10, $10
+)
+ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
+    first_seen = LEAST(issues.first_seen, EXCLUDED.first_seen),
+    last_seen = GREATEST(issues.last_seen, EXCLUDED.last_seen),
+    event_count = issues.event_count + EXCLUDED.event_count,
+    affected_users_estimate = issues.affected_users_estimate + EXCLUDED.affected_users_estimate,
+    last_environment = EXCLUDED.last_environment,
+    last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
+    level = EXCLUDED.level,
+    status = CASE
+        WHEN issues.status = 'resolved'
+         AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
+        THEN 'regressed'
+        ELSE issues.status
+    END,
+    updated_at = EXCLUDED.updated_at
+RETURNING id, organization_id, project_id, fingerprint, grouping_version,
+          title, culprit, level, status, assigned_to, first_seen, last_seen,
+          resolved_at, event_count, affected_users_estimate,
+          last_environment, last_release, created_at, updated_at,
+          (xmax = 0)::boolean AS is_new;
+
 -- name: InsertIssueEvent :exec
 INSERT INTO issue_events (
     id, organization_id, project_id, issue_id, event_id,

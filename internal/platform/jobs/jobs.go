@@ -25,7 +25,7 @@ const (
 	QueueNotifications = "notifications"
 	QueueMaintenance   = "maintenance"
 
-	ConcurrencyIngest        = 8
+	ConcurrencyIngest        = 16
 	ConcurrencyAlerts        = 4
 	ConcurrencyNotifications = 8
 	ConcurrencyMaintenance   = 2
@@ -87,6 +87,7 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 
 	cfg := &river.Config{
 		Logger:                      logger,
+		FetchCooldown:               10 * time.Millisecond,
 		JobCleanerTimeout:           30 * time.Second,
 		CompletedJobRetentionPeriod: RetentionCompleted,
 		CancelledJobRetentionPeriod: RetentionCancelled,

@@ -437,7 +437,7 @@ func runAPI() error {
 				Quotas:               quotaSvc,
 				Limiter:              limiter,
 				Redis:                rdb,
-				Enqueuer:             ingestion.RiverEnqueuer{Client: riverInsertClient},
+				Enqueuer:             ingestion.NewBatchingRiverEnqueuer(riverInsertClient),
 				Backpressure:         jobs.NewBackpressureChecker(pool, jobs.QueueIngest),
 				AdvertiseUnsupported: cfg.IngestAdvertiseUnsupported,
 				Clock:                clk,

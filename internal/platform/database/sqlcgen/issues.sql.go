@@ -617,3 +617,120 @@ func (q *Queries) UpsertIssue(ctx context.Context, arg UpsertIssueParams) (Upser
 	)
 	return i, err
 }
+
+const upsertIssueBatch = `-- name: UpsertIssueBatch :one
+INSERT INTO issues (
+    id, organization_id, project_id, fingerprint, grouping_version,
+    title, culprit, level, status, first_seen, last_seen,
+    event_count, affected_users_estimate, last_environment, last_release,
+    created_at, updated_at
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, 'unresolved', $9, $10,
+    $14, $11, $12, $13,
+    $10, $10
+)
+ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
+    first_seen = LEAST(issues.first_seen, EXCLUDED.first_seen),
+    last_seen = GREATEST(issues.last_seen, EXCLUDED.last_seen),
+    event_count = issues.event_count + EXCLUDED.event_count,
+    affected_users_estimate = issues.affected_users_estimate + EXCLUDED.affected_users_estimate,
+    last_environment = EXCLUDED.last_environment,
+    last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
+    level = EXCLUDED.level,
+    status = CASE
+        WHEN issues.status = 'resolved'
+         AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
+        THEN 'regressed'
+        ELSE issues.status
+    END,
+    updated_at = EXCLUDED.updated_at
+RETURNING id, organization_id, project_id, fingerprint, grouping_version,
+          title, culprit, level, status, assigned_to, first_seen, last_seen,
+          resolved_at, event_count, affected_users_estimate,
+          last_environment, last_release, created_at, updated_at,
+          (xmax = 0)::boolean AS is_new
+`
+
+type UpsertIssueBatchParams struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	Fingerprint           []byte             `json:"fingerprint"`
+	GroupingVersion       string             `json:"grouping_version"`
+	Title                 string             `json:"title"`
+	Culprit               string             `json:"culprit"`
+	Level                 string             `json:"level"`
+	FirstSeen             pgtype.Timestamptz `json:"first_seen"`
+	LastSeen              pgtype.Timestamptz `json:"last_seen"`
+	AffectedUsersEstimate int64              `json:"affected_users_estimate"`
+	LastEnvironment       string             `json:"last_environment"`
+	LastRelease           string             `json:"last_release"`
+	EventCount            int64              `json:"event_count"`
+}
+
+type UpsertIssueBatchRow struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	Fingerprint           []byte             `json:"fingerprint"`
+	GroupingVersion       string             `json:"grouping_version"`
+	Title                 string             `json:"title"`
+	Culprit               string             `json:"culprit"`
+	Level                 string             `json:"level"`
+	Status                string             `json:"status"`
+	AssignedTo            pgtype.UUID        `json:"assigned_to"`
+	FirstSeen             pgtype.Timestamptz `json:"first_seen"`
+	LastSeen              pgtype.Timestamptz `json:"last_seen"`
+	ResolvedAt            pgtype.Timestamptz `json:"resolved_at"`
+	EventCount            int64              `json:"event_count"`
+	AffectedUsersEstimate int64              `json:"affected_users_estimate"`
+	LastEnvironment       string             `json:"last_environment"`
+	LastRelease           string             `json:"last_release"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	IsNew                 bool               `json:"is_new"`
+}
+
+func (q *Queries) UpsertIssueBatch(ctx context.Context, arg UpsertIssueBatchParams) (UpsertIssueBatchRow, error) {
+	row := q.db.QueryRow(ctx, upsertIssueBatch,
+		arg.ID,
+		arg.OrganizationID,
+		arg.ProjectID,
+		arg.Fingerprint,
+		arg.GroupingVersion,
+		arg.Title,
+		arg.Culprit,
+		arg.Level,
+		arg.FirstSeen,
+		arg.LastSeen,
+		arg.AffectedUsersEstimate,
+		arg.LastEnvironment,
+		arg.LastRelease,
+		arg.EventCount,
+	)
+	var i UpsertIssueBatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.ProjectID,
+		&i.Fingerprint,
+		&i.GroupingVersion,
+		&i.Title,
+		&i.Culprit,
+		&i.Level,
+		&i.Status,
+		&i.AssignedTo,
+		&i.FirstSeen,
+		&i.LastSeen,
+		&i.ResolvedAt,
+		&i.EventCount,
+		&i.AffectedUsersEstimate,
+		&i.LastEnvironment,
+		&i.LastRelease,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsNew,
+	)
+	return i, err
+}

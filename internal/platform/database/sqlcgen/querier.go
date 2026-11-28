@@ -109,6 +109,7 @@ type Querier interface {
 	UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error
 	UpsertIssue(ctx context.Context, arg UpsertIssueParams) (UpsertIssueRow, error)
+	UpsertIssueBatch(ctx context.Context, arg UpsertIssueBatchParams) (UpsertIssueBatchRow, error)
 	UpsertUsageAggregate(ctx context.Context, arg UpsertUsageAggregateParams) error
 }
 
