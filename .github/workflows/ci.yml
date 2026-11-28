@@ -122,3 +122,37 @@ jobs:
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
           docker compose config --quiet
+
+  web:
+    name: web (format, lint, type-check, test, audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+      - name: format
+        run: pnpm run format:check
+      - name: lint (incl. no-danger e sem localStorage)
+        run: pnpm run lint
+      - name: type-check
+        run: pnpm run type-check
+      - name: testes
+        run: pnpm run test
+      - name: build
+        run: pnpm run build
+      - name: pnpm audit
+        run: pnpm audit --audit-level=high

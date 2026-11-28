@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { IssueDetailCard } from "../components/IssuesView";
+import { apiFetch, readCSRFCookie } from "../api/client";
+
+describe("TASKS 2.8 Frontend Security Gates", () => {
+  it("renders untrusted event payloads strictly as plain text (no XSS execution)", () => {
+    const xssPayload =
+      '<img src=x onerror="window.__xss=1"><script>alert(1)</script>';
+    const { container } = render(
+      <IssueDetailCard
+        issue={{
+          id: "iss-1",
+          projectId: "proj-1",
+          title: xssPayload,
+          culprit: "<b>evil</b>",
+          level: "error",
+          status: "unresolved",
+          firstSeen: "2026-11-28T12:00:00Z",
+          lastSeen: "2026-11-28T12:00:00Z",
+          eventCount: 1,
+          affectedUsersEstimate: 1,
+          lastEnvironment: "production",
+          lastRelease: "1.0.0",
+        }}
+        events={[
+          {
+            id: "ev-1",
+            eventId: "a".repeat(32),
+            environment: "production",
+            release: "1.0.0",
+            level: "error",
+            platform: "javascript",
+            payloadSize: 512,
+            receivedAt: "2026-11-28T12:00:00Z",
+            tags: { payload: xssPayload },
+            payload: {
+              exception: {
+                values: [
+                  {
+                    type: "Error",
+                    value: xssPayload,
+                    stacktrace: {
+                      frames: [
+                        {
+                          filename: "/app/main.ts",
+                          function: "render",
+                          lineno: 10,
+                          in_app: true,
+                          context_line: xssPayload,
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ]}
+        onAction={() => undefined}
+      />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(screen.getAllByText(xssPayload).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("extracts CSRF token from cookie and sends credentials: include on mutations", async () => {
+    expect(readCSRFCookie("other=1; vigia_csrf=tok-abc-123; path=/")).toBe(
+      "tok-abc-123",
+    );
+
+    document.cookie = "vigia_csrf=csrf-live-token";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      );
+
+    await apiFetch("/api/v1/organizations/org-1/issues/iss-1/resolve", {
+      method: "POST",
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(init?.credentials).toBe("include");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("X-CSRF-Token")).toBe("csrf-live-token");
+    fetchSpy.mockRestore();
+  });
+});
