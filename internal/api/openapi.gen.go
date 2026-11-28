@@ -84,6 +84,7 @@ func (e AlertRuleResponseSpikeScope) Valid() bool {
 const (
 	OrgOwnersEmail AlertRuleResponseTargetKind = "org_owners_email"
 	Policy         AlertRuleResponseTargetKind = "policy"
+	Team           AlertRuleResponseTargetKind = "team"
 )
 
 // Valid indicates whether the value is a known member of the AlertRuleResponseTargetKind enum.
@@ -92,6 +93,8 @@ func (e AlertRuleResponseTargetKind) Valid() bool {
 	case OrgOwnersEmail:
 		return true
 	case Policy:
+		return true
+	case Team:
 		return true
 	default:
 		return false
@@ -472,10 +475,15 @@ type AlertRuleResponse struct {
 	RuleType             AlertRuleResponseRuleType   `json:"ruleType"`
 	SpikeScope           AlertRuleResponseSpikeScope `json:"spikeScope"`
 	Tags                 map[string]string           `json:"tags"`
-	TargetKind           AlertRuleResponseTargetKind `json:"targetKind"`
-	Threshold            int                         `json:"threshold"`
-	UpdatedAt            time.Time                   `json:"updatedAt"`
-	WindowMinutes        int                         `json:"windowMinutes"`
+
+	// TargetKind Who receives the alert, resolved when it fires. `team` notifies the
+	// active, verified members of `teamId`; if that team is deleted the
+	// rule falls back to the organization owners.
+	TargetKind    AlertRuleResponseTargetKind `json:"targetKind"`
+	TeamId        *string                     `json:"teamId,omitempty"`
+	Threshold     int                         `json:"threshold"`
+	UpdatedAt     time.Time                   `json:"updatedAt"`
+	WindowMinutes int                         `json:"windowMinutes"`
 }
 
 // AlertRuleResponseMinLevel defines model for AlertRuleResponse.MinLevel.
@@ -487,7 +495,9 @@ type AlertRuleResponseRuleType string
 // AlertRuleResponseSpikeScope defines model for AlertRuleResponse.SpikeScope.
 type AlertRuleResponseSpikeScope string
 
-// AlertRuleResponseTargetKind defines model for AlertRuleResponse.TargetKind.
+// AlertRuleResponseTargetKind Who receives the alert, resolved when it fires. `team` notifies the
+// active, verified members of `teamId`; if that team is deleted the
+// rule falls back to the organization owners.
 type AlertRuleResponseTargetKind string
 
 // AssignIssueRequest defines model for AssignIssueRequest.
@@ -551,8 +561,11 @@ type CreateAlertRuleRequest struct {
 	RuleType        CreateAlertRuleRequestRuleType    `json:"ruleType"`
 	SpikeScope      *CreateAlertRuleRequestSpikeScope `json:"spikeScope,omitempty"`
 	Tags            *map[string]string                `json:"tags,omitempty"`
-	Threshold       *int                              `json:"threshold,omitempty"`
-	WindowMinutes   *int                              `json:"windowMinutes,omitempty"`
+
+	// TeamId Notify this team instead of the organization owners.
+	TeamId        *string `json:"teamId,omitempty"`
+	Threshold     *int    `json:"threshold,omitempty"`
+	WindowMinutes *int    `json:"windowMinutes,omitempty"`
 }
 
 // CreateAlertRuleRequestMinLevel defines model for CreateAlertRuleRequest.MinLevel.
@@ -1069,8 +1082,11 @@ type UpdateAlertRuleRequest struct {
 	MinLevel        *UpdateAlertRuleRequestMinLevel `json:"minLevel,omitempty"`
 	Name            *string                         `json:"name,omitempty"`
 	Tags            *map[string]string              `json:"tags,omitempty"`
-	Threshold       *int                            `json:"threshold,omitempty"`
-	WindowMinutes   *int                            `json:"windowMinutes,omitempty"`
+
+	// TeamId A team id switches the rule to notify that team; an empty string switches it back to the organization owners.
+	TeamId        *string `json:"teamId,omitempty"`
+	Threshold     *int    `json:"threshold,omitempty"`
+	WindowMinutes *int    `json:"windowMinutes,omitempty"`
 }
 
 // UpdateAlertRuleRequestMinLevel defines model for UpdateAlertRuleRequest.MinLevel.

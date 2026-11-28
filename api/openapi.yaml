@@ -3472,8 +3472,14 @@ components:
           type: integer
         targetKind:
           type: string
-          enum: [org_owners_email, policy]
+          enum: [org_owners_email, policy, team]
+          description: |
+            Who receives the alert, resolved when it fires. `team` notifies the
+            active, verified members of `teamId`; if that team is deleted the
+            rule falls back to the organization owners.
         notificationPolicyId:
+          type: string
+        teamId:
           type: string
         enabled:
           type: boolean
@@ -3539,6 +3545,9 @@ components:
           maximum: 1440
         enabled:
           type: boolean
+        teamId:
+          type: string
+          description: Notify this team instead of the organization owners.
 
     UpdateAlertRuleRequest:
       type: object
@@ -3574,6 +3583,9 @@ components:
           maximum: 1440
         enabled:
           type: boolean
+        teamId:
+          type: string
+          description: A team id switches the rule to notify that team; an empty string switches it back to the organization owners.
 
     TestAlertRuleResponse:
       type: object

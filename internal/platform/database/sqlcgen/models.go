@@ -94,6 +94,7 @@ type AlertRule struct {
 	CreatedBy            pgtype.UUID        `json:"created_by"`
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	TeamID               pgtype.UUID        `json:"team_id"`
 }
 
 type AlertRuleState struct {

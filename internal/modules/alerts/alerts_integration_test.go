@@ -628,4 +628,125 @@ func TestErrorAlertsEndToEndWithFakeClock(t *testing.T) {
 			t.Fatalf("CTO #60: aged alert_dispatch still present: rem=%d err=%v", remAged, err)
 		}
 	})
+	// 9. CTO #72: team rules notify the team's active, verified members; a deleted team falls back to the owners.
+	t.Run("CTO #72 team target and fallback to owners when the team is deleted", func(t *testing.T) {
+		fakeClock.Set(fakeClock.Now().Add(3 * time.Hour)) // fresh 10/h window for every destination
+
+		memberOK, memberUnverified := uuid.New(), uuid.New()
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO users (id, email, name, password_hash, status, email_verified_at)
+			VALUES ($1, 'oncall@vigia.ao', 'On-call', 'h', 'active', now()),
+			       ($2, 'new@vigia.ao', 'New hire', 'h', 'active', NULL)`, memberOK, memberUnverified); err != nil {
+			t.Fatalf("seed team users: %v", err)
+		}
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO memberships (id, organization_id, user_id, role, status)
+			VALUES ($1, $2, $3, 'member', 'active'), ($4, $2, $5, 'member', 'active')`,
+			uuid.New(), orgA, memberOK, uuid.New(), memberUnverified); err != nil {
+			t.Fatalf("seed team memberships: %v", err)
+		}
+		teamID := uuid.New()
+		if _, err := adminPool.Exec(ctx, `INSERT INTO teams (id, organization_id, name, slug) VALUES ($1, $2, 'On-call', 'on-call')`, teamID, orgA); err != nil {
+			t.Fatalf("seed team: %v", err)
+		}
+		if _, err := adminPool.Exec(ctx, `INSERT INTO team_members (organization_id, team_id, user_id) VALUES ($1, $2, $3), ($1, $2, $4)`,
+			orgA, teamID, memberOK, memberUnverified); err != nil {
+			t.Fatalf("seed team members: %v", err)
+		}
+
+		// A dedicated project, with its default owners rule disabled, so only the team rule fires.
+		projT, err := projSvc.CreateProject(ctx, tidA, actorA, "Mobile API", "mobile-api", "go")
+		if err != nil {
+			t.Fatalf("CreateProject T: %v", err)
+		}
+		defaults, err := alertSvc.ListProjectRules(ctx, tidA, actorA, projT.ID)
+		if err != nil || len(defaults) != 1 {
+			t.Fatalf("expected the default rule on projT, got %d err=%v", len(defaults), err)
+		}
+		off := false
+		if _, err := alertSvc.UpdateRule(ctx, tidA, actorA, defaults[0].ID, alerts.UpdateRuleInput{Enabled: &off}); err != nil {
+			t.Fatalf("disable default rule: %v", err)
+		}
+
+		// A team of another organization is a 404, like a missing one.
+		foreignTeam := uuid.New()
+		if _, err := adminPool.Exec(ctx, `INSERT INTO teams (id, organization_id, name, slug) VALUES ($1, $2, 'Foreign', 'foreign')`, foreignTeam, orgB); err != nil {
+			t.Fatalf("seed foreign team: %v", err)
+		}
+		foreign := foreignTeam.String()
+		if _, err := alertSvc.CreateRule(ctx, tidA, actorA, alerts.CreateRuleInput{
+			ProjectID: projT.ID, Name: "Foreign team", RuleType: alerts.RuleTypeNewIssue, TeamID: &foreign,
+		}); !errors.Is(err, alerts.ErrNotFound) {
+			t.Fatalf("expected ErrNotFound for a team of another org, got %v", err)
+		}
+
+		team := teamID.String()
+		rule, err := alertSvc.CreateRule(ctx, tidA, actorA, alerts.CreateRuleInput{
+			ProjectID: projT.ID, Name: "Team on-call", RuleType: alerts.RuleTypeNewIssue, TeamID: &team,
+		})
+		if err != nil {
+			t.Fatalf("CreateRule team: %v", err)
+		}
+		if rule.TargetKind != alerts.TargetKindTeam || rule.TeamID == nil || *rule.TeamID != team {
+			t.Fatalf("unexpected team rule: %+v", rule)
+		}
+
+		destinationsFor := func(eventID, fingerprint string) []string {
+			t.Helper()
+			res, err := issueSvc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+				OrganizationID: orgA.String(),
+				ProjectID:      projT.ID,
+				Environment:    "production",
+				EventID:        eventID,
+				ReceivedAt:     fakeClock.Now(),
+				Payload:        json.RawMessage(`{"level":"error","fingerprint":["` + fingerprint + `"],"message":"team alert"}`),
+			})
+			if err != nil || !res.IsNew {
+				t.Fatalf("process event: res=%+v err=%v", res, err)
+			}
+			rows, err := adminPool.Query(ctx, `
+				SELECT destination_key FROM alert_dispatches
+				WHERE organization_id = $1 AND alert_rule_id = $2 AND status = 'queued' AND issue_id = $3
+				ORDER BY destination_key`, orgA, uuid.MustParse(rule.ID), uuid.MustParse(res.IssueID))
+			if err != nil {
+				t.Fatalf("query dispatches: %v", err)
+			}
+			defer rows.Close()
+			var out []string
+			for rows.Next() {
+				var k string
+				if err := rows.Scan(&k); err != nil {
+					t.Fatalf("scan: %v", err)
+				}
+				out = append(out, k)
+			}
+			return out
+		}
+
+		got := destinationsFor("c7200000000000000000000000000001", "cto72-team")
+		want := "user:" + memberOK.String() + ":email"
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("team rule must notify only the verified team member %s, got %v", want, got)
+		}
+
+		// Deleting the team keeps the rule and falls back to the organization owners.
+		if _, err := adminPool.Exec(ctx, `DELETE FROM teams WHERE id = $1`, teamID); err != nil {
+			t.Fatalf("delete team: %v", err)
+		}
+		after, err := alertSvc.GetRule(ctx, tidA, actorA, rule.ID)
+		if err != nil || after.TeamID != nil || after.TargetKind != alerts.TargetKindTeam {
+			t.Fatalf("expected the rule to survive with no team, got %+v err=%v", after, err)
+		}
+		got = destinationsFor("c7200000000000000000000000000002", "cto72-fallback")
+		wantOwner := "user:" + userA.String() + ":email"
+		if len(got) != 1 || got[0] != wantOwner {
+			t.Fatalf("a rule whose team was deleted must fall back to the owner %s, got %v", wantOwner, got)
+		}
+
+		// Switching back to the owners clears the team.
+		updated, err := alertSvc.UpdateRule(ctx, tidA, actorA, rule.ID, alerts.UpdateRuleInput{ClearTeam: true})
+		if err != nil || updated.TargetKind != alerts.TargetKindOrgOwnersEmail || updated.TeamID != nil {
+			t.Fatalf("ClearTeam: got %+v err=%v", updated, err)
+		}
+	})
 }

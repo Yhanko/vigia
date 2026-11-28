@@ -1295,9 +1295,15 @@ export interface components {
       windowMinutes: number;
       cooldownMinutes: number;
       digestMinutes: number;
-      /** @enum {string} */
-      targetKind: "org_owners_email" | "policy";
+      /**
+       * @description Who receives the alert, resolved when it fires. `team` notifies the
+       *     active, verified members of `teamId`; if that team is deleted the
+       *     rule falls back to the organization owners.
+       * @enum {string}
+       */
+      targetKind: "org_owners_email" | "policy" | "team";
       notificationPolicyId?: string;
+      teamId?: string;
       enabled: boolean;
       createdBy?: string;
       /** Format: date-time */
@@ -1325,6 +1331,8 @@ export interface components {
       cooldownMinutes?: number;
       digestMinutes?: number;
       enabled?: boolean;
+      /** @description Notify this team instead of the organization owners. */
+      teamId?: string;
     };
     UpdateAlertRuleRequest: {
       name?: string;
@@ -1339,6 +1347,8 @@ export interface components {
       cooldownMinutes?: number;
       digestMinutes?: number;
       enabled?: boolean;
+      /** @description A team id switches the rule to notify that team; an empty string switches it back to the organization owners. */
+      teamId?: string;
     };
     TestAlertRuleResponse: {
       queued: number;

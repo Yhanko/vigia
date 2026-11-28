@@ -92,6 +92,7 @@ type Querier interface {
 	GetSourceMapArtifactByDebugID(ctx context.Context, arg GetSourceMapArtifactByDebugIDParams) (SourcemapArtifact, error)
 	GetSourceMapArtifactByReleasePath(ctx context.Context, arg GetSourceMapArtifactByReleasePathParams) (SourcemapArtifact, error)
 	GetTeamByID(ctx context.Context, arg GetTeamByIDParams) (Team, error)
+	GetTeamInOrg(ctx context.Context, arg GetTeamInOrgParams) (pgtype.UUID, error)
 	GetUsageAggregate(ctx context.Context, arg GetUsageAggregateParams) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -114,6 +115,7 @@ type Querier interface {
 	InvalidateUserTokensByKind(ctx context.Context, arg InvalidateUserTokensByKindParams) error
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
 	ListActiveVerifiedOrgOwners(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgOwnersRow, error)
+	ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error)
 	ListDueDigestStatesForRule(ctx context.Context, arg ListDueDigestStatesForRuleParams) ([]AlertRuleState, error)
 	ListEnabledProjectEventRules(ctx context.Context, arg ListEnabledProjectEventRulesParams) ([]AlertRule, error)
 	ListIssueEventsByIssue(ctx context.Context, arg ListIssueEventsByIssueParams) ([]IssueEvent, error)

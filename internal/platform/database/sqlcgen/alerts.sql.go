@@ -103,17 +103,17 @@ INSERT INTO alert_rules (
     id, organization_id, project_id, name, rule_type, spike_scope,
     environment, min_level, tags, threshold, window_minutes,
     cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-    enabled, created_by, created_at, updated_at
+    enabled, created_by, created_at, updated_at, team_id
 ) VALUES (
     $1, $2, $3, btrim($4), $5, $6,
     $7, $8, $9, $10, $11,
     $12, $13, $14, $15,
-    $16, $17, $18, $18
+    $16, $17, $18, $18, $19
 )
 RETURNING id, organization_id, project_id, name, rule_type, spike_scope,
           environment, min_level, tags, threshold, window_minutes,
           cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-          enabled, created_by, created_at, updated_at
+          enabled, created_by, created_at, updated_at, team_id
 `
 
 type CreateAlertRuleParams struct {
@@ -135,6 +135,7 @@ type CreateAlertRuleParams struct {
 	Enabled              bool               `json:"enabled"`
 	CreatedBy            pgtype.UUID        `json:"created_by"`
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	TeamID               pgtype.UUID        `json:"team_id"`
 }
 
 // Tenant-scoped error alert rules, per-scope cooldown/digest state,
@@ -160,6 +161,7 @@ func (q *Queries) CreateAlertRule(ctx context.Context, arg CreateAlertRuleParams
 		arg.Enabled,
 		arg.CreatedBy,
 		arg.CreatedAt,
+		arg.TeamID,
 	)
 	var i AlertRule
 	err := row.Scan(
@@ -182,6 +184,7 @@ func (q *Queries) CreateAlertRule(ctx context.Context, arg CreateAlertRuleParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TeamID,
 	)
 	return i, err
 }
@@ -209,7 +212,7 @@ const getAlertRuleByID = `-- name: GetAlertRuleByID :one
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
        cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-       enabled, created_by, created_at, updated_at
+       enabled, created_by, created_at, updated_at, team_id
 FROM alert_rules
 WHERE organization_id = $1
   AND id = $2
@@ -243,6 +246,7 @@ func (q *Queries) GetAlertRuleByID(ctx context.Context, arg GetAlertRuleByIDPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TeamID,
 	)
 	return i, err
 }
@@ -280,6 +284,25 @@ func (q *Queries) GetAlertRuleStateForUpdate(ctx context.Context, arg GetAlertRu
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getTeamInOrg = `-- name: GetTeamInOrg :one
+SELECT id
+FROM teams
+WHERE organization_id = $1
+  AND id = $2
+`
+
+type GetTeamInOrgParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ID             pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) GetTeamInOrg(ctx context.Context, arg GetTeamInOrgParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getTeamInOrg, arg.OrganizationID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getVerifiedActiveUserByID = `-- name: GetVerifiedActiveUserByID :one
@@ -436,6 +459,52 @@ func (q *Queries) ListActiveVerifiedOrgOwners(ctx context.Context, organizationI
 	return items, nil
 }
 
+const listActiveVerifiedTeamMembers = `-- name: ListActiveVerifiedTeamMembers :many
+SELECT u.id, u.email, u.name
+FROM team_members tm
+JOIN memberships m
+  ON m.organization_id = tm.organization_id
+ AND m.user_id = tm.user_id
+JOIN users u ON u.id = tm.user_id
+WHERE tm.organization_id = $1
+  AND tm.team_id = $2
+  AND m.status = 'active'
+  AND u.status = 'active'
+  AND u.email_verified_at IS NOT NULL
+ORDER BY tm.created_at ASC, u.id ASC
+`
+
+type ListActiveVerifiedTeamMembersParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	TeamID         pgtype.UUID `json:"team_id"`
+}
+
+type ListActiveVerifiedTeamMembersRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Email string      `json:"email"`
+	Name  string      `json:"name"`
+}
+
+func (q *Queries) ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error) {
+	rows, err := q.db.Query(ctx, listActiveVerifiedTeamMembers, arg.OrganizationID, arg.TeamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveVerifiedTeamMembersRow{}
+	for rows.Next() {
+		var i ListActiveVerifiedTeamMembersRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueDigestStatesForRule = `-- name: ListDueDigestStatesForRule :many
 SELECT organization_id, alert_rule_id, scope_key,
        last_notified_at, cooldown_until,
@@ -490,7 +559,7 @@ const listEnabledProjectEventRules = `-- name: ListEnabledProjectEventRules :man
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
        cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-       enabled, created_by, created_at, updated_at
+       enabled, created_by, created_at, updated_at, team_id
 FROM alert_rules
 WHERE organization_id = $1
   AND project_id = $2
@@ -533,6 +602,7 @@ func (q *Queries) ListEnabledProjectEventRules(ctx context.Context, arg ListEnab
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TeamID,
 		); err != nil {
 			return nil, err
 		}
@@ -614,7 +684,7 @@ const listProjectAlertRules = `-- name: ListProjectAlertRules :many
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
        cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-       enabled, created_by, created_at, updated_at
+       enabled, created_by, created_at, updated_at, team_id
 FROM alert_rules
 WHERE organization_id = $1
   AND project_id = $2
@@ -655,6 +725,7 @@ func (q *Queries) ListProjectAlertRules(ctx context.Context, arg ListProjectAler
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TeamID,
 		); err != nil {
 			return nil, err
 		}
@@ -677,13 +748,15 @@ SET name = btrim($3),
     cooldown_minutes = $9,
     digest_minutes = $10,
     enabled = $11,
-    updated_at = $12
+    updated_at = $12,
+    target_kind = $13,
+    team_id = $14
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, name, rule_type, spike_scope,
           environment, min_level, tags, threshold, window_minutes,
           cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-          enabled, created_by, created_at, updated_at
+          enabled, created_by, created_at, updated_at, team_id
 `
 
 type UpdateAlertRuleParams struct {
@@ -699,6 +772,8 @@ type UpdateAlertRuleParams struct {
 	DigestMinutes   int32              `json:"digest_minutes"`
 	Enabled         bool               `json:"enabled"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	TargetKind      string             `json:"target_kind"`
+	TeamID          pgtype.UUID        `json:"team_id"`
 }
 
 func (q *Queries) UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams) (AlertRule, error) {
@@ -715,6 +790,8 @@ func (q *Queries) UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams
 		arg.DigestMinutes,
 		arg.Enabled,
 		arg.UpdatedAt,
+		arg.TargetKind,
+		arg.TeamID,
 	)
 	var i AlertRule
 	err := row.Scan(
@@ -737,6 +814,7 @@ func (q *Queries) UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TeamID,
 	)
 	return i, err
 }
