@@ -216,6 +216,19 @@ RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at;
 
+-- name: MarkNotificationSuppressed :one
+UPDATE notifications
+SET status = 'suppressed',
+    provider = $3,
+    suppression_reason = $4,
+    updated_at = $5
+WHERE organization_id = $1
+  AND id = $2
+RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
+          idempotency_key, channel, provider, destination_id, destination_label,
+          trigger_type, status, suppression_reason, provider_message_id,
+          attempt_count, last_error_code, sent_at, created_at, updated_at;
+
 -- name: MarkNotificationAttemptFailed :one
 UPDATE notifications
 SET status = $3,

@@ -42,11 +42,24 @@ type Dispatcher struct {
 	senders     map[port.Channel]port.Sender
 	breaker     *CircuitBreaker
 	health      *HealthMonitor
+	quota       MessageQuota
 	cipher      SecretCipher
 	appURL      string
 	sendTimeout time.Duration
 	clk         clock.Clock
 	logger      *slog.Logger
+}
+
+// MessageQuota is the monthly message quota for channels whose adapter
+// declares Capabilities.MeteredMessages (ADR-018 §3.7, CTO #70). It is defined
+// here, on the consumer side (ADR-020 §3.1 D), and served by the quotas module.
+type MessageQuota interface {
+	// ReserveMessage reserves one message; allowed=false means the monthly
+	// quota is exhausted. An error means the quota could not be checked, and
+	// the dispatcher must not send on the metered channel (fail-closed).
+	ReserveMessage(ctx context.Context, tenantID database.TenantID, channel port.Channel) (allowed bool, err error)
+	// ReleaseMessage returns a reserved message the provider did not accept.
+	ReleaseMessage(ctx context.Context, tenantID database.TenantID, channel port.Channel)
 }
 
 // DispatcherConfig configures a notification Dispatcher.
@@ -55,6 +68,7 @@ type DispatcherConfig struct {
 	Senders     []port.Sender
 	Breaker     *CircuitBreaker
 	Health      *HealthMonitor
+	Quota       MessageQuota
 	Cipher      SecretCipher
 	AppURL      string
 	SendTimeout time.Duration
@@ -95,6 +109,7 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 		senders:     senderMap,
 		breaker:     breaker,
 		health:      cfg.Health,
+		quota:       cfg.Quota,
 		cipher:      cfg.Cipher,
 		appURL:      strings.TrimRight(cfg.AppURL, "/"),
 		sendTimeout: timeout,
@@ -285,6 +300,33 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 			&port.DeliveryError{Class: port.ErrClassRetryable, Code: "circuit_open", RetryAfter: 15 * time.Second}, attempt, maxAttempts)
 	}
 
+	// Metered channels (WhatsApp in the beta) consume the monthly message quota
+	// before sending; an exhausted or unavailable quota suppresses the message
+	// and sends the alert by email instead (ADR-018 §3.7, CTO #70).
+	metered := sender.Capabilities().MeteredMessages && d.quota != nil
+	if metered {
+		allowed, qErr := d.quota.ReserveMessage(ctx, tid, channel)
+		if qErr != nil || !allowed {
+			reason := "quota_exceeded"
+			if qErr != nil {
+				reason = "quota_unavailable"
+				d.logger.Warn("message quota unavailable; suppressing metered send", "channel", string(channel), "error", qErr)
+			}
+			_ = database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
+				_, mErr := d.q.WithTx(tx).MarkNotificationSuppressed(ctx, sqlcgen.MarkNotificationSuppressedParams{
+					OrganizationID:    orgUUID,
+					ID:                notifID,
+					Provider:          providerName,
+					SuppressionReason: &reason,
+					UpdatedAt:         pgtype.Timestamptz{Time: d.clk.Now().UTC(), Valid: true},
+				})
+				return mErr
+			})
+			d.sendEmailFallback(ctx, args, ownerEmail, "[WhatsApp: quota mensal esgotada] ")
+			return nil
+		}
+	}
+
 	issueURL := ""
 	if d.appURL != "" && args.IssueID != "" {
 		issueURL = fmt.Sprintf("%s/organizations/%s/issues/%s", d.appURL, args.OrganizationID, args.IssueID)
@@ -307,6 +349,12 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 	sendCtx, sendCancel := context.WithTimeout(ctx, d.sendTimeout)
 	defer sendCancel()
 	res, sendErr := sender.Send(sendCtx, target, outMsg)
+	if sendErr != nil && metered {
+		// The provider did not accept the message: give the reserved unit back.
+		releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		d.quota.ReleaseMessage(releaseCtx, tid, channel)
+		releaseCancel()
+	}
 
 	if sendErr == nil {
 		d.breaker.RecordSuccess(string(channel))
@@ -380,32 +428,8 @@ func (d *Dispatcher) recordFailureAndDecide(
 
 	// ADR-018 §3.6: when WhatsApp instance is unavailable/degraded, fall back immediately
 	// to email so the alert is never lost, and cancel retries on the unavailable channel.
-	if class == port.ErrClassUnavailable && channel == port.ChannelWhatsApp && ownerEmail != "" {
-		if emailSender, ok := d.senders[port.ChannelEmail]; ok {
-			fbCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
-			issueURL := ""
-			if d.appURL != "" && args.IssueID != "" {
-				issueURL = fmt.Sprintf("%s/organizations/%s/issues/%s", d.appURL, args.OrganizationID, args.IssueID)
-			}
-			fbMsg := RenderAlert(port.ChannelEmail, emailSender.Capabilities(), AlertContent{
-				TemplateID:      "alert_fallback",
-				TemplateVersion: TemplateVersionV1,
-				ProjectName:     "Vigia",
-				Environment:     args.Environment,
-				TriggerType:     args.TriggerType,
-				Level:           args.Level,
-				Title:           "[Fallback WhatsApp indisponível] " + args.IssueTitle,
-				EventCount:      args.EventCount,
-				IssueURL:        issueURL,
-				TriggeredAt:     now,
-			})
-			_, _ = emailSender.Send(fbCtx, port.Destination{
-				Channel: port.ChannelEmail,
-				Address: ownerEmail,
-				Label:   maskEmail(ownerEmail),
-			}, fbMsg)
-			cancel()
-		}
+	if class == port.ErrClassUnavailable && channel == port.ChannelWhatsApp {
+		d.sendEmailFallback(ctx, args, ownerEmail, "[Fallback WhatsApp indisponível] ")
 	}
 
 	// TASKS 2.7: if Telegram bot was blocked/removed (403 -> invalid_destination), notify owner by email.
@@ -439,6 +463,43 @@ func (d *Dispatcher) recordFailureAndDecide(
 		return river.JobSnooze(RetryDelay(attempt, retryAfter))
 	}
 	return sendErr
+}
+
+// sendEmailFallback sends the alert to the owner's email when the WhatsApp
+// message cannot go out, so the alert is never lost (ADR-018 §3.6, §3.7).
+func (d *Dispatcher) sendEmailFallback(ctx context.Context, args alerts.AlertNotificationArgs, ownerEmail, titlePrefix string) {
+	if ownerEmail == "" {
+		return
+	}
+	emailSender, ok := d.senders[port.ChannelEmail]
+	if !ok {
+		return
+	}
+	fbCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
+	defer cancel()
+	issueURL := ""
+	if d.appURL != "" && args.IssueID != "" {
+		issueURL = fmt.Sprintf("%s/organizations/%s/issues/%s", d.appURL, args.OrganizationID, args.IssueID)
+	}
+	fbMsg := RenderAlert(port.ChannelEmail, emailSender.Capabilities(), AlertContent{
+		TemplateID:      "alert_fallback",
+		TemplateVersion: TemplateVersionV1,
+		ProjectName:     "Vigia",
+		Environment:     args.Environment,
+		TriggerType:     args.TriggerType,
+		Level:           args.Level,
+		Title:           titlePrefix + args.IssueTitle,
+		EventCount:      args.EventCount,
+		IssueURL:        issueURL,
+		TriggeredAt:     d.clk.Now().UTC(),
+	})
+	if _, err := emailSender.Send(fbCtx, port.Destination{
+		Channel: port.ChannelEmail,
+		Address: ownerEmail,
+		Label:   maskEmail(ownerEmail),
+	}, fbMsg); err != nil {
+		d.logger.Warn("email fallback failed", "error", err)
+	}
 }
 
 func (d *Dispatcher) resolveTargetTx(

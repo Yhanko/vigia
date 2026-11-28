@@ -141,6 +141,7 @@ type Querier interface {
 	LookupWhatsAppOptInByPhoneHMAC(ctx context.Context, phoneHmac []byte) ([]LookupWhatsAppOptInByPhoneHMACRow, error)
 	MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (MarkNotificationAttemptFailedRow, error)
 	MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error)
+	MarkNotificationSuppressed(ctx context.Context, arg MarkNotificationSuppressedParams) (MarkNotificationSuppressedRow, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
 	PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, error)
 	PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error)

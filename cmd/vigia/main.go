@@ -236,19 +236,9 @@ func runAPI() error {
 	allowedOrigins := buildAllowedOrigins(cfg)
 
 	providerEnv := OSProviderEnv()
-	var mailSender *mailer.SMTPMailer
-	if smtpURL := os.Getenv("SMTP_URL"); smtpURL != "" || cfg.IsDevelopment() {
-		if smtpURL == "" {
-			smtpURL = "smtp://mailpit:1025"
-		}
-		fromAddr := os.Getenv("SMTP_FROM")
-		if fromAddr == "" {
-			fromAddr = "no-reply@vigia.ao"
-		}
-		mailSender, err = mailer.NewSMTPMailer(smtpURL, fromAddr)
-		if err != nil {
-			return err
-		}
+	mailSender, err := newAccountMailer(cfg)
+	if err != nil {
+		return err
 	}
 
 	if pool != nil && limiter != nil && !cfg.SessionSecret.IsEmpty() {
@@ -1299,6 +1289,47 @@ func runEnsureRoles() error {
 
 // runRiverRole runs a River job processor (worker or dispatcher) with graceful
 // shutdown bounded by WORKER_SHUTDOWN_TIMEOUT (ADR-004 §3.2, TASKS 2.0).
+// newAccountMailer builds the SMTP mailer used for account and quota emails,
+// or nil when SMTP is not configured outside development.
+func newAccountMailer(cfg config.Config) (*mailer.SMTPMailer, error) {
+	smtpURL := os.Getenv("SMTP_URL")
+	if smtpURL == "" && !cfg.IsDevelopment() {
+		return nil, nil
+	}
+	if smtpURL == "" {
+		smtpURL = "smtp://mailpit:1025"
+	}
+	fromAddr := os.Getenv("SMTP_FROM")
+	if fromAddr == "" {
+		fromAddr = "no-reply@vigia.ao"
+	}
+	return mailer.NewSMTPMailer(smtpURL, fromAddr)
+}
+
+// whatsAppMessageQuota serves notifications.MessageQuota with the quotas
+// module. The beta plan only meters WhatsApp (ADR-018 §3.7, CTO #70); a future
+// metered channel gets its own resource here, never inside the dispatcher.
+type whatsAppMessageQuota struct {
+	svc *quotas.Service
+}
+
+func (q whatsAppMessageQuota) ReserveMessage(ctx context.Context, tid database.TenantID, channel port.Channel) (bool, error) {
+	if channel != port.ChannelWhatsApp {
+		return false, fmt.Errorf("no monthly quota configured for metered channel %q", channel)
+	}
+	dec, err := q.svc.ReserveWhatsAppMessage(ctx, tid)
+	if err != nil {
+		return false, err
+	}
+	return dec.Allowed, nil
+}
+
+func (q whatsAppMessageQuota) ReleaseMessage(ctx context.Context, tid database.TenantID, channel port.Channel) {
+	if channel == port.ChannelWhatsApp {
+		q.svc.ReleaseWhatsAppMessage(ctx, tid)
+	}
+}
+
 func runRiverRole(role jobs.Role, serviceName string) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -1459,10 +1490,45 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			notifCipher = enc
 		}
 		healthMon := notifications.NewHealthMonitor(senders, 2*time.Minute, clock.System{}, logger)
+
+		// Metered channels need the monthly quota; without Redis it cannot be
+		// enforced, so the dispatcher refuses to start (fail-closed, CTO #70).
+		var msgQuota notifications.MessageQuota
+		hasMetered := false
+		for _, snd := range senders {
+			if snd.Capabilities().MeteredMessages {
+				hasMetered = true
+			}
+		}
+		if hasMetered {
+			if cfg.RedisAddr == "" {
+				return fmt.Errorf("%s: REDIS_ADDR is required when a metered channel (WhatsApp) is enabled (CTO #70)", serviceName)
+			}
+			qrdb, qErr := queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
+			if qErr != nil {
+				return qErr
+			}
+			defer qrdb.Close()
+			quotaMailer, mErr := newAccountMailer(cfg)
+			if mErr != nil {
+				return mErr
+			}
+			qcfg := quotas.ServiceConfig{Pool: pool, Redis: qrdb, Clock: clock.System{}, Logger: logger}
+			if quotaMailer != nil {
+				qcfg.Mailer = quotaMailer
+			}
+			quotaSvc, qsErr := quotas.NewService(qcfg)
+			if qsErr != nil {
+				return qsErr
+			}
+			msgQuota = whatsAppMessageQuota{svc: quotaSvc}
+		}
+
 		disp, dErr := notifications.NewDispatcher(notifications.DispatcherConfig{
 			Pool:    pool,
 			Senders: senders,
 			Health:  healthMon,
+			Quota:   msgQuota,
 			Cipher:  notifCipher,
 			AppURL:  cfg.AppURL,
 			Clock:   clock.System{},
