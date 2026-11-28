@@ -729,8 +729,8 @@ func TestDatabaseIntegration(t *testing.T) {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO api_credentials (id, organization_id, project_id, environment_id, kind, name, public_key, created_by)
-				VALUES ($1, $2, $3, $4, 'dsn', 'Env DSN', repeat('a', 32), $5)
+				INSERT INTO api_credentials (id, organization_id, project_id, environment_id, kind, name, prefix, public_key, created_by)
+				VALUES ($1, $2, $3, $4, 'dsn', 'Env DSN', 'aaaaaaaa', repeat('a', 32), $5)
 			`, credDelID, orgA, projDelEnv, envDelID, userA); err != nil {
 				return err
 			}
