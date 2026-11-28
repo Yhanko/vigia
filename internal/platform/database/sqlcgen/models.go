@@ -117,6 +117,50 @@ type Invitation struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type Issue struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	Fingerprint           []byte             `json:"fingerprint"`
+	GroupingVersion       string             `json:"grouping_version"`
+	Title                 string             `json:"title"`
+	Culprit               string             `json:"culprit"`
+	Level                 string             `json:"level"`
+	Status                string             `json:"status"`
+	AssignedTo            pgtype.UUID        `json:"assigned_to"`
+	FirstSeen             pgtype.Timestamptz `json:"first_seen"`
+	LastSeen              pgtype.Timestamptz `json:"last_seen"`
+	ResolvedAt            pgtype.Timestamptz `json:"resolved_at"`
+	EventCount            int64              `json:"event_count"`
+	AffectedUsersEstimate int64              `json:"affected_users_estimate"`
+	LastEnvironment       string             `json:"last_environment"`
+	LastRelease           string             `json:"last_release"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+type IssueEvent struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	IssueID        pgtype.UUID        `json:"issue_id"`
+	EventID        string             `json:"event_id"`
+	Environment    string             `json:"environment"`
+	Release        string             `json:"release"`
+	Level          string             `json:"level"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
+	Tags           []byte             `json:"tags"`
+	Payload        []byte             `json:"payload"`
+}
+
+type IssueEventID struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EventID        string             `json:"event_id"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+}
+
 type Membership struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`

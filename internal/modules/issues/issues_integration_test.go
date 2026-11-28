@@ -1,0 +1,313 @@
+//go:build integration
+
+package issues_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/Yhanko/vigia/internal/modules/ingestion"
+	"github.com/Yhanko/vigia/internal/modules/issues"
+	"github.com/Yhanko/vigia/internal/modules/organizations"
+	"github.com/Yhanko/vigia/internal/platform/clock"
+	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/migrations"
+)
+
+// TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f verifies:
+//   - ProcessErrorEvent durable dedup (double execution idempotency)
+//   - Lifecycle & regression (resolved -> regressed; ignored stays ignored)
+//   - Cross-tenant 404 on GetIssue and ListIssueEvents
+//   - Retention sweep (ADR-009 §3.5): drops only >30d chunks, >7d event_ids, >90d issues, >400d audit_logs
+//   - Disk usage measurement (ADR-003 §6.3, CTO #43f): bytes/event with TOAST LZ4 across SDK fixtures.
+func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	pgContainer, err := testcontainers.Run(ctx, timescaleImage,
+		testcontainers.WithEnv(map[string]string{
+			"POSTGRES_USER":     "vigia_admin",
+			"POSTGRES_PASSWORD": "test_admin_password",
+			"POSTGRES_DB":       "vigia",
+			"NO_TS_TUNE":        "true",
+		}),
+		testcontainers.WithExposedPorts("5432/tcp"),
+		testcontainers.WithWaitStrategy(
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(90*time.Second),
+		),
+	)
+	if err != nil {
+		t.Fatalf("start timescaledb: %v", err)
+	}
+	defer func() { _ = testcontainers.TerminateContainer(pgContainer) }()
+
+	pgHost, _ := pgContainer.Host(ctx)
+	pgPort, _ := pgContainer.MappedPort(ctx, "5432/tcp")
+	adminDSN := "postgres://vigia_admin:test_admin_password@" + pgHost + ":" + pgPort.Port() + "/vigia?sslmode=disable"
+
+	if err := database.EnsureRoles(ctx, adminDSN, "test_app_password"); err != nil {
+		t.Fatalf("EnsureRoles: %v", err)
+	}
+	if err := database.Migrate(ctx, adminDSN, migrations.FS, "up"); err != nil {
+		t.Fatalf("Migrate up: %v", err)
+	}
+
+	adminPool, err := database.NewPool(ctx, adminDSN, database.PoolOptions{MaxConns: 4, StatementTimeout: 10 * time.Second})
+	if err != nil {
+		t.Fatalf("admin pool: %v", err)
+	}
+	defer adminPool.Close()
+
+	appDSN := "postgres://vigia_app:test_app_password@" + pgHost + ":" + pgPort.Port() + "/vigia?sslmode=disable"
+	pool, err := database.NewPool(ctx, appDSN, database.PoolOptions{MaxConns: 8, StatementTimeout: 10 * time.Second})
+	if err != nil {
+		t.Fatalf("app pool: %v", err)
+	}
+	defer pool.Close()
+
+	// Seed two orgs, users, memberships, and projects.
+	userA, userB := uuid.New(), uuid.New()
+	orgA, orgB := uuid.New(), uuid.New()
+	projA, projB := uuid.New(), uuid.New()
+
+	_, err = adminPool.Exec(ctx, `
+		INSERT INTO users (id, email, name, password_hash, status, email_verified_at)
+		VALUES ($1, 'a@vigia.ao', 'Alice', 'h', 'active', now()),
+		       ($2, 'b@vigia.ao', 'Bob', 'h', 'active', now())
+	`, userA, userB)
+	if err != nil {
+		t.Fatalf("seed users: %v", err)
+	}
+	_, err = adminPool.Exec(ctx, `
+		INSERT INTO organizations (id, name, slug, status)
+		VALUES ($1, 'Org A', 'org-a', 'active'),
+		       ($2, 'Org B', 'org-b', 'active')
+	`, orgA, orgB)
+	if err != nil {
+		t.Fatalf("seed orgs: %v", err)
+	}
+	_, err = adminPool.Exec(ctx, `
+		INSERT INTO memberships (id, organization_id, user_id, role, status)
+		VALUES ($1, $2, $3, 'owner', 'active'),
+		       ($4, $5, $6, 'owner', 'active')
+	`, uuid.New(), orgA, userA, uuid.New(), orgB, userB)
+	if err != nil {
+		t.Fatalf("seed memberships: %v", err)
+	}
+	_, err = adminPool.Exec(ctx, `
+		INSERT INTO projects (id, organization_id, public_id, name, slug, platform, status)
+		VALUES ($1, $2, 1001, 'API A', 'api-a', 'go', 'active'),
+		       ($3, $4, 1002, 'API B', 'api-b', 'python', 'active')
+	`, projA, orgA, projB, orgB)
+	if err != nil {
+		t.Fatalf("seed projects: %v", err)
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	fakeClock := clock.NewFake(now)
+	orgSvc, err := organizations.NewService(organizations.ServiceConfig{Pool: pool, Clock: fakeClock})
+	if err != nil {
+		t.Fatalf("orgSvc: %v", err)
+	}
+	svc, err := issues.NewService(issues.ServiceConfig{
+		Pool:       pool,
+		Authorizer: orgSvc,
+		Clock:      fakeClock,
+	})
+	if err != nil {
+		t.Fatalf("issues.NewService: %v", err)
+	}
+
+	tidA, _ := database.ParseTenantID(orgA.String())
+	tidB, _ := database.ParseTenantID(orgB.String())
+	actorA := organizations.Actor{UserID: userA.String(), Email: "a@vigia.ao", MFAEnabled: true}
+	actorB := organizations.Actor{UserID: userB.String(), Email: "b@vigia.ao", MFAEnabled: true}
+
+	t.Run("double execution idempotency + lifecycle regression + ignored stays ignored", func(t *testing.T) {
+		payload := json.RawMessage(`{"level":"error","release":"1.0.0","exception":{"values":[{"type":"ZeroDivisionError","value":"division by zero","stacktrace":{"frames":[{"module":"pay.calc","function":"split","in_app":true}]}}]}}`)
+		args1 := ingestion.ProcessErrorEventArgs{
+			OrganizationID: orgA.String(),
+			ProjectID:      projA.String(),
+			Environment:    "production",
+			EventID:        "10000000000000000000000000000001",
+			ReceivedAt:     now,
+			Payload:        payload,
+		}
+
+		// Run #1: creates issue with event_count = 1.
+		res1, err := svc.ProcessErrorEvent(ctx, args1)
+		if err != nil || res1.Duplicate || res1.IssueID == "" {
+			t.Fatalf("run 1: res=%+v err=%v", res1, err)
+		}
+		// Run #2 (exact same event_id): durable dedup -> Duplicate=true, event_count stays 1!
+		res2, err := svc.ProcessErrorEvent(ctx, args1)
+		if err != nil || !res2.Duplicate {
+			t.Fatalf("run 2 (idempotency): expected Duplicate=true, got res=%+v err=%v", res2, err)
+		}
+		iss, err := svc.GetIssue(ctx, tidA, actorA, res1.IssueID)
+		if err != nil || iss.EventCount != 1 || iss.Status != "unresolved" {
+			t.Fatalf("after double run: issue=%+v err=%v", iss, err)
+		}
+
+		// Cross-tenant negative: actorB cannot read Org A's issue or events (404).
+		if _, err := svc.GetIssue(ctx, tidA, actorB, res1.IssueID); !errors.Is(err, issues.ErrNotFound) {
+			t.Fatalf("cross-tenant GetIssue: expected ErrNotFound, got %v", err)
+		}
+		if _, err := svc.ListIssueEvents(ctx, tidA, actorB, res1.IssueID, nil, "", 10); !errors.Is(err, issues.ErrNotFound) {
+			t.Fatalf("cross-tenant ListIssueEvents: expected ErrNotFound, got %v", err)
+		}
+		if _, err := svc.GetIssue(ctx, tidB, actorB, res1.IssueID); !errors.Is(err, issues.ErrNotFound) {
+			t.Fatalf("orgB GetIssue with orgA issueID: expected ErrNotFound, got %v", err)
+		}
+
+		// Resolve issue, then send a newer event -> MUST reopen as "regressed"!
+		if _, err := svc.UpdateStatus(ctx, tidA, actorA, res1.IssueID, "resolved"); err != nil {
+			t.Fatalf("resolve issue: %v", err)
+		}
+		args2 := args1
+		args2.EventID = "10000000000000000000000000000002"
+		args2.ReceivedAt = now.Add(5 * time.Minute)
+		res3, err := svc.ProcessErrorEvent(ctx, args2)
+		if err != nil || !res3.Regressed || res3.IssueID != res1.IssueID {
+			t.Fatalf("expected regression on same issue, got res=%+v err=%v", res3, err)
+		}
+		iss, _ = svc.GetIssue(ctx, tidA, actorA, res1.IssueID)
+		if iss.Status != "regressed" || iss.EventCount != 2 {
+			t.Fatalf("expected regressed with count=2, got %+v", iss)
+		}
+
+		// Ignore issue, then send a newer event -> MUST stay "ignored"!
+		if _, err := svc.UpdateStatus(ctx, tidA, actorA, res1.IssueID, "ignored"); err != nil {
+			t.Fatalf("ignore issue: %v", err)
+		}
+		args3 := args1
+		args3.EventID = "10000000000000000000000000000003"
+		args3.ReceivedAt = now.Add(10 * time.Minute)
+		if _, err := svc.ProcessErrorEvent(ctx, args3); err != nil {
+			t.Fatalf("event on ignored issue: %v", err)
+		}
+		iss, _ = svc.GetIssue(ctx, tidA, actorA, res1.IssueID)
+		if iss.Status != "ignored" || iss.EventCount != 3 {
+			t.Fatalf("ignored issue must stay ignored with count=3, got %+v", iss)
+		}
+	})
+
+	t.Run("retention sweep removes only data outside window", func(t *testing.T) {
+		oldEventTime := now.Add(-45 * 24 * time.Hour)  // > 30d chunk + > 7d dedup
+		oldIssueTime := now.Add(-100 * 24 * time.Hour) // > 90d issue
+		oldAuditTime := now.Add(-420 * 24 * time.Hour) // > 400d audit_log
+
+		// Seed old event (>30d) + old issue (>90d) + old audit_log (>400d) + fresh audit_log.
+		_, err := svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+			OrganizationID: orgB.String(),
+			ProjectID:      projB.String(),
+			Environment:    "production",
+			EventID:        "20000000000000000000000000000001",
+			ReceivedAt:     oldEventTime,
+			Payload:        json.RawMessage(`{"message":"aged 45d event"}`),
+		})
+		if err != nil {
+			t.Fatalf("seed 45d event: %v", err)
+		}
+		_, err = svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+			OrganizationID: orgB.String(),
+			ProjectID:      projB.String(),
+			Environment:    "production",
+			EventID:        "20000000000000000000000000000002",
+			ReceivedAt:     oldIssueTime,
+			Payload:        json.RawMessage(`{"message":"aged 100d issue"}`),
+		})
+		if err != nil {
+			t.Fatalf("seed 100d issue: %v", err)
+		}
+		_, err = adminPool.Exec(ctx, `
+			INSERT INTO audit_logs (id, organization_id, actor_type, actor_id, action, resource_type, result, request_id, created_at)
+			VALUES ($1, $2, 'user', $3, 'test.old', 'org', 'success', 'req-1', $4),
+			       ($5, $2, 'user', $3, 'test.new', 'org', 'success', 'req-2', $6)
+		`, uuid.New(), orgB, userB, oldAuditTime, uuid.New(), now)
+		if err != nil {
+			t.Fatalf("seed audit_logs: %v", err)
+		}
+
+		rep, err := svc.RunRetentionSweep(ctx)
+		if err != nil {
+			t.Fatalf("RunRetentionSweep: %v", err)
+		}
+		if rep.DroppedEventChunks < 2 {
+			t.Fatalf("expected >= 2 dropped chunks (45d + 100d), got %+v", rep)
+		}
+		if rep.DeletedEventIDs < 2 || rep.DeletedIssues < 1 || rep.DeletedAuditLogs != 1 {
+			t.Fatalf("unexpected retention counts: %+v", rep)
+		}
+
+		// Verify fresh Org A issue & events (<30d) were NOT touched!
+		listA, err := svc.ListIssues(ctx, tidA, actorA, issues.ListIssuesFilter{ProjectID: projA.String()})
+		if err != nil || len(listA) != 1 {
+			t.Fatalf("fresh Org A issue was unexpectedly removed: len=%d err=%v", len(listA), err)
+		}
+	})
+
+	t.Run("disk bytes per event measurement with realistic SDK fixtures (ADR-003 §6.3, CTO #43f)", func(t *testing.T) {
+		sdkFixtures := []string{
+			// Node.js @sentry/node
+			`{"platform":"node","level":"error","release":"api@2.1.0","tags":{"runtime":"node","route":"/v1/pay"},"exception":{"values":[{"type":"TypeError","value":"Cannot read properties of undefined (reading 'amount')","stacktrace":{"frames":[{"filename":"/app/dist/payments.js","function":"chargeCard","lineno":88,"in_app":true,"context_line":"const total = req.body.amount * 100;"}]}}]},"breadcrumbs":{"values":[{"category":"http","message":"POST /v1/pay","level":"info"}]}}`,
+			// Browser @sentry/browser
+			`{"platform":"javascript","level":"error","release":"web@2.1.0","tags":{"browser":"Chrome 131"},"exception":{"values":[{"type":"ChunkLoadError","value":"Loading chunk 14 failed","stacktrace":{"frames":[{"filename":"https://app.vigia.ao/assets/main.a1b2c3d4.js","function":"loadRoute","lineno":1,"colno":4421,"in_app":true}]}}]},"contexts":{"browser":{"name":"Chrome","version":"131.0"},"os":{"name":"Android","version":"14"}}}`,
+			// Python sentry-sdk
+			`{"platform":"python","level":"error","release":"billing@1.4.2","tags":{"framework":"fastapi"},"exception":{"values":[{"type":"IntegrityError","value":"duplicate key value violates unique constraint","stacktrace":{"frames":[{"module":"billing.repo","function":"create_invoice","lineno":142,"in_app":true,"context_line":"await session.commit()"}]}}]}}`,
+			// Go sentry-go
+			`{"platform":"go","level":"error","release":"worker@2.0.0","tags":{"go_version":"1.27.4"},"exception":{"values":[{"type":"*net.OpError","value":"dial tcp 10.0.1.5:5432: i/o timeout","stacktrace":{"frames":[{"module":"github.com/acme/worker/db","function":"Connect","lineno":51,"in_app":true}]}}]}}`,
+			// Java io.sentry
+			`{"platform":"java","level":"error","release":"ledger@3.0.1","tags":{"jvm":"21"},"exception":{"values":[{"type":"java.lang.NullPointerException","value":"Cannot invoke String.trim()","stacktrace":{"frames":[{"module":"ao.vigia.ledger.AccountService","function":"normalize","lineno":77,"in_app":true}]}}]}}`,
+			// PHP sentry-laravel
+			`{"platform":"php","level":"error","release":"shop@1.9.0","tags":{"php":"8.3"},"exception":{"values":[{"type":"Illuminate\\Database\\QueryException","value":"SQLSTATE[40001]: Serialization failure","stacktrace":{"frames":[{"filename":"/var/www/app/Services/OrderService.php","function":"placeOrder","lineno":210,"in_app":true}]}}]}}`,
+			// .NET Sentry.AspNetCore
+			`{"platform":"csharp","level":"error","release":"erp@4.2.0","tags":{"dotnet":"9.0"},"exception":{"values":[{"type":"System.InvalidOperationException","value":"Sequence contains no elements","stacktrace":{"frames":[{"module":"Erp.Controllers.InvoiceController","function":"GetLatest","lineno":64,"in_app":true}]}}]}}`,
+		}
+
+		// Insert 140 realistic events (20 rounds x 7 SDKs) into today's chunk.
+		const rounds = 20
+		totalInserted := 0
+		for r := range rounds {
+			for idx, fx := range sdkFixtures {
+				totalInserted++
+				evID := fmt.Sprintf("3%031x", r*100+idx+1)
+				_, err := svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+					OrganizationID: orgA.String(),
+					ProjectID:      projA.String(),
+					Environment:    "production",
+					EventID:        evID,
+					ReceivedAt:     now.Add(time.Duration(totalInserted) * time.Millisecond),
+					Payload:        json.RawMessage(fx),
+				})
+				if err != nil {
+					t.Fatalf("insert fixture %d: %v", totalInserted, err)
+				}
+			}
+		}
+
+		var totalBytes, rowCount int64
+		err := adminPool.QueryRow(ctx, `
+			SELECT pg_total_relation_size('public.issue_events') +
+			       COALESCE((SELECT sum(pg_total_relation_size((chunk_schema || '.' || chunk_name)::regclass))
+			                 FROM timescaledb_information.chunks
+			                 WHERE hypertable_name = 'issue_events'), 0),
+			       (SELECT count(*) FROM public.issue_events)
+		`).Scan(&totalBytes, &rowCount)
+		if err != nil {
+			t.Fatalf("measure disk size: %v", err)
+		}
+		bytesPerEvent := float64(totalBytes) / float64(rowCount)
+		proj5MGB := (bytesPerEvent * 5_000_000) / (1024 * 1024 * 1024)
+		t.Logf("ADR-003 §6.3 Disk Measurement (TOAST LZ4, 7 SDK fixtures): rows=%d total_bytes=%d bytes_per_event=%.1f projected_5M_events_GB=%.2f",
+			rowCount, totalBytes, bytesPerEvent, proj5MGB)
+	})
+}

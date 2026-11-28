@@ -1,0 +1,601 @@
+package issues
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Yhanko/vigia/internal/modules/ingestion"
+	"github.com/Yhanko/vigia/internal/modules/organizations"
+	"github.com/Yhanko/vigia/internal/platform/clock"
+	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/database/sqlcgen"
+)
+
+const (
+	defaultPageLimit = 50
+	maxPageLimit     = 100
+)
+
+// Authorizer checks tenant RBAC permissions inside WithTenantTx.
+type Authorizer interface {
+	Authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) (string, error)
+}
+
+// Issue is the domain representation of a grouped error issue.
+type Issue struct {
+	ID                    string
+	OrganizationID        string
+	ProjectID             string
+	GroupingVersion       string
+	Title                 string
+	Culprit               string
+	Level                 string
+	Status                string
+	AssignedTo            *string
+	FirstSeen             time.Time
+	LastSeen              time.Time
+	ResolvedAt            *time.Time
+	EventCount            int64
+	AffectedUsersEstimate int64
+	LastEnvironment       string
+	LastRelease           string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+// ProcessResult reports the outcome of processing a single error event.
+type ProcessResult struct {
+	IssueID   string
+	EventID   string
+	Duplicate bool
+	Regressed bool
+}
+
+// ListIssuesFilter defines query filters and cursor pagination for ListIssues.
+type ListIssuesFilter struct {
+	ProjectID      string
+	Status         string
+	Environment    string
+	Release        string
+	Level          string
+	Search         string
+	CursorLastSeen *time.Time
+	CursorID       string
+	Limit          int
+}
+
+// RetentionReport summarizes rows/chunks removed during a retention sweep.
+type RetentionReport struct {
+	DroppedEventChunks int32
+	DeletedEventIDs    int64
+	DeletedIssues      int64
+	DeletedUsage       int64
+	DeletedSessions    int64
+	DeletedUserTokens  int64
+	DeletedAuditLogs   int64
+}
+
+// Service implements error event processing, grouping, issue lifecycle,
+// tenant-scoped reads, deletion, and retention sweeps (TASKS 2.3).
+type Service struct {
+	pool       *pgxpool.Pool
+	q          *sqlcgen.Queries
+	eventStore EventStore
+	authz      Authorizer
+	clk        clock.Clock
+	logger     *slog.Logger
+}
+
+// ServiceConfig holds explicit dependencies for the issues Service.
+type ServiceConfig struct {
+	Pool       *pgxpool.Pool
+	EventStore EventStore
+	Authorizer Authorizer
+	Clock      clock.Clock
+	Logger     *slog.Logger
+}
+
+// NewService constructs an issues Service.
+func NewService(cfg ServiceConfig) (*Service, error) {
+	if cfg.Pool == nil {
+		return nil, errors.New("issues: pgx pool is required")
+	}
+	q := sqlcgen.New(cfg.Pool)
+	es := cfg.EventStore
+	if es == nil {
+		es = NewPostgresEventStore(q)
+	}
+	clk := cfg.Clock
+	if clk == nil {
+		clk = clock.System{}
+	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{
+		pool:       cfg.Pool,
+		q:          q,
+		eventStore: es,
+		authz:      cfg.Authorizer,
+		clk:        clk,
+		logger:     logger,
+	}, nil
+}
+
+// ProcessErrorEvent durably deduplicates, groups (v1), upserts the issue
+// (with resolved -> regressed transition), and stores the event in a single
+// WithTenantTx transaction. Strictly idempotent on repeated execution.
+func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessErrorEventArgs) (ProcessResult, error) {
+	tid, err := database.ParseTenantID(args.OrganizationID)
+	if err != nil {
+		return ProcessResult{}, fmt.Errorf("%w: invalid organization_id", ErrInvalidInput)
+	}
+	orgUUID, err := parseUUID(args.OrganizationID)
+	if err != nil {
+		return ProcessResult{}, ErrInvalidInput
+	}
+	projUUID, err := parseUUID(args.ProjectID)
+	if err != nil {
+		return ProcessResult{}, ErrInvalidInput
+	}
+	if len(args.EventID) != 32 {
+		return ProcessResult{}, fmt.Errorf("%w: invalid event_id", ErrInvalidInput)
+	}
+
+	receivedAt := args.ReceivedAt.UTC()
+	if receivedAt.IsZero() {
+		receivedAt = s.clk.Now().UTC()
+	}
+	env := strings.TrimSpace(args.Environment)
+	if env == "" {
+		env = "production"
+	}
+
+	grp := ComputeGrouping(args.Payload, receivedAt)
+	tagsJSON, _ := json.Marshal(grp.Tags)
+
+	var userInc int64
+	if grp.HasUser {
+		userInc = 1
+	}
+
+	var res ProcessResult
+	res.EventID = args.EventID
+
+	err = database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+
+		// 1. Durable dedup inside the same transaction (ADR-003 §3.4).
+		_, dErr := qtx.InsertIssueEventDedupID(ctx, sqlcgen.InsertIssueEventDedupIDParams{
+			OrganizationID: orgUUID,
+			ProjectID:      projUUID,
+			EventID:        args.EventID,
+			ReceivedAt:     pgtype.Timestamptz{Time: receivedAt, Valid: true},
+		})
+		if errors.Is(dErr, pgx.ErrNoRows) {
+			res.Duplicate = true
+			return nil
+		}
+		if dErr != nil {
+			return fmt.Errorf("dedup event id: %w", dErr)
+		}
+
+		// 2. Upsert issue atomically (handles regression resolved -> regressed; ignored stays ignored).
+		newIssueUUID := newPgUUID()
+		issRow, uErr := qtx.UpsertIssue(ctx, sqlcgen.UpsertIssueParams{
+			ID:                    newIssueUUID,
+			OrganizationID:        orgUUID,
+			ProjectID:             projUUID,
+			Fingerprint:           grp.Fingerprint[:],
+			GroupingVersion:       grp.GroupingVersion,
+			Title:                 grp.Title,
+			Culprit:               grp.Culprit,
+			Level:                 grp.Level,
+			FirstSeen:             pgtype.Timestamptz{Time: receivedAt, Valid: true},
+			LastSeen:              pgtype.Timestamptz{Time: receivedAt, Valid: true},
+			AffectedUsersEstimate: userInc,
+			LastEnvironment:       env,
+			LastRelease:           grp.Release,
+		})
+		if uErr != nil {
+			return fmt.Errorf("upsert issue: %w", uErr)
+		}
+
+		// 3. Persist event via EventStore interface (ADR-003 §3.7).
+		if err := s.eventStore.InsertTx(ctx, tx, InsertEventParams{
+			ID:             newPgUUID(),
+			OrganizationID: orgUUID,
+			ProjectID:      projUUID,
+			IssueID:        issRow.ID,
+			EventID:        args.EventID,
+			Environment:    env,
+			Release:        grp.Release,
+			Level:          grp.Level,
+			ReceivedAt:     receivedAt,
+			OccurredAt:     grp.OccurredAt,
+			Tags:           tagsJSON,
+			Payload:        args.Payload,
+		}); err != nil {
+			return fmt.Errorf("insert issue event: %w", err)
+		}
+
+		res.IssueID = issRow.ID.String()
+		res.Regressed = issRow.Status == "regressed"
+		return nil
+	})
+	return res, err
+}
+
+// ListIssues lists issues in a project with filters and cursor pagination.
+func (s *Service) ListIssues(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, f ListIssuesFilter) ([]Issue, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	projUUID, err := parseUUID(f.ProjectID)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	limit := f.Limit
+	if limit <= 0 || limit > maxPageLimit {
+		limit = defaultPageLimit
+	}
+
+	params := sqlcgen.ListProjectIssuesParams{
+		OrganizationID: orgUUID,
+		ProjectID:      projUUID,
+		Status:         nullString(f.Status),
+		Environment:    nullString(f.Environment),
+		Release:        nullString(f.Release),
+		Level:          nullString(f.Level),
+		Search:         nullString(f.Search),
+		PageLimit:      int32(limit), //nolint:gosec // bounded <= 100
+	}
+	if f.CursorLastSeen != nil && f.CursorID != "" {
+		cid, cErr := parseUUID(f.CursorID)
+		if cErr != nil {
+			return nil, ErrInvalidInput
+		}
+		params.CursorLastSeen = pgtype.Timestamptz{Time: f.CursorLastSeen.UTC(), Valid: true}
+		params.CursorID = cid
+	}
+
+	var rows []sqlcgen.Issue
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		var qErr error
+		rows, qErr = s.q.WithTx(tx).ListProjectIssues(ctx, params)
+		return qErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Issue, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, mapIssue(r))
+	}
+	return out, nil
+}
+
+// GetIssue returns a single issue by ID (404 cross-tenant).
+func (s *Service) GetIssue(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID string) (Issue, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return Issue{}, err
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return Issue{}, ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return Issue{}, ErrInvalidInput
+	}
+
+	var row sqlcgen.Issue
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		var qErr error
+		row, qErr = s.q.WithTx(tx).GetIssueByID(ctx, sqlcgen.GetIssueByIDParams{
+			OrganizationID: orgUUID,
+			ID:             issUUID,
+		})
+		if errors.Is(qErr, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return qErr
+	})
+	if err != nil {
+		return Issue{}, err
+	}
+	return mapIssue(row), nil
+}
+
+// ListIssueEvents returns cursor-paginated events for an issue via EventStore.
+func (s *Service) ListIssueEvents(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID string, cursorReceivedAt *time.Time, cursorID string, limit int) ([]IssueEvent, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	if limit <= 0 || limit > maxPageLimit {
+		limit = defaultPageLimit
+	}
+
+	var curUUIDPtr *pgtype.UUID
+	if cursorReceivedAt != nil && cursorID != "" {
+		cid, cErr := parseUUID(cursorID)
+		if cErr != nil {
+			return nil, ErrInvalidInput
+		}
+		curUUIDPtr = &cid
+	}
+
+	var events []IssueEvent
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		// Verify issue exists in this tenant (returns 404 cross-tenant).
+		if _, qErr := s.q.WithTx(tx).GetIssueByID(ctx, sqlcgen.GetIssueByIDParams{
+			OrganizationID: orgUUID,
+			ID:             issUUID,
+		}); qErr != nil {
+			if errors.Is(qErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return qErr
+		}
+		var lErr error
+		events, lErr = s.eventStore.ListByIssueTx(ctx, tx, ListEventsFilter{
+			OrganizationID:   orgUUID,
+			IssueID:          issUUID,
+			CursorReceivedAt: cursorReceivedAt,
+			CursorID:         curUUIDPtr,
+			Limit:            int32(limit), //nolint:gosec // bounded <= 100
+		})
+		return lErr
+	})
+	return events, err
+}
+
+// UpdateStatus transitions an issue to resolved, ignored, or unresolved.
+func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, status string) (Issue, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return Issue{}, err
+	}
+	switch status {
+	case "resolved", "ignored", "unresolved":
+	default:
+		return Issue{}, ErrInvalidInput
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return Issue{}, ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return Issue{}, ErrInvalidInput
+	}
+
+	now := s.clk.Now().UTC()
+	var resolvedAt pgtype.Timestamptz
+	if status == "resolved" {
+		resolvedAt = pgtype.Timestamptz{Time: now, Valid: true}
+	}
+
+	var row sqlcgen.Issue
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		var qErr error
+		row, qErr = s.q.WithTx(tx).UpdateIssueStatus(ctx, sqlcgen.UpdateIssueStatusParams{
+			OrganizationID: orgUUID,
+			ID:             issUUID,
+			Status:         status,
+			ResolvedAt:     resolvedAt,
+			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if errors.Is(qErr, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return qErr
+	})
+	if err != nil {
+		return Issue{}, err
+	}
+	return mapIssue(row), nil
+}
+
+// Assign assigns (or unassigns when assigneeUserID == "") an issue to a user.
+func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, assigneeUserID string) (Issue, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return Issue{}, err
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return Issue{}, ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return Issue{}, ErrInvalidInput
+	}
+	var assigneeUUID pgtype.UUID
+	if strings.TrimSpace(assigneeUserID) != "" {
+		assigneeUUID, err = parseUUID(assigneeUserID)
+		if err != nil {
+			return Issue{}, ErrInvalidInput
+		}
+	}
+
+	now := s.clk.Now().UTC()
+	var row sqlcgen.Issue
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		var qErr error
+		row, qErr = s.q.WithTx(tx).AssignIssue(ctx, sqlcgen.AssignIssueParams{
+			OrganizationID: orgUUID,
+			ID:             issUUID,
+			AssignedTo:     assigneeUUID,
+			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if errors.Is(qErr, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return qErr
+	})
+	if err != nil {
+		return Issue{}, err
+	}
+	return mapIssue(row), nil
+}
+
+// DeleteIssue immediately deletes an issue and all of its events via EventStore
+// (data subject erasure / ADR-009 §3.5).
+func (s *Service) DeleteIssue(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID string) error {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectDelete); err != nil {
+		return err
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return ErrInvalidInput
+	}
+
+	return database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		if _, err := s.eventStore.DeleteByIssueTx(ctx, tx, orgUUID, issUUID); err != nil {
+			return err
+		}
+		if _, err := s.q.WithTx(tx).DeleteIssue(ctx, sqlcgen.DeleteIssueParams{
+			OrganizationID: orgUUID,
+			ID:             issUUID,
+		}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		return nil
+	})
+}
+
+// RunRetentionSweep executes ADR-009 §3.5 retention policies:
+//   - drop_chunks on issue_events older than 30 days
+//   - batch delete (<= 5000) of issue_event_ids (7d), issues (90d), usage_aggregates (13m),
+//     sessions (30d), user_tokens (7d), and audit_logs (400d via SECURITY DEFINER).
+func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error) {
+	now := s.clk.Now().UTC()
+	var rep RetentionReport
+
+	dropped, err := s.eventStore.DropOldChunks(ctx, now.Add(-30*24*time.Hour))
+	if err != nil {
+		return rep, fmt.Errorf("drop old issue_event chunks: %w", err)
+	}
+	rep.DroppedEventChunks = dropped
+
+	batch, err := s.q.PurgeRetentionBatch(ctx, sqlcgen.PurgeRetentionBatchParams{
+		RefNow:     pgtype.Timestamptz{Time: now, Valid: true},
+		BatchLimit: 5000,
+	})
+	if err != nil {
+		return rep, fmt.Errorf("purge retention batch: %w", err)
+	}
+	rep.DeletedEventIDs = batch.DeletedEventIds
+	rep.DeletedIssues = batch.DeletedIssues
+	rep.DeletedUsage = batch.DeletedUsage
+	rep.DeletedSessions = batch.DeletedSessions
+	rep.DeletedUserTokens = batch.DeletedUserTokens
+
+	auditDel, err := s.q.PurgeAuditLogs(ctx, 5000)
+	if err != nil {
+		return rep, fmt.Errorf("purge audit logs: %w", err)
+	}
+	rep.DeletedAuditLogs = auditDel
+	return rep, nil
+}
+
+func (s *Service) authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) error {
+	if s.authz == nil {
+		return ErrForbidden
+	}
+	_, err := s.authz.Authorize(ctx, tenantID, actor, perm)
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, organizations.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, organizations.ErrMFASetupRequired):
+		return ErrMFARequired
+	case errors.Is(err, organizations.ErrForbidden):
+		return ErrForbidden
+	default:
+		return err
+	}
+}
+
+func mapIssue(r sqlcgen.Issue) Issue {
+	out := Issue{
+		ID:                    r.ID.String(),
+		OrganizationID:        r.OrganizationID.String(),
+		ProjectID:             r.ProjectID.String(),
+		GroupingVersion:       r.GroupingVersion,
+		Title:                 r.Title,
+		Culprit:               r.Culprit,
+		Level:                 r.Level,
+		Status:                r.Status,
+		FirstSeen:             r.FirstSeen.Time.UTC(),
+		LastSeen:              r.LastSeen.Time.UTC(),
+		EventCount:            r.EventCount,
+		AffectedUsersEstimate: r.AffectedUsersEstimate,
+		LastEnvironment:       r.LastEnvironment,
+		LastRelease:           r.LastRelease,
+		CreatedAt:             r.CreatedAt.Time.UTC(),
+		UpdatedAt:             r.UpdatedAt.Time.UTC(),
+	}
+	if r.AssignedTo.Valid {
+		s := r.AssignedTo.String()
+		out.AssignedTo = &s
+	}
+	if r.ResolvedAt.Valid {
+		t := r.ResolvedAt.Time.UTC()
+		out.ResolvedAt = &t
+	}
+	return out
+}
+
+func parseUUID(s string) (pgtype.UUID, error) {
+	var u pgtype.UUID
+	if err := u.Scan(strings.TrimSpace(s)); err != nil {
+		return pgtype.UUID{}, err
+	}
+	return u, nil
+}
+
+func newPgUUID() pgtype.UUID {
+	var u pgtype.UUID
+	_ = u.Scan(uuid.NewString())
+	return u
+}
+
+func nullString(s string) *string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	return &s
+}

@@ -25,6 +25,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/identity/password"
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
+	"github.com/Yhanko/vigia/internal/modules/issues"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
@@ -996,31 +997,53 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		periodicJobs []*river.PeriodicJob
 		rdb          *redis.Client
 	)
-	if role == jobs.RoleWorker && cfg.RedisAddr != "" {
-		rdb, err = queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
-		if err != nil {
-			return err
-		}
-		defer rdb.Close()
+	if role == jobs.RoleWorker {
+		workers = river.NewWorkers()
 
-		quotaSvc, err := quotas.NewService(quotas.ServiceConfig{
+		// Register error event processor (CTO #42, TASKS 2.3) and daily retention sweep (ADR-009 §3.5).
+		issueSvc, err := issues.NewService(issues.ServiceConfig{
 			Pool:   pool,
-			Redis:  rdb,
 			Clock:  clock.System{},
 			Logger: logger,
 		})
 		if err != nil {
 			return err
 		}
-		workers = river.NewWorkers()
-		river.AddWorker(workers, quotas.NewFlushUsageWorker(quotaSvc))
+		river.AddWorker(workers, issues.NewProcessErrorEventWorker(issueSvc))
+		river.AddWorker(workers, issues.NewRetentionSweepWorker(issueSvc))
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
-			river.PeriodicInterval(time.Minute),
+			river.PeriodicInterval(24*time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {
-				return quotas.FlushUsageArgs{}, nil
+				return issues.RetentionSweepArgs{}, nil
 			},
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))
+
+		if cfg.RedisAddr != "" {
+			rdb, err = queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
+			if err != nil {
+				return err
+			}
+			defer rdb.Close()
+
+			quotaSvc, err := quotas.NewService(quotas.ServiceConfig{
+				Pool:   pool,
+				Redis:  rdb,
+				Clock:  clock.System{},
+				Logger: logger,
+			})
+			if err != nil {
+				return err
+			}
+			river.AddWorker(workers, quotas.NewFlushUsageWorker(quotaSvc))
+			periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return quotas.FlushUsageArgs{}, nil
+				},
+				&river.PeriodicJobOpts{RunOnStart: false},
+			))
+		}
 	}
 
 	var metrics jobs.Metrics
