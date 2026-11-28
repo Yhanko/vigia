@@ -59,6 +59,55 @@ func (ns NullRiverJobState) Value() (driver.Value, error) {
 	return string(ns.RiverJobState), nil
 }
 
+type AlertDispatch struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	TriggerType       string             `json:"trigger_type"`
+	DestinationKey    string             `json:"destination_key"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	EventCount        int64              `json:"event_count"`
+	Payload           []byte             `json:"payload"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type AlertRule struct {
+	ID                   pgtype.UUID        `json:"id"`
+	OrganizationID       pgtype.UUID        `json:"organization_id"`
+	ProjectID            pgtype.UUID        `json:"project_id"`
+	Name                 string             `json:"name"`
+	RuleType             string             `json:"rule_type"`
+	SpikeScope           string             `json:"spike_scope"`
+	Environment          *string            `json:"environment"`
+	MinLevel             string             `json:"min_level"`
+	Tags                 []byte             `json:"tags"`
+	Threshold            int32              `json:"threshold"`
+	WindowMinutes        int32              `json:"window_minutes"`
+	CooldownMinutes      int32              `json:"cooldown_minutes"`
+	DigestMinutes        int32              `json:"digest_minutes"`
+	TargetKind           string             `json:"target_kind"`
+	NotificationPolicyID pgtype.UUID        `json:"notification_policy_id"`
+	Enabled              bool               `json:"enabled"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AlertRuleState struct {
+	OrganizationID     pgtype.UUID        `json:"organization_id"`
+	AlertRuleID        pgtype.UUID        `json:"alert_rule_id"`
+	ScopeKey           string             `json:"scope_key"`
+	LastNotifiedAt     pgtype.Timestamptz `json:"last_notified_at"`
+	CooldownUntil      pgtype.Timestamptz `json:"cooldown_until"`
+	DigestPendingCount int64              `json:"digest_pending_count"`
+	DigestWindowEndsAt pgtype.Timestamptz `json:"digest_window_ends_at"`
+	LastEvaluatedAt    pgtype.Timestamptz `json:"last_evaluated_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ApiCredential struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
