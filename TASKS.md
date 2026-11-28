@@ -417,7 +417,7 @@
 - [ ] Histórico de entregas visível na UI (enviado/falhado/suprimido e motivo redigido)
 - [ ] Testes de falha simulada (provider em baixo, 429, timeout), retries, DLQ e idempotência (nenhum duplicado após retry)
 
-### 2.7 Canais: Email, Telegram e WhatsApp
+### 2.7 Canais: Email, Telegram e WhatsApp *(`[~]` adaptadores feitos; faltam os efeitos dos eventos e a API: CTO #65, #66, #68)*
 **Email**
 - [ ] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques
 - [ ] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio)
@@ -454,7 +454,7 @@
 - [ ] Ecrã "a aguardar o primeiro evento" que detecta o primeiro erro recebido (polling)
 - [ ] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir
 - [ ] Alertas: regras por projecto, teste de regra
-- [ ] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas
+- [ ] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas *(o ecrã existe mas usa só estado local, sem API: CTO #66)*
 - [ ] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez)
 - [ ] Uso e quotas da organização; audit log
 - [ ] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI

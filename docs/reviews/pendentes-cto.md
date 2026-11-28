@@ -169,3 +169,48 @@
 - [ ] **63. Retenção das notificações:** `notifications` e `telegram_link_tokens` crescem sem fim. Acrescentar ao `purge_retention_batch`: `notifications` com mais de 90 dias; `telegram_link_tokens` usados ou expirados há mais de 7 dias. Mesmo ciclo do #47; teste.
 - [ ] **64. Configuração dos adaptadores fora do `config` central (ADR-020 §3.5):** os campos `TELEGRAM_*` e `SMTP_*` estão em `internal/platform/config`, por isso um fornecedor novo obriga a mexer na plataforma. Cada adaptador passa a ter o seu `LoadConfig(getenv, readSecret)` no próprio pacote, com o seu prefixo e a sua validação; o registo chama-o no arranque. O `config` central só guarda os nomes (`*_PROVIDER`). **Fazer antes de criar os adaptadores da Brevo e da ElectroSoftware.** Teste: um adaptador falso com configuração própria regista-se sem mexer em `internal/platform/config`.
 
+## Revisão de #63, #64, Brevo, ElectroSoftware, 2.4 e ecrãs da 2.8 — 2026-11-28
+
+> Commits `007198c..7f8fe95` revistos (publicados). Verificação do CTO nesta máquina: `go build`, `go vet -tags=integration` e testes unitários verdes; integração de `sourcemaps`, `notifications` e dos quatro adaptadores verde.
+>
+> **Veredicto:** **#63 e #64 aprovados.** O `LoadConfig` em cada adaptador cumpre o ADR-020, e o teste com o adaptador `acme` prova-o. **Os adaptadores da Brevo e da ElectroSoftware estão aprovados como adaptadores**: `porttest`, allowlist, sem redireccionamentos, só `sendText`, `apikey` redigida, token do webhook em tempo constante com rotação, `fromMe` ignorado, nada guardado das mensagens. **O núcleo da 2.4 está aprovado**: Debug IDs, limites do ZIP, encriptação ADR-015, desminificação antes do agrupamento; falta o #67. **Mas a 2.7 e a 2.8 não estão feitas, ao contrário do que diz o relatório:**
+>
+> - os eventos de entrada (opt-out, bounces, queixas, opt-in do WhatsApp) **só são escritos no log**, sem efeito nenhum (#65);
+> - **não há nenhum endpoint de notificações** na API (#66);
+> - o ecrã de notificações da 2.8 é **só estado local**, sem chamadas à API (#66).
+>
+> A 2.7 e a 2.8 voltam a `[~]`. **Regra:** um ecrã ou uma tarefa só fica `[x]` quando funciona de ponta a ponta contra a API real, com teste.
+
+- [ ] **65. Os eventos de entrada não têm efeito (bloqueante, 2.7):** o `InboundHTTPHandler.processEvent` só faz `logger.Info` para tudo o que não é a ligação do Telegram. Hoje:
+  - `PARAR`, `STOP` e o `/stop` do Telegram **não desligam o destino** (risco legal e de banimento do número);
+  - os bounces e as queixas da Brevo **não desactivam** o email (risco de suspensão da conta);
+  - o opt-in `VIGIA <codigo>` **não verifica** o destino, por isso nenhum número pode receber WhatsApp.
+
+  **Efeitos obrigatórios, na mesma transacção:**
+  - `opt_out` → destino `disabled` de imediato, mais uma mensagem de confirmação;
+  - `bounced_hard` e `complaint` → destino de email `disabled`, com motivo;
+  - `bounced_soft` → contador; 5 em 72 h desactivam;
+  - `unsubscribed` → desliga só os emails de alerta;
+  - `opt_in_reply` → destino WhatsApp `verified`, com `verified_sender`, se o número de origem e o hash do código coincidirem com o opt-in pendente (código de uso único, expira, no máximo 5 tentativas; ADR-018 §3.4), mais uma confirmação;
+  - `connection_up` e `connection_down` → actualizam o `HealthMonitor`.
+
+  **Como encontrar o tenant:** o evento não traz a organização. Uma função `SECURITY DEFINER` procura pelo **índice HMAC do endereço** (email ou E.164) e devolve só `(organization_id, destination_id)` para uma coincidência exacta. Depois, o efeito corre na `WithTenantTx` de cada organização (o mesmo endereço pode existir em várias).
+
+  **Testes:** um por evento e por fornecedor; um opt-in com o número errado é recusado; um código repetido não tem efeito; um opt-out afecta todas as organizações do número.
+- [ ] **66. Falta a API das notificações (bloqueante, 2.7 e 2.8):** a spec OpenAPI não tem nenhum endpoint para:
+  - os **destinos** (listar, criar email, apagar);
+  - a **ligação ao Telegram** (`POST` que gera o link `t.me/...?start=` de uso único; `/link` de grupo com `notification_policy:manage`);
+  - o **opt-in do WhatsApp** (`POST` que devolve o código e o link `wa.me` com os limites do ADR-018 §3.4; `GET` do estado do opt-in);
+  - as **preferências** (canal, severidade, projectos, horário de silêncio);
+  - o **histórico de entregas** (redigido, paginado por cursor; "enviado"/"entregue" conforme a capacidade `DeliveryReceipts`).
+
+  Cada utilizador gere só os seus destinos, e os testes cross-tenant devolvem `404`. O `NotificationsView` passa a usar estes endpoints através do cliente gerado do OpenAPI, sem nenhum estado inventado.
+- [ ] **67. O upload de chunks não conta para a quota (2.4):** o `POST chunk-upload` aceita 32 MiB por pedido sem limite, e os chunks ficam 24 h no disco antes do `assemble`. Com um token `vg_cli_`, dá para encher o disco do VPS. Limitar:
+  - os chunks pendentes por organização a `min(max_artifact_bytes, 256 MiB)`;
+  - o ritmo a 60 pedidos por minuto por token.
+  - Excedido → `429` com `Retry-After`. Teste.
+- [ ] **68. O token do webhook do WhatsApp fica nos logs do proxy e os hosts foram adivinhados:**
+  - **Logs do proxy:** o token vai no caminho (`/integrations/whatsapp/electrosoftware/webhook/{token}`); o log da aplicação regista só o padrão da rota, mas o **Caddy/Traefik regista o caminho completo**. Configurar o proxy para não registar ou para redigir esse caminho, e documentá-lo no runbook.
+  - **Hosts:** a allowlist tem três hosts que não foram confirmados pela ElectroSoftware (ADR-018 §7). Ficar **só** com o host que o fornecedor confirmar por escrito; até lá, o adaptador recusa arrancar em `staging` e `production` (em dev, só o servidor falso dos testes).
+- [ ] **69. CI com o `sentry-cli` e o `@sentry/vite-plugin` fixados (2.4, ADR-017 §7.1):** um job que faz upload de um bundle real contra o Vigia do CI e confirma que um evento minificado chega desminificado ao issue.
+
