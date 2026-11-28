@@ -530,6 +530,7 @@ func runAPI() error {
 						if smHandler, hErr := sourcemaps.NewHandler(sourcemaps.HandlerConfig{
 							Service:        smSvc,
 							Auth:           credSvc,
+							Limiter:        limiter,
 							PublicBaseURL:  cfg.AppURL,
 							TrustedProxies: cfg.TrustedProxies,
 							Logger:         logger,

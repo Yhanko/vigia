@@ -62,6 +62,11 @@ SELECT COALESCE(SUM(size_bytes), 0)::bigint AS total_bytes
 FROM sourcemap_artifacts
 WHERE organization_id = $1;
 
+-- name: SumOrganizationPendingChunkBytes :one
+SELECT COALESCE(SUM(size_bytes), 0)::bigint AS total_bytes
+FROM artifact_chunks
+WHERE organization_id = $1;
+
 -- name: GetOrganizationMaxArtifactBytes :one
 SELECT p.max_artifact_bytes
 FROM organizations o

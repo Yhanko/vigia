@@ -31,6 +31,9 @@ import (
 const (
 	// DeminifyBudget is the hard 500ms per-event budget mandated by ADR-017 §7.4.
 	DeminifyBudget = 500 * time.Millisecond
+	// MaxPendingChunkBytes caps total pending (unexpired) chunks per organization
+	// to min(plan.max_artifact_bytes, 256 MiB) (CTO #67).
+	MaxPendingChunkBytes int64 = 256 << 20
 )
 
 // SecretCipher encrypts and decrypts source map blobs at rest using ADR-015
@@ -149,19 +152,52 @@ func (s *Service) StoreChunk(ctx context.Context, tenantID database.TenantID, ex
 	if err != nil {
 		return "", err
 	}
-	objKey := fmt.Sprintf("org/%s/chunks/%s", tenantID.String(), actualSHA1)
-	enc, err := s.cipher.Encrypt(crypto.Scope{
-		OwnerType: "org",
-		OwnerID:   tenantID.String(),
-		Table:     "artifact_chunks",
-		Column:    "blob",
-		RecordID:  scopeRecordUUID(actualSHA1),
-	}, raw)
+
+	// CTO #67: enforce pending chunk quota = min(plan.max_artifact_bytes, 256 MiB)
+	// BEFORE writing anything to ObjectStore to prevent VPS disk exhaustion.
+	var alreadyExists bool
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+		if _, gErr := qtx.GetArtifactChunk(ctx, sqlcgen.GetArtifactChunkParams{
+			OrganizationID: orgUUID,
+			Sha1:           actualSHA1,
+		}); gErr == nil {
+			alreadyExists = true
+			return nil
+		}
+		maxArtifactBytes, mErr := qtx.GetOrganizationMaxArtifactBytes(ctx, orgUUID)
+		if mErr != nil {
+			return fmt.Errorf("get max artifact bytes: %w", mErr)
+		}
+		pendingLimit := min(maxArtifactBytes, MaxPendingChunkBytes)
+		pendingBytes, sErr := qtx.SumOrganizationPendingChunkBytes(ctx, orgUUID)
+		if sErr != nil {
+			return fmt.Errorf("sum pending chunk bytes: %w", sErr)
+		}
+		if pendingBytes+int64(len(raw)) > pendingLimit {
+			return ErrChunkQuotaExceeded
+		}
+		return nil
+	})
 	if err != nil {
-		return "", fmt.Errorf("encrypt chunk: %w", err)
+		return "", err
 	}
-	if err := s.store.Put(ctx, objKey, enc); err != nil {
-		return "", fmt.Errorf("put chunk: %w", err)
+
+	objKey := fmt.Sprintf("org/%s/chunks/%s", tenantID.String(), actualSHA1)
+	if !alreadyExists {
+		enc, encErr := s.cipher.Encrypt(crypto.Scope{
+			OwnerType: "org",
+			OwnerID:   tenantID.String(),
+			Table:     "artifact_chunks",
+			Column:    "blob",
+			RecordID:  scopeRecordUUID(actualSHA1),
+		}, raw)
+		if encErr != nil {
+			return "", fmt.Errorf("encrypt chunk: %w", encErr)
+		}
+		if putErr := s.store.Put(ctx, objKey, enc); putErr != nil {
+			return "", fmt.Errorf("put chunk: %w", putErr)
+		}
 	}
 	now := s.clk.Now().UTC()
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {

@@ -215,6 +215,19 @@ func (q *Queries) SumOrganizationArtifactBytes(ctx context.Context, organization
 	return total_bytes, err
 }
 
+const sumOrganizationPendingChunkBytes = `-- name: SumOrganizationPendingChunkBytes :one
+SELECT COALESCE(SUM(size_bytes), 0)::bigint AS total_bytes
+FROM artifact_chunks
+WHERE organization_id = $1
+`
+
+func (q *Queries) SumOrganizationPendingChunkBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, sumOrganizationPendingChunkBytes, organizationID)
+	var total_bytes int64
+	err := row.Scan(&total_bytes)
+	return total_bytes, err
+}
+
 const touchSourceMapArtifactLastUsed = `-- name: TouchSourceMapArtifactLastUsed :exec
 UPDATE sourcemap_artifacts
 SET last_used_at = $3

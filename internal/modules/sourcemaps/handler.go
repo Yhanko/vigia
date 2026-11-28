@@ -11,13 +11,16 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Yhanko/vigia/internal/modules/credentials"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
+	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 )
 
 const (
@@ -26,6 +29,10 @@ const (
 	chunkSizeBytes       = 8 << 20  // 8 MiB per chunk
 	maxChunkRequestBytes = 32 << 20 // 32 MiB per POST chunk-upload request
 	maxDirectZipBytes    = 50 << 20 // 50 MiB max direct ZIP upload
+
+	// ChunkUploadRateLimit and ChunkUploadRateWindow enforce 60 req/min per token (CTO #67).
+	ChunkUploadRateLimit  = 60
+	ChunkUploadRateWindow = time.Minute
 )
 
 // SecretAuthenticator validates vg_cli_ tokens (implemented by credentials.Service).
@@ -39,6 +46,7 @@ type SecretAuthenticator interface {
 type Handler struct {
 	svc            *Service
 	auth           SecretAuthenticator
+	limiter        ratelimit.Limiter
 	publicBaseURL  string
 	trustedProxies []netip.Prefix
 	logger         *slog.Logger
@@ -48,6 +56,7 @@ type Handler struct {
 type HandlerConfig struct {
 	Service        *Service
 	Auth           SecretAuthenticator
+	Limiter        ratelimit.Limiter
 	PublicBaseURL  string
 	TrustedProxies []netip.Prefix
 	Logger         *slog.Logger
@@ -68,6 +77,7 @@ func NewHandler(cfg HandlerConfig) (*Handler, error) {
 	return &Handler{
 		svc:            cfg.Service,
 		auth:           cfg.Auth,
+		limiter:        cfg.Limiter,
 		publicBaseURL:  strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/"),
 		trustedProxies: cfg.TrustedProxies,
 		logger:         logger,
@@ -151,9 +161,21 @@ func (h *Handler) handleGetChunkUpload(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handlePostChunkUpload(w http.ResponseWriter, r *http.Request) {
 	orgParam := chi.URLParam(r, "org")
-	_, tid, ok := h.authenticateCLI(w, r, orgParam, "")
+	cred, tid, ok := h.authenticateCLI(w, r, orgParam, "")
 	if !ok {
 		return
+	}
+
+	// CTO #67: rate limit chunk-upload to 60 req/min per token -> 429 with Retry-After.
+	if h.limiter != nil {
+		rlKey := "sourcemaps:chunk:" + cred.ID
+		res, rlErr := h.limiter.Allow(r.Context(), rlKey, ChunkUploadRateLimit, ChunkUploadRateWindow)
+		if rlErr == nil && !res.Allowed {
+			retrySecs := max(int(res.RetryAfter.Seconds()), 1)
+			w.Header().Set("Retry-After", strconv.Itoa(retrySecs))
+			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Chunk upload rate limit (60 req/min) exceeded.")
+			return
+		}
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxChunkRequestBytes)
@@ -200,6 +222,11 @@ func (h *Handler) handlePostChunkUpload(w http.ResponseWriter, r *http.Request) 
 		if _, sErr := h.svc.StoreChunk(r.Context(), tid, expectedSHA1, data); sErr != nil {
 			if errors.Is(sErr, ErrChunkHashMismatch) {
 				httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Chunk SHA-1 mismatch.")
+				return
+			}
+			if errors.Is(sErr, ErrChunkQuotaExceeded) {
+				w.Header().Set("Retry-After", "3600")
+				httpserver.WriteError(w, r, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Pending source map chunk storage quota exceeded.")
 				return
 			}
 			httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to store chunk.")

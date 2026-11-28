@@ -34,8 +34,42 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/objectstore/disk"
+	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 	"github.com/Yhanko/vigia/migrations"
 )
+
+type memLimiter struct {
+	counts map[string]int
+}
+
+func (m *memLimiter) Allow(_ context.Context, key string, limit int, window time.Duration) (ratelimit.Result, error) {
+	if m.counts == nil {
+		m.counts = make(map[string]int)
+	}
+	m.counts[key]++
+	if m.counts[key] > limit {
+		return ratelimit.Result{
+			Allowed:    false,
+			Limit:      limit,
+			Remaining:  0,
+			RetryAfter: window,
+		}, nil
+	}
+	return ratelimit.Result{
+		Allowed:   true,
+		Limit:     limit,
+		Remaining: limit - m.counts[key],
+	}, nil
+}
+
+func (m *memLimiter) Peek(_ context.Context, _ string, limit int, _ time.Duration) (ratelimit.Result, error) {
+	return ratelimit.Result{Allowed: true, Limit: limit, Remaining: limit}, nil
+}
+
+func (m *memLimiter) Reset(_ context.Context, key string) error {
+	delete(m.counts, key)
+	return nil
+}
 
 const timescaleImage = "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94"
 
@@ -150,9 +184,11 @@ func TestSourceMapsEndToEndADR017Sec7(t *testing.T) {
 			Scopes:         []string{sourcemaps.ScopeSourcemapsWrite},
 		},
 	}
+	chunkLimiter := &memLimiter{}
 	smHandler, err := sourcemaps.NewHandler(sourcemaps.HandlerConfig{
 		Service: smSvc,
 		Auth:    auth,
+		Limiter: chunkLimiter,
 	})
 	if err != nil {
 		t.Fatalf("sourcemaps.NewHandler: %v", err)
@@ -315,5 +351,44 @@ func TestSourceMapsEndToEndADR017Sec7(t *testing.T) {
 	}
 	if delSmaps != 1 {
 		t.Fatalf("expected 1 aged sourcemap deleted by retention, got %d", delSmaps)
+	}
+
+	// 8. CTO #67: pending chunk storage quota (min(max_artifact_bytes, 256 MiB)) + 60 req/min rate limit.
+	// 8a. Quota exceeded: lower orgA's plan max_artifact_bytes to 100 bytes and try uploading a 200-byte chunk.
+	if _, err := adminPool.Exec(ctx, `UPDATE plans SET max_artifact_bytes = 100 WHERE id = (SELECT plan FROM organizations WHERE id = $1)`, orgA); err != nil {
+		t.Fatalf("lower plan max_artifact_bytes: %v", err)
+	}
+	oversizeChunk := bytes.Repeat([]byte("A"), 200)
+	overSum := sha1.Sum(oversizeChunk) //nolint:gosec // Sentry chunk-upload SHA-1
+	overSHA1 := hex.EncodeToString(overSum[:])
+
+	var overBody bytes.Buffer
+	overMW := multipart.NewWriter(&overBody)
+	overPart, _ := overMW.CreateFormFile("file", overSHA1)
+	_, _ = overPart.Write(oversizeChunk)
+	_ = overMW.Close()
+
+	qReq := httptest.NewRequest(http.MethodPost, "/api/0/organizations/"+orgA.String()+"/chunk-upload/", &overBody)
+	qReq.Header.Set("Authorization", "Bearer "+cliToken)
+	qReq.Header.Set("Content-Type", overMW.FormDataContentType())
+	qRec := httptest.NewRecorder()
+	r.ServeHTTP(qRec, qReq)
+	if qRec.Code != http.StatusTooManyRequests || qRec.Header().Get("Retry-After") == "" {
+		t.Fatalf("CTO #67 chunk quota: expected 429 with Retry-After, got %d (Retry-After=%q, body=%s)", qRec.Code, qRec.Header().Get("Retry-After"), qRec.Body.String())
+	}
+	// Verify rejected chunk was NOT written to disk.
+	rejectedPath := filepath.Join(artifactsDir, "org", orgA.String(), "chunks", overSHA1)
+	if _, statErr := os.Stat(rejectedPath); !os.IsNotExist(statErr) {
+		t.Fatalf("CTO #67 chunk quota: rejected chunk must NOT be stored on disk (%s)", rejectedPath)
+	}
+
+	// 8b. Rate limit: 60 req/min per token -> 61st request returns 429 with Retry-After.
+	chunkLimiter.counts["sourcemaps:chunk:"+auth.cred.ID] = sourcemaps.ChunkUploadRateLimit
+	rlReq := httptest.NewRequest(http.MethodPost, "/api/0/organizations/"+orgA.String()+"/chunk-upload/", strings.NewReader(""))
+	rlReq.Header.Set("Authorization", "Bearer "+cliToken)
+	rlRec := httptest.NewRecorder()
+	r.ServeHTTP(rlRec, rlReq)
+	if rlRec.Code != http.StatusTooManyRequests || rlRec.Header().Get("Retry-After") == "" {
+		t.Fatalf("CTO #67 rate limit: expected 429 with Retry-After on 61st request, got %d (Retry-After=%q)", rlRec.Code, rlRec.Header().Get("Retry-After"))
 	}
 }

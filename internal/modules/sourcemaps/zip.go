@@ -32,6 +32,7 @@ var (
 	ErrUnsafeZipPath      = errors.New("sourcemaps: unsafe path or symlink in archive")
 	ErrInvalidZip         = errors.New("sourcemaps: invalid zip archive")
 	ErrQuotaExceeded      = errors.New("sourcemaps: organization artifact storage quota exceeded")
+	ErrChunkQuotaExceeded = errors.New("sourcemaps: organization pending chunk storage quota exceeded")
 	ErrChunkHashMismatch  = errors.New("sourcemaps: chunk SHA-1 mismatch")
 	ErrBundleHashMismatch = errors.New("sourcemaps: assembled bundle SHA-1 mismatch")
 )
