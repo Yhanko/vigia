@@ -33,6 +33,29 @@ type Authorizer interface {
 	Authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) (string, error)
 }
 
+// IssueAlertEvent carries issue-state transition facts to the alert evaluator
+// inside the same WithTenantTx (ADR-004 §3.3, TASKS 2.5).
+type IssueAlertEvent struct {
+	OrganizationID pgtype.UUID
+	ProjectID      pgtype.UUID
+	IssueID        pgtype.UUID
+	IssueTitle     string
+	IssueStatus    string
+	Environment    string
+	Level          string
+	Tags           map[string]string
+	IsNew          bool
+	Regressed      bool
+	EventCount     int64
+	OccurredAt     time.Time
+}
+
+// AlertEvaluator evaluates new_issue and regression alert rules inside the
+// caller's active WithTenantTx transaction.
+type AlertEvaluator interface {
+	EvaluateIssueAlertTx(ctx context.Context, tx pgx.Tx, ev IssueAlertEvent) error
+}
+
 // Issue is the domain representation of a grouped error issue.
 type Issue struct {
 	ID                    string
@@ -95,17 +118,19 @@ type Service struct {
 	q          *sqlcgen.Queries
 	eventStore EventStore
 	authz      Authorizer
+	alertEval  AlertEvaluator
 	clk        clock.Clock
 	logger     *slog.Logger
 }
 
 // ServiceConfig holds explicit dependencies for the issues Service.
 type ServiceConfig struct {
-	Pool       *pgxpool.Pool
-	EventStore EventStore
-	Authorizer Authorizer
-	Clock      clock.Clock
-	Logger     *slog.Logger
+	Pool           *pgxpool.Pool
+	EventStore     EventStore
+	Authorizer     Authorizer
+	AlertEvaluator AlertEvaluator
+	Clock          clock.Clock
+	Logger         *slog.Logger
 }
 
 // NewService constructs an issues Service.
@@ -131,6 +156,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		q:          q,
 		eventStore: es,
 		authz:      cfg.Authorizer,
+		alertEval:  cfg.AlertEvaluator,
 		clk:        clk,
 		logger:     logger,
 	}, nil
@@ -248,6 +274,26 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		res.IssueID = issRow.ID.String()
 		res.IsNew = issRow.IsNew
 		res.Regressed = !issRow.IsNew && prevStatus == "resolved" && issRow.Status == "regressed"
+
+		// 4. Evaluate new_issue / regression alert rules inside the SAME WithTenantTx (ADR-004 §3.3, TASKS 2.5).
+		if s.alertEval != nil && (res.IsNew || res.Regressed) {
+			if aErr := s.alertEval.EvaluateIssueAlertTx(ctx, tx, IssueAlertEvent{
+				OrganizationID: orgUUID,
+				ProjectID:      projUUID,
+				IssueID:        issRow.ID,
+				IssueTitle:     issRow.Title,
+				IssueStatus:    issRow.Status,
+				Environment:    env,
+				Level:          grp.Level,
+				Tags:           grp.Tags,
+				IsNew:          res.IsNew,
+				Regressed:      res.Regressed,
+				EventCount:     1,
+				OccurredAt:     grp.OccurredAt,
+			}); aErr != nil {
+				return fmt.Errorf("evaluate issue alerts: %w", aErr)
+			}
+		}
 		return nil
 	})
 	return res, err
@@ -480,6 +526,25 @@ func (s *Service) ProcessErrorEventBatch(ctx context.Context, batch []ingestion.
 					if j == 0 {
 						results[ev.idx].IsNew = issRow.IsNew
 						results[ev.idx].Regressed = isRegressed
+					}
+				}
+
+				if s.alertEval != nil && (issRow.IsNew || isRegressed) {
+					if aErr := s.alertEval.EvaluateIssueAlertTx(ctx, tx, IssueAlertEvent{
+						OrganizationID: agg.orgUUID,
+						ProjectID:      agg.projUUID,
+						IssueID:        issRow.ID,
+						IssueTitle:     issRow.Title,
+						IssueStatus:    issRow.Status,
+						Environment:    agg.env,
+						Level:          agg.grp.Level,
+						Tags:           agg.grp.Tags,
+						IsNew:          issRow.IsNew,
+						Regressed:      isRegressed,
+						EventCount:     agg.count,
+						OccurredAt:     agg.lastSeen,
+					}); aErr != nil {
+						return fmt.Errorf("evaluate issue alerts batch: %w", aErr)
 					}
 				}
 			}
