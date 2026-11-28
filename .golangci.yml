@@ -30,6 +30,33 @@ linters:
           deny:
             - pkg: github.com/Yhanko/vigia/internal/modules
               desc: "internal/platform não pode importar módulos de domínio (README §4.5)"
+        # ADR-020: notifications/port não importa nada do domínio nem adaptadores.
+        notifications-port-isolated:
+          list-mode: strict
+          files:
+            - "**/internal/modules/notifications/port/**"
+          allow:
+            - $gostd
+            - github.com/Yhanko/vigia/internal/modules/notifications/port
+        # ADR-020: adaptadores só importam stdlib, notifications/port e internal/platform
+        # (nunca o domínio nem outros adaptadores).
+        notifications-providers-isolated:
+          list-mode: strict
+          files:
+            - "**/internal/modules/notifications/providers/**"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Yhanko/vigia/internal/modules/notifications/port
+            - github.com/Yhanko/vigia/internal/platform
+        # ADR-020: nenhum módulo de domínio pode importar adaptadores concretos (só cmd/vigia).
+        domain-no-providers:
+          files:
+            - "**/internal/modules/**"
+            - "!**/internal/modules/notifications/providers/**"
+          deny:
+            - pkg: github.com/Yhanko/vigia/internal/modules/notifications/providers
+              desc: "módulos de domínio não podem importar adaptadores em notifications/providers; só cmd/vigia os liga (ADR-020 §3.1)"
         # Bibliotecas substituídas pela stdlib ou por alternativas seguras.
         banned-packages:
           deny:
