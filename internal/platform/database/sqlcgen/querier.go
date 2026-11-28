@@ -47,6 +47,7 @@ type Querier interface {
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
+	GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatusForUpdateParams) (string, error)
 	GetMembershipByID(ctx context.Context, arg GetMembershipByIDParams) (Membership, error)
 	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (Membership, error)
 	GetOrganizationByID(ctx context.Context, id pgtype.UUID) (Organization, error)

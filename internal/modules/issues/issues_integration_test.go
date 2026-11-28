@@ -319,7 +319,7 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		// RunRetentionSweep loops batches of 5,000 and deletes all 12,000 rows.
 		_, err = adminPool.Exec(ctx, `
 			INSERT INTO issue_event_ids (organization_id, project_id, event_id, received_at)
-			SELECT $1, $2, lpad(to_hex(g), 32, '9'), now() - INTERVAL '10 days'
+			SELECT $1, $2, 'b' || lpad(to_hex(g), 31, '0'), now() - INTERVAL '10 days'
 			FROM generate_series(1, 12000) AS g
 		`, orgB, projB)
 		if err != nil {

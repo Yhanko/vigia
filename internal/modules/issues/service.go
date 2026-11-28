@@ -192,7 +192,17 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 			return fmt.Errorf("dedup event id: %w", dErr)
 		}
 
-		// 2. Upsert issue atomically (handles regression resolved -> regressed; ignored stays ignored).
+		// 2. Capture prior status under row lock (CTO #50) and upsert issue atomically
+		// (handles regression resolved -> regressed; ignored stays ignored).
+		prevStatus, pErr := qtx.GetIssueStatusForUpdate(ctx, sqlcgen.GetIssueStatusForUpdateParams{
+			OrganizationID: orgUUID,
+			ProjectID:      projUUID,
+			Fingerprint:    grp.Fingerprint[:],
+		})
+		if pErr != nil && !errors.Is(pErr, pgx.ErrNoRows) {
+			return fmt.Errorf("lock issue status: %w", pErr)
+		}
+
 		newIssueUUID := newPgUUID()
 		issRow, uErr := qtx.UpsertIssue(ctx, sqlcgen.UpsertIssueParams{
 			ID:                    newIssueUUID,
@@ -235,7 +245,7 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 
 		res.IssueID = issRow.ID.String()
 		res.IsNew = issRow.IsNew
-		res.Regressed = issRow.Regressed
+		res.Regressed = !issRow.IsNew && prevStatus == "resolved" && issRow.Status == "regressed"
 		return nil
 	})
 	return res, err
