@@ -114,6 +114,10 @@ func runAPI() error {
 	if err != nil {
 		return err
 	}
+	providerRegistry := defaultProviderRegistry()
+	if err := providerRegistry.ValidateConfig(cfg); err != nil {
+		return err
+	}
 
 	logger, err := telemetry.NewLogger(os.Stdout, cfg.LogLevel, "vigia-api", cfg.AppEnv)
 	if err != nil {
@@ -210,18 +214,19 @@ func runAPI() error {
 	}
 
 	var (
-		idHandler        *identity.Handler
-		orgHandler       *organizations.Handler
-		audHandler       *audit.Handler
-		projHandler      *projects.Handler
-		credHandler      *credentials.Handler
-		quotaHandler     *quotas.Handler
-		issueHandler     *issues.Handler
-		alertHandler     *alerts.Handler
-		mountIngestion   func(r chi.Router)
-		apiAuthMW        func(http.Handler) http.Handler
-		apiIdempotencyMW func(http.Handler) http.Handler
-		credSvc          *credentials.Service
+		idHandler         *identity.Handler
+		orgHandler        *organizations.Handler
+		audHandler        *audit.Handler
+		projHandler       *projects.Handler
+		credHandler       *credentials.Handler
+		quotaHandler      *quotas.Handler
+		issueHandler      *issues.Handler
+		alertHandler      *alerts.Handler
+		mountIngestion    func(r chi.Router)
+		mountIntegrations func(r chi.Router)
+		apiAuthMW         func(http.Handler) http.Handler
+		apiIdempotencyMW  func(http.Handler) http.Handler
+		credSvc           *credentials.Service
 	)
 	allowedOrigins := buildAllowedOrigins(cfg)
 
@@ -469,6 +474,38 @@ func runAPI() error {
 			}
 			mountIngestion = ingestHandler.Mount
 		}
+
+		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg)
+		if err != nil {
+			return err
+		}
+		if len(inboundHandlers) > 0 {
+			var notifCipher notifications.SecretCipher
+			if encrypter != nil {
+				notifCipher = encrypter
+			}
+			httpInbound := make([]*notifications.InboundHTTPHandler, 0, len(inboundHandlers))
+			for _, ih := range inboundHandlers {
+				h, hErr := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
+					Handler:        ih,
+					Pool:           pool,
+					Cipher:         notifCipher,
+					Limiter:        limiter,
+					TrustedProxies: cfg.TrustedProxies,
+					Clock:          clk,
+					Logger:         logger,
+				})
+				if hErr != nil {
+					return hErr
+				}
+				httpInbound = append(httpInbound, h)
+			}
+			mountIntegrations = func(r chi.Router) {
+				for _, h := range httpInbound {
+					r.Post(h.Route(), h.ServeHTTP)
+				}
+			}
+		}
 	} else {
 		logger.Warn("identity endpoints disabled (requires DATABASE_URL, REDIS_ADDR, and SESSION_SECRET_FILE)")
 	}
@@ -487,18 +524,19 @@ func runAPI() error {
 	}
 
 	srv := httpserver.New(httpserver.Options{
-		Port:           cfg.Port,
-		Version:        version,
-		Commit:         commit,
-		Logger:         logger,
-		CORSOrigins:    cfg.CORSOrigins,
-		MaxBodyBytes:   cfg.APIMaxBodyBytes,
-		HSTS:           cfg.AppEnv == "production",
-		APIRateLimit:   apiRateLimitMW,
-		APIAuth:        apiAuthMW,
-		APIIdempotency: apiIdempotencyMW,
-		APIServer:      composedAPI,
-		MountIngestion: mountIngestion,
+		Port:              cfg.Port,
+		Version:           version,
+		Commit:            commit,
+		Logger:            logger,
+		CORSOrigins:       cfg.CORSOrigins,
+		MaxBodyBytes:      cfg.APIMaxBodyBytes,
+		HSTS:              cfg.AppEnv == "production",
+		APIRateLimit:      apiRateLimitMW,
+		APIAuth:           apiAuthMW,
+		APIIdempotency:    apiIdempotencyMW,
+		APIServer:         composedAPI,
+		MountIngestion:    mountIngestion,
+		MountIntegrations: mountIntegrations,
 	})
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
 		Port:            cfg.AdminPort,
@@ -1114,6 +1152,10 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	if err != nil {
 		return err
 	}
+	providerRegistry := defaultProviderRegistry()
+	if err := providerRegistry.ValidateConfig(cfg); err != nil {
+		return err
+	}
 	logger, err := telemetry.NewLogger(os.Stdout, cfg.LogLevel, serviceName, cfg.AppEnv)
 	if err != nil {
 		return err
@@ -1226,20 +1268,9 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 	case jobs.RoleDispatcher:
 		workers = river.NewWorkers()
-		var channels []notifications.Channel
-		if cfg.SMTPURL != "" {
-			smtpCh, sErr := notifications.NewSMTPChannel(cfg.SMTPURL, "no-reply@vigia.ao")
-			if sErr != nil {
-				return sErr
-			}
-			channels = append(channels, smtpCh)
-		}
-		if !cfg.TelegramBotToken.IsEmpty() {
-			tgCh, tErr := notifications.NewTelegramChannel(cfg.TelegramBotToken.Value(), "")
-			if tErr != nil {
-				return tErr
-			}
-			channels = append(channels, tgCh)
+		senders, sErr := defaultProviderRegistry().BuildSenders(cfg)
+		if sErr != nil {
+			return sErr
 		}
 		var notifCipher notifications.SecretCipher
 		if !cfg.EncryptionKey.IsEmpty() {
@@ -1254,12 +1285,12 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			notifCipher = enc
 		}
 		disp, dErr := notifications.NewDispatcher(notifications.DispatcherConfig{
-			Pool:     pool,
-			Channels: channels,
-			Cipher:   notifCipher,
-			AppURL:   cfg.AppURL,
-			Clock:    clock.System{},
-			Logger:   logger,
+			Pool:    pool,
+			Senders: senders,
+			Cipher:  notifCipher,
+			AppURL:  cfg.AppURL,
+			Clock:   clock.System{},
+			Logger:  logger,
 		})
 		if dErr != nil {
 			return dErr

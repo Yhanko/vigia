@@ -4,35 +4,44 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 )
 
-func TestSanitizeHeaderValueAndHTMLTemplates(t *testing.T) {
-	subj := RenderEmailSubject(Message{
+func TestRenderAlertHeaderSanitizationHTMLAndMaxBodyRunes(t *testing.T) {
+	emailMsg := RenderAlert(port.ChannelEmail, port.Capabilities{}, AlertContent{
 		ProjectName: "Payments\r\nBcc: evil@attacker.com",
 		Environment: "production",
 		TriggerType: "new_issue",
 		Title:       "Panic\nX-Injected: 1",
+		EventCount:  3,
 	})
-	if strings.ContainsAny(subj, "\r\n\x00") {
-		t.Fatalf("SMTP header injection not stripped: %q", subj)
+	if strings.ContainsAny(emailMsg.Subject, "\r\n\x00") {
+		t.Fatalf("SMTP header injection not stripped: %q", emailMsg.Subject)
+	}
+	if emailMsg.TextBody == "" || emailMsg.HTMLBody == "" {
+		t.Fatalf("expected both TextBody and HTMLBody for email")
 	}
 
-	tg := RenderTelegramHTML(Message{
+	tgMsg := RenderAlert(port.ChannelTelegram, port.Capabilities{MaxBodyRunes: 120}, AlertContent{
 		ProjectName: "Shop <script>",
 		Environment: "prod & stage",
 		TriggerType: "spike",
 		Level:       "error",
-		Title:       "Error <b>untrusted</b> & \"quoted\"",
+		Title:       "Error <b>untrusted</b> & \"quoted\" " + strings.Repeat("x", 200),
 		EventCount:  42,
 		IssueURL:    "https://app.vigia.ao/issues/1?a=1&b=2",
 	})
-	if strings.Contains(tg, "<script>") || strings.Contains(tg, "<b>untrusted</b>") {
-		t.Fatalf("Telegram HTML failed to escape untrusted content: %s", tg)
+	if strings.Contains(tgMsg.HTMLBody, "<script>") || strings.Contains(tgMsg.HTMLBody, "<b>untrusted</b>") {
+		t.Fatalf("Telegram HTML failed to escape untrusted content: %s", tgMsg.HTMLBody)
 	}
-	if !strings.Contains(tg, "&lt;script&gt;") || !strings.Contains(tg, "&amp;") {
-		t.Fatalf("expected escaped entities in Telegram HTML: %s", tg)
+	if !strings.Contains(tgMsg.HTMLBody, "&lt;script&gt;") || !strings.Contains(tgMsg.HTMLBody, "&amp;") {
+		t.Fatalf("expected escaped entities in Telegram HTML: %s", tgMsg.HTMLBody)
+	}
+	if utf8.RuneCountInString(tgMsg.HTMLBody) > 120 {
+		t.Fatalf("expected HTMLBody truncated to <= 120 runes, got %d", utf8.RuneCountInString(tgMsg.HTMLBody))
 	}
 }
 
@@ -41,24 +50,24 @@ func TestCircuitBreakerAndQuietHours(t *testing.T) {
 	fc := clock.NewFake(now)
 	cb := NewCircuitBreaker(3, 30*time.Second, fc)
 
-	if !cb.Allow(ChannelEmail) {
+	if !cb.Allow(string(port.ChannelEmail)) {
 		t.Fatalf("breaker should start closed")
 	}
-	cb.RecordFailure(ChannelEmail)
-	cb.RecordFailure(ChannelEmail)
-	if !cb.Allow(ChannelEmail) {
+	cb.RecordFailure(string(port.ChannelEmail))
+	cb.RecordFailure(string(port.ChannelEmail))
+	if !cb.Allow(string(port.ChannelEmail)) {
 		t.Fatalf("breaker should stay closed below threshold")
 	}
-	cb.RecordFailure(ChannelEmail)
-	if cb.Allow(ChannelEmail) {
+	cb.RecordFailure(string(port.ChannelEmail))
+	if cb.Allow(string(port.ChannelEmail)) {
 		t.Fatalf("breaker should open after 3 failures")
 	}
 	fc.Advance(31 * time.Second)
-	if !cb.Allow(ChannelEmail) {
+	if !cb.Allow(string(port.ChannelEmail)) {
 		t.Fatalf("breaker should allow half-open probe after cooldown")
 	}
-	cb.RecordSuccess(ChannelEmail)
-	if !cb.Allow(ChannelEmail) {
+	cb.RecordSuccess(string(port.ChannelEmail))
+	if !cb.Allow(string(port.ChannelEmail)) {
 		t.Fatalf("breaker should close after success")
 	}
 

@@ -57,10 +57,10 @@ func (q *Queries) ConsumeTelegramLinkToken(ctx context.Context, arg ConsumeTeleg
 const createNotificationDestination = `-- name: CreateNotificationDestination :one
 INSERT INTO notification_destinations (
     id, organization_id, owner_user_id, channel, name,
-    config_encrypted, status, created_at, updated_at
-) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $8)
+    config_encrypted, verified_sender, status, created_at, updated_at
+) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $9, $9)
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, status, disabled_reason, created_at, updated_at
+          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
 `
 
 type CreateNotificationDestinationParams struct {
@@ -70,11 +70,26 @@ type CreateNotificationDestinationParams struct {
 	Channel         string             `json:"channel"`
 	Btrim           string             `json:"btrim"`
 	ConfigEncrypted []byte             `json:"config_encrypted"`
+	VerifiedSender  *string            `json:"verified_sender"`
 	Status          string             `json:"status"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
-func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (NotificationDestination, error) {
+type CreateNotificationDestinationRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
+	Channel         string             `json:"channel"`
+	Name            string             `json:"name"`
+	ConfigEncrypted []byte             `json:"config_encrypted"`
+	VerifiedSender  *string            `json:"verified_sender"`
+	Status          string             `json:"status"`
+	DisabledReason  *string            `json:"disabled_reason"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (CreateNotificationDestinationRow, error) {
 	row := q.db.QueryRow(ctx, createNotificationDestination,
 		arg.ID,
 		arg.OrganizationID,
@@ -82,10 +97,11 @@ func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateN
 		arg.Channel,
 		arg.Btrim,
 		arg.ConfigEncrypted,
+		arg.VerifiedSender,
 		arg.Status,
 		arg.CreatedAt,
 	)
-	var i NotificationDestination
+	var i CreateNotificationDestinationRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -93,6 +109,7 @@ func (q *Queries) CreateNotificationDestination(ctx context.Context, arg CreateN
 		&i.Channel,
 		&i.Name,
 		&i.ConfigEncrypted,
+		&i.VerifiedSender,
 		&i.Status,
 		&i.DisabledReason,
 		&i.CreatedAt,
@@ -118,7 +135,7 @@ type CreateNotificationPolicyParams struct {
 }
 
 // Tenant-scoped notification policies, encrypted destinations, user subscriptions,
-// delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3).
+// delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-020).
 // Every tenant-scoped query MUST execute inside database.WithTenantTx.
 func (q *Queries) CreateNotificationPolicy(ctx context.Context, arg CreateNotificationPolicyParams) (NotificationPolicy, error) {
 	row := q.db.QueryRow(ctx, createNotificationPolicy,
@@ -242,7 +259,7 @@ SET status = 'disabled',
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, status, disabled_reason, created_at, updated_at
+          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
 `
 
 type DisableNotificationDestinationParams struct {
@@ -252,14 +269,28 @@ type DisableNotificationDestinationParams struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
-func (q *Queries) DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (NotificationDestination, error) {
+type DisableNotificationDestinationRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
+	Channel         string             `json:"channel"`
+	Name            string             `json:"name"`
+	ConfigEncrypted []byte             `json:"config_encrypted"`
+	VerifiedSender  *string            `json:"verified_sender"`
+	Status          string             `json:"status"`
+	DisabledReason  *string            `json:"disabled_reason"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (DisableNotificationDestinationRow, error) {
 	row := q.db.QueryRow(ctx, disableNotificationDestination,
 		arg.OrganizationID,
 		arg.ID,
 		arg.DisabledReason,
 		arg.UpdatedAt,
 	)
-	var i NotificationDestination
+	var i DisableNotificationDestinationRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -267,6 +298,7 @@ func (q *Queries) DisableNotificationDestination(ctx context.Context, arg Disabl
 		&i.Channel,
 		&i.Name,
 		&i.ConfigEncrypted,
+		&i.VerifiedSender,
 		&i.Status,
 		&i.DisabledReason,
 		&i.CreatedAt,
@@ -277,7 +309,7 @@ func (q *Queries) DisableNotificationDestination(ctx context.Context, arg Disabl
 
 const getNotificationByIdempotencyKey = `-- name: GetNotificationByIdempotencyKey :one
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
-       idempotency_key, channel, destination_id, destination_label,
+       idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
        attempt_count, last_error_code, sent_at, created_at, updated_at
 FROM notifications
@@ -290,9 +322,31 @@ type GetNotificationByIdempotencyKeyParams struct {
 	IdempotencyKey string      `json:"idempotency_key"`
 }
 
-func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, arg GetNotificationByIdempotencyKeyParams) (Notification, error) {
+type GetNotificationByIdempotencyKeyRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, arg GetNotificationByIdempotencyKeyParams) (GetNotificationByIdempotencyKeyRow, error) {
 	row := q.db.QueryRow(ctx, getNotificationByIdempotencyKey, arg.OrganizationID, arg.IdempotencyKey)
-	var i Notification
+	var i GetNotificationByIdempotencyKeyRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -301,6 +355,73 @@ func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, arg GetNo
 		&i.IssueID,
 		&i.IdempotencyKey,
 		&i.Channel,
+		&i.Provider,
+		&i.DestinationID,
+		&i.DestinationLabel,
+		&i.TriggerType,
+		&i.Status,
+		&i.SuppressionReason,
+		&i.ProviderMessageID,
+		&i.AttemptCount,
+		&i.LastErrorCode,
+		&i.SentAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getNotificationByProviderMessageID = `-- name: GetNotificationByProviderMessageID :one
+SELECT id, organization_id, project_id, alert_rule_id, issue_id,
+       idempotency_key, channel, provider, destination_id, destination_label,
+       trigger_type, status, suppression_reason, provider_message_id,
+       attempt_count, last_error_code, sent_at, created_at, updated_at
+FROM notifications
+WHERE organization_id = $1
+  AND provider = $2
+  AND provider_message_id = $3
+`
+
+type GetNotificationByProviderMessageIDParams struct {
+	OrganizationID    pgtype.UUID `json:"organization_id"`
+	Provider          string      `json:"provider"`
+	ProviderMessageID *string     `json:"provider_message_id"`
+}
+
+type GetNotificationByProviderMessageIDRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetNotificationByProviderMessageID(ctx context.Context, arg GetNotificationByProviderMessageIDParams) (GetNotificationByProviderMessageIDRow, error) {
+	row := q.db.QueryRow(ctx, getNotificationByProviderMessageID, arg.OrganizationID, arg.Provider, arg.ProviderMessageID)
+	var i GetNotificationByProviderMessageIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.ProjectID,
+		&i.AlertRuleID,
+		&i.IssueID,
+		&i.IdempotencyKey,
+		&i.Channel,
+		&i.Provider,
 		&i.DestinationID,
 		&i.DestinationLabel,
 		&i.TriggerType,
@@ -318,7 +439,7 @@ func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, arg GetNo
 
 const getNotificationDestinationByID = `-- name: GetNotificationDestinationByID :one
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, status, disabled_reason, created_at, updated_at
+       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
   AND id = $2
@@ -329,9 +450,23 @@ type GetNotificationDestinationByIDParams struct {
 	ID             pgtype.UUID `json:"id"`
 }
 
-func (q *Queries) GetNotificationDestinationByID(ctx context.Context, arg GetNotificationDestinationByIDParams) (NotificationDestination, error) {
+type GetNotificationDestinationByIDRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
+	Channel         string             `json:"channel"`
+	Name            string             `json:"name"`
+	ConfigEncrypted []byte             `json:"config_encrypted"`
+	VerifiedSender  *string            `json:"verified_sender"`
+	Status          string             `json:"status"`
+	DisabledReason  *string            `json:"disabled_reason"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetNotificationDestinationByID(ctx context.Context, arg GetNotificationDestinationByIDParams) (GetNotificationDestinationByIDRow, error) {
 	row := q.db.QueryRow(ctx, getNotificationDestinationByID, arg.OrganizationID, arg.ID)
-	var i NotificationDestination
+	var i GetNotificationDestinationByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -339,6 +474,7 @@ func (q *Queries) GetNotificationDestinationByID(ctx context.Context, arg GetNot
 		&i.Channel,
 		&i.Name,
 		&i.ConfigEncrypted,
+		&i.VerifiedSender,
 		&i.Status,
 		&i.DisabledReason,
 		&i.CreatedAt,
@@ -377,18 +513,18 @@ func (q *Queries) GetNotificationPolicyByID(ctx context.Context, arg GetNotifica
 const insertNotificationPending = `-- name: InsertNotificationPending :one
 INSERT INTO notifications (
     id, organization_id, project_id, alert_rule_id, issue_id,
-    idempotency_key, channel, destination_id, destination_label,
+    idempotency_key, channel, provider, destination_id, destination_label,
     trigger_type, status, suppression_reason, attempt_count,
     created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9,
-    $10, $11, $12, 0,
-    $13, $13
+    $6, $7, $8, $9, $10,
+    $11, $12, $13, 0,
+    $14, $14
 )
 ON CONFLICT (organization_id, idempotency_key) DO NOTHING
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
-          idempotency_key, channel, destination_id, destination_label,
+          idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at
 `
@@ -401,6 +537,7 @@ type InsertNotificationPendingParams struct {
 	IssueID           pgtype.UUID        `json:"issue_id"`
 	IdempotencyKey    string             `json:"idempotency_key"`
 	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
 	DestinationID     pgtype.UUID        `json:"destination_id"`
 	DestinationLabel  string             `json:"destination_label"`
 	TriggerType       string             `json:"trigger_type"`
@@ -409,7 +546,29 @@ type InsertNotificationPendingParams struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 }
 
-func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotificationPendingParams) (Notification, error) {
+type InsertNotificationPendingRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotificationPendingParams) (InsertNotificationPendingRow, error) {
 	row := q.db.QueryRow(ctx, insertNotificationPending,
 		arg.ID,
 		arg.OrganizationID,
@@ -418,6 +577,7 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 		arg.IssueID,
 		arg.IdempotencyKey,
 		arg.Channel,
+		arg.Provider,
 		arg.DestinationID,
 		arg.DestinationLabel,
 		arg.TriggerType,
@@ -425,7 +585,7 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 		arg.SuppressionReason,
 		arg.CreatedAt,
 	)
-	var i Notification
+	var i InsertNotificationPendingRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -434,6 +594,7 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 		&i.IssueID,
 		&i.IdempotencyKey,
 		&i.Channel,
+		&i.Provider,
 		&i.DestinationID,
 		&i.DestinationLabel,
 		&i.TriggerType,
@@ -451,21 +612,35 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 
 const listNotificationDestinations = `-- name: ListNotificationDestinations :many
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, status, disabled_reason, created_at, updated_at
+       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
 ORDER BY created_at ASC, id ASC
 `
 
-func (q *Queries) ListNotificationDestinations(ctx context.Context, organizationID pgtype.UUID) ([]NotificationDestination, error) {
+type ListNotificationDestinationsRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	OwnerUserID     pgtype.UUID        `json:"owner_user_id"`
+	Channel         string             `json:"channel"`
+	Name            string             `json:"name"`
+	ConfigEncrypted []byte             `json:"config_encrypted"`
+	VerifiedSender  *string            `json:"verified_sender"`
+	Status          string             `json:"status"`
+	DisabledReason  *string            `json:"disabled_reason"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListNotificationDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListNotificationDestinationsRow, error) {
 	rows, err := q.db.Query(ctx, listNotificationDestinations, organizationID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []NotificationDestination{}
+	items := []ListNotificationDestinationsRow{}
 	for rows.Next() {
-		var i NotificationDestination
+		var i ListNotificationDestinationsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
@@ -473,6 +648,7 @@ func (q *Queries) ListNotificationDestinations(ctx context.Context, organization
 			&i.Channel,
 			&i.Name,
 			&i.ConfigEncrypted,
+			&i.VerifiedSender,
 			&i.Status,
 			&i.DisabledReason,
 			&i.CreatedAt,
@@ -525,7 +701,7 @@ func (q *Queries) ListNotificationPolicies(ctx context.Context, organizationID p
 
 const listOrganizationNotifications = `-- name: ListOrganizationNotifications :many
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
-       idempotency_key, channel, destination_id, destination_label,
+       idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
        attempt_count, last_error_code, sent_at, created_at, updated_at
 FROM notifications
@@ -545,7 +721,29 @@ type ListOrganizationNotificationsParams struct {
 	PageLimit       int32              `json:"page_limit"`
 }
 
-func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrganizationNotificationsParams) ([]Notification, error) {
+type ListOrganizationNotificationsRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrganizationNotificationsParams) ([]ListOrganizationNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listOrganizationNotifications,
 		arg.OrganizationID,
 		arg.CursorCreatedAt,
@@ -556,9 +754,9 @@ func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrg
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Notification{}
+	items := []ListOrganizationNotificationsRow{}
 	for rows.Next() {
-		var i Notification
+		var i ListOrganizationNotificationsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
@@ -567,6 +765,7 @@ func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrg
 			&i.IssueID,
 			&i.IdempotencyKey,
 			&i.Channel,
+			&i.Provider,
 			&i.DestinationID,
 			&i.DestinationLabel,
 			&i.TriggerType,
@@ -671,13 +870,14 @@ func (q *Queries) LookupTelegramLinkToken(ctx context.Context, tokenHash []byte)
 const markNotificationAttemptFailed = `-- name: MarkNotificationAttemptFailed :one
 UPDATE notifications
 SET status = $3,
+    provider = $4,
     attempt_count = attempt_count + 1,
-    last_error_code = $4,
-    updated_at = $5
+    last_error_code = $5,
+    updated_at = $6
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
-          idempotency_key, channel, destination_id, destination_label,
+          idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at
 `
@@ -686,19 +886,43 @@ type MarkNotificationAttemptFailedParams struct {
 	OrganizationID pgtype.UUID        `json:"organization_id"`
 	ID             pgtype.UUID        `json:"id"`
 	Status         string             `json:"status"`
+	Provider       string             `json:"provider"`
 	LastErrorCode  *string            `json:"last_error_code"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
-func (q *Queries) MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (Notification, error) {
+type MarkNotificationAttemptFailedRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (MarkNotificationAttemptFailedRow, error) {
 	row := q.db.QueryRow(ctx, markNotificationAttemptFailed,
 		arg.OrganizationID,
 		arg.ID,
 		arg.Status,
+		arg.Provider,
 		arg.LastErrorCode,
 		arg.UpdatedAt,
 	)
-	var i Notification
+	var i MarkNotificationAttemptFailedRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -707,6 +931,7 @@ func (q *Queries) MarkNotificationAttemptFailed(ctx context.Context, arg MarkNot
 		&i.IssueID,
 		&i.IdempotencyKey,
 		&i.Channel,
+		&i.Provider,
 		&i.DestinationID,
 		&i.DestinationLabel,
 		&i.TriggerType,
@@ -725,15 +950,16 @@ func (q *Queries) MarkNotificationAttemptFailed(ctx context.Context, arg MarkNot
 const markNotificationSent = `-- name: MarkNotificationSent :one
 UPDATE notifications
 SET status = 'sent',
-    provider_message_id = $3,
+    provider = $3,
+    provider_message_id = $4,
     attempt_count = attempt_count + 1,
     last_error_code = NULL,
-    sent_at = $4,
-    updated_at = $4
+    sent_at = $5,
+    updated_at = $5
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
-          idempotency_key, channel, destination_id, destination_label,
+          idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at
 `
@@ -741,18 +967,42 @@ RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
 type MarkNotificationSentParams struct {
 	OrganizationID    pgtype.UUID        `json:"organization_id"`
 	ID                pgtype.UUID        `json:"id"`
+	Provider          string             `json:"provider"`
 	ProviderMessageID *string            `json:"provider_message_id"`
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 }
 
-func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (Notification, error) {
+type MarkNotificationSentRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error) {
 	row := q.db.QueryRow(ctx, markNotificationSent,
 		arg.OrganizationID,
 		arg.ID,
+		arg.Provider,
 		arg.ProviderMessageID,
 		arg.SentAt,
 	)
-	var i Notification
+	var i MarkNotificationSentRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -761,6 +1011,7 @@ func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotification
 		&i.IssueID,
 		&i.IdempotencyKey,
 		&i.Channel,
+		&i.Provider,
 		&i.DestinationID,
 		&i.DestinationLabel,
 		&i.TriggerType,

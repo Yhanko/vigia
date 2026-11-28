@@ -1,83 +1,24 @@
 package notifications
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"html"
 	"strings"
 	"time"
+
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 )
 
 // TemplateVersionV1 identifies the versioned notification message templates (TASKS 2.6).
-// Note (README §7.7): "sent" means accepted by the external provider (SMTP/Telegram),
+// Note (README §7.7): "sent" means accepted by the external provider,
 // NOT guaranteed end-to-end receipt on the user's device.
 const TemplateVersionV1 = "v1"
 
-// Channel names.
-const (
-	ChannelEmail    = "email"
-	ChannelTelegram = "telegram"
-	ChannelWhatsApp = "whatsapp"
-)
-
-// ErrorClass classifies provider delivery failures for retry, circuit-breaker,
-// and destination-deactivation decisions (TASKS 2.6).
-type ErrorClass string
-
-const (
-	ErrClassRetryable          ErrorClass = "retryable"
-	ErrClassPermanent          ErrorClass = "permanent"
-	ErrClassInvalidDestination ErrorClass = "invalid_destination"
-)
-
-// DeliveryError wraps a provider send error with its classification and optional retry_after.
-type DeliveryError struct {
-	Class      ErrorClass
-	Code       string
-	RetryAfter time.Duration
-	Cause      error
-}
-
-func (e *DeliveryError) Error() string {
-	if e.Cause != nil {
-		return fmt.Sprintf("notifications[%s:%s]: %v", e.Class, e.Code, e.Cause)
-	}
-	return fmt.Sprintf("notifications[%s:%s]", e.Class, e.Code)
-}
-
-func (e *DeliveryError) Unwrap() error { return e.Cause }
-
-// ClassifyError extracts ErrorClass, code, and retryAfter from err (defaults to retryable).
-func ClassifyError(err error) (ErrorClass, string, time.Duration) {
-	if err == nil {
-		return "", "", 0
-	}
-	var de *DeliveryError
-	if errors.As(err, &de) {
-		code := de.Code
-		if code == "" {
-			code = string(de.Class)
-		}
-		return de.Class, code, de.RetryAfter
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return ErrClassRetryable, "timeout", 0
-	}
-	return ErrClassRetryable, "provider_error", 0
-}
-
-// DestinationTarget holds the decrypted delivery target passed to a Channel adapter.
-type DestinationTarget struct {
-	Channel       string
-	DestinationID string
-	Address       string // Email address or Telegram chat_id (never logged)
-	Label         string // Redacted/human-readable label for UI history
-}
-
-// Message is the PII-free, stacktrace-free alert payload rendered by channel templates.
-type Message struct {
+// AlertContent is the PII-free, stacktrace-free domain payload rendered by the
+// domain renderer into a provider-neutral port.OutboundMessage (ADR-020 §3.4).
+type AlertContent struct {
 	IdempotencyKey  string
+	TemplateID      string
 	TemplateVersion string
 	ProjectName     string
 	Environment     string
@@ -89,22 +30,12 @@ type Message struct {
 	TriggeredAt     time.Time
 }
 
-// Channel is the single adapter interface implemented by Email (SMTP), Telegram,
-// and future WhatsApp providers (TASKS 2.6).
-type Channel interface {
-	Name() string
-	Send(ctx context.Context, destination DestinationTarget, msg Message) (providerMessageID string, err error)
-}
-
-// SanitizeHeaderValue strips CR, LF, and NUL bytes to prevent SMTP header injection (TASKS 2.7).
-func SanitizeHeaderValue(s string) string {
-	r := strings.NewReplacer("\r", " ", "\n", " ", "\x00", "")
-	return strings.TrimSpace(r.Replace(s))
-}
-
 // TruncateText truncates s to at most maxRunes runes with an ellipsis.
 func TruncateText(s string, maxRunes int) string {
 	s = strings.TrimSpace(s)
+	if maxRunes <= 0 {
+		return s
+	}
 	runes := []rune(s)
 	if len(runes) <= maxRunes {
 		return s
@@ -115,22 +46,67 @@ func TruncateText(s string, maxRunes int) string {
 	return string(runes[:maxRunes-1]) + "…"
 }
 
+// RenderAlert produces a provider-neutral port.OutboundMessage for channel ch,
+// respecting the adapter's declared port.Capabilities (such as MaxBodyRunes)
+// without ever branching on provider names (ADR-020 §3.3, §3.4).
+func RenderAlert(ch port.Channel, caps port.Capabilities, content AlertContent) port.OutboundMessage {
+	tplID := content.TemplateID
+	if tplID == "" {
+		tplID = "alert"
+	}
+	tplVer := content.TemplateVersion
+	if tplVer == "" {
+		tplVer = TemplateVersionV1
+	}
+
+	subject := RenderEmailSubject(content)
+	textBody := RenderEmailText(content)
+	var htmlBody string
+
+	switch ch {
+	case port.ChannelTelegram:
+		htmlBody = RenderTelegramHTML(content)
+	case port.ChannelEmail:
+		htmlBody = RenderEmailHTML(content)
+	default:
+		// Plain-text channels (e.g. WhatsApp) use TextBody only.
+		htmlBody = ""
+	}
+
+	if caps.MaxBodyRunes > 0 {
+		textBody = TruncateText(textBody, caps.MaxBodyRunes)
+		if htmlBody != "" {
+			htmlBody = TruncateText(htmlBody, caps.MaxBodyRunes)
+		}
+	}
+
+	return port.OutboundMessage{
+		IdempotencyKey:  content.IdempotencyKey,
+		TemplateID:      tplID,
+		TemplateVersion: tplVer,
+		Subject:         subject,
+		TextBody:        textBody,
+		HTMLBody:        htmlBody,
+		TriggeredAt:     content.TriggeredAt,
+	}
+}
+
 // RenderEmailSubject returns a header-injection-safe subject line without PII.
-func RenderEmailSubject(msg Message) string {
-	proj := SanitizeHeaderValue(TruncateText(msg.ProjectName, 40))
+func RenderEmailSubject(msg AlertContent) string {
+	proj := port.SanitizeHeaderValue(TruncateText(msg.ProjectName, 40))
 	if proj == "" {
 		proj = "Vigia"
 	}
-	env := SanitizeHeaderValue(TruncateText(msg.Environment, 24))
+	env := port.SanitizeHeaderValue(TruncateText(msg.Environment, 24))
 	if env == "" {
 		env = "production"
 	}
-	title := SanitizeHeaderValue(TruncateText(msg.Title, 90))
-	return fmt.Sprintf("[Vigia][%s/%s] %s: %s", proj, env, SanitizeHeaderValue(msg.TriggerType), title)
+	title := port.SanitizeHeaderValue(TruncateText(msg.Title, 90))
+	return fmt.Sprintf("[Vigia][%s/%s] %s: %s", proj, env, port.SanitizeHeaderValue(msg.TriggerType), title)
 }
 
-// RenderEmailText renders the plain-text v1 email body (no PII, no full stack trace).
-func RenderEmailText(msg Message) string {
+// RenderEmailText renders the plain-text v1 alert body (no PII, no full stack trace).
+func RenderEmailText(msg AlertContent) string {
 	title := TruncateText(msg.Title, 160)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Alerta Vigia (%s)\n", msg.TriggerType)
@@ -146,7 +122,7 @@ func RenderEmailText(msg Message) string {
 }
 
 // RenderEmailHTML renders the accessible, HTML-escaped v1 email body.
-func RenderEmailHTML(msg Message) string {
+func RenderEmailHTML(msg AlertContent) string {
 	title := html.EscapeString(TruncateText(msg.Title, 160))
 	proj := html.EscapeString(TruncateText(msg.ProjectName, 64))
 	env := html.EscapeString(TruncateText(msg.Environment, 32))
@@ -165,7 +141,7 @@ func RenderEmailHTML(msg Message) string {
 
 // RenderTelegramHTML renders the Telegram parse_mode=HTML v1 message with strict
 // HTML escaping (<, >, &) on all untrusted event fields (TASKS 2.7).
-func RenderTelegramHTML(msg Message) string {
+func RenderTelegramHTML(msg AlertContent) string {
 	title := html.EscapeString(TruncateText(msg.Title, 160))
 	proj := html.EscapeString(TruncateText(msg.ProjectName, 64))
 	env := html.EscapeString(TruncateText(msg.Environment, 32))

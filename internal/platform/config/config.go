@@ -77,6 +77,11 @@ type Config struct {
 	QueryMaxRangeDays     int
 
 	SMTPURL                    string
+	EmailProvider              string
+	EmailEventsProvider        string
+	EmailFrom                  string
+	TelegramProvider           string
+	WhatsAppProvider           string
 	MFARequiredForPrivileged   bool
 	WorkerShutdownTimeout      time.Duration
 	IngestPublicURL            string
@@ -108,6 +113,11 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		IngestMaxBatchItems:        500,
 		QueryMaxRangeDays:          31,
 		SMTPURL:                    "smtp://mailpit:1025",
+		EmailProvider:              "smtp",
+		EmailEventsProvider:        "none",
+		EmailFrom:                  "no-reply@vigia.ao",
+		TelegramProvider:           "",
+		WhatsAppProvider:           "none",
 		WorkerShutdownTimeout:      30 * time.Second,
 		IngestAdvertiseUnsupported: true,
 	}
@@ -282,6 +292,25 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("invalid SMTP_URL: must be a valid smtp:// or smtps:// URL")
 		}
 		cfg.SMTPURL = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(getenv("EMAIL_PROVIDER"))); v != "" {
+		cfg.EmailProvider = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(getenv("EMAIL_EVENTS_PROVIDER"))); v != "" {
+		cfg.EmailEventsProvider = v
+	}
+	if v := strings.TrimSpace(getenv("EMAIL_FROM")); v != "" {
+		cfg.EmailFrom = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(getenv("TELEGRAM_PROVIDER"))); v != "" {
+		cfg.TelegramProvider = v
+	} else if !cfg.TelegramBotToken.IsEmpty() {
+		cfg.TelegramProvider = "botapi"
+	} else {
+		cfg.TelegramProvider = "none"
+	}
+	if v := strings.ToLower(strings.TrimSpace(getenv("WHATSAPP_PROVIDER"))); v != "" {
+		cfg.WhatsAppProvider = v
 	}
 
 	cfg.MFARequiredForPrivileged = cfg.AppEnv != "development"

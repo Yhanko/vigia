@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/modules/alerts"
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
@@ -33,11 +34,12 @@ type SecretCipher interface {
 // Dispatcher consumes alerts.AlertNotificationArgs jobs from the River
 // notifications queue, enforces per-notification idempotency, user quiet-hours,
 // per-channel timeouts and circuit breakers, retries with backoff+jitter, and
-// DLQ state tracking (TASKS 2.6, ADR-004 §3.3).
+// DLQ state tracking (TASKS 2.6, ADR-004 §3.3, ADR-020).
+// It depends ONLY on port.Sender and NEVER on concrete provider packages or names.
 type Dispatcher struct {
 	pool        *pgxpool.Pool
 	q           *sqlcgen.Queries
-	channels    map[string]Channel
+	senders     map[port.Channel]port.Sender
 	breaker     *CircuitBreaker
 	cipher      SecretCipher
 	appURL      string
@@ -49,7 +51,7 @@ type Dispatcher struct {
 // DispatcherConfig configures a notification Dispatcher.
 type DispatcherConfig struct {
 	Pool        *pgxpool.Pool
-	Channels    []Channel
+	Senders     []port.Sender
 	Breaker     *CircuitBreaker
 	Cipher      SecretCipher
 	AppURL      string
@@ -79,16 +81,16 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 	if breaker == nil {
 		breaker = NewCircuitBreaker(defaultBreakerThreshold, defaultBreakerCooldown, clk)
 	}
-	chMap := make(map[string]Channel, len(cfg.Channels))
-	for _, ch := range cfg.Channels {
-		if ch != nil {
-			chMap[ch.Name()] = ch
+	senderMap := make(map[port.Channel]port.Sender, len(cfg.Senders))
+	for _, s := range cfg.Senders {
+		if s != nil {
+			senderMap[s.Channel()] = s
 		}
 	}
 	return &Dispatcher{
 		pool:        cfg.Pool,
 		q:           sqlcgen.New(cfg.Pool),
-		channels:    chMap,
+		senders:     senderMap,
 		breaker:     breaker,
 		cipher:      cfg.Cipher,
 		appURL:      strings.TrimRight(cfg.AppURL, "/"),
@@ -116,7 +118,13 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 		issUUID, _ = parseUUID(args.IssueID)
 	}
 
-	channelName := inferChannelFromDestKey(args.DestinationKey)
+	channel := inferChannelFromDestKey(args.DestinationKey)
+	sender, hasSender := d.senders[channel]
+	providerName := ""
+	if hasSender {
+		providerName = sender.Provider()
+	}
+
 	idempKey := "alert:" + args.DispatchID
 	if args.DispatchID == "" {
 		idempKey = fmt.Sprintf("alert:%s:%s:%s", args.AlertRuleID, args.DestinationKey, args.TriggeredAt.UTC().Format(time.RFC3339Nano))
@@ -127,7 +135,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 	var (
 		notifID     pgtype.UUID
 		alreadyDone bool
-		target      DestinationTarget
+		target      port.Destination
 		projectName string
 		destUUID    pgtype.UUID
 		ownerEmail  string
@@ -162,9 +170,8 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 
 		// Resolve recipient target.
 		var resolveErr error
-		target, destUUID, ownerEmail, resolveErr = d.resolveTargetTx(ctx, qtx, orgUUID, channelName, args)
+		target, destUUID, ownerEmail, resolveErr = d.resolveTargetTx(ctx, qtx, orgUUID, channel, args)
 		if resolveErr != nil {
-			// No valid destination -> record suppressed ('no_recipient') and finish cleanly.
 			if !notifID.Valid {
 				reason := "no_recipient"
 				_, _ = qtx.InsertNotificationPending(ctx, sqlcgen.InsertNotificationPendingParams{
@@ -174,7 +181,8 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 					AlertRuleID:       ruleUUID,
 					IssueID:           issUUID,
 					IdempotencyKey:    idempKey,
-					Channel:           channelName,
+					Channel:           string(channel),
+					Provider:          providerName,
 					DestinationID:     destUUID,
 					DestinationLabel:  "unresolvable",
 					TriggerType:       args.TriggerType,
@@ -211,7 +219,8 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 									AlertRuleID:       ruleUUID,
 									IssueID:           issUUID,
 									IdempotencyKey:    idempKey,
-									Channel:           channelName,
+									Channel:           string(channel),
+									Provider:          providerName,
 									DestinationID:     destUUID,
 									DestinationLabel:  target.Label,
 									TriggerType:       args.TriggerType,
@@ -237,7 +246,8 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 				AlertRuleID:      ruleUUID,
 				IssueID:          issUUID,
 				IdempotencyKey:   idempKey,
-				Channel:          channelName,
+				Channel:          string(channel),
+				Provider:         providerName,
 				DestinationID:    destUUID,
 				DestinationLabel: target.Label,
 				TriggerType:      args.TriggerType,
@@ -259,22 +269,22 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 	}
 
 	// Step 2: Check channel adapter & circuit breaker before external I/O.
-	ch, ok := d.channels[channelName]
-	if !ok {
-		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channelName, ownerEmail,
-			&DeliveryError{Class: ErrClassPermanent, Code: "channel_not_configured"}, attempt, maxAttempts)
+	if !hasSender {
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail,
+			&port.DeliveryError{Class: port.ErrClassPermanent, Code: "channel_not_configured"}, attempt, maxAttempts)
 	}
-	if !d.breaker.Allow(channelName) {
-		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channelName, ownerEmail,
-			&DeliveryError{Class: ErrClassRetryable, Code: "circuit_open", RetryAfter: 15 * time.Second}, attempt, maxAttempts)
+	if !d.breaker.Allow(string(channel)) {
+		return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail,
+			&port.DeliveryError{Class: port.ErrClassRetryable, Code: "circuit_open", RetryAfter: 15 * time.Second}, attempt, maxAttempts)
 	}
 
 	issueURL := ""
 	if d.appURL != "" && args.IssueID != "" {
 		issueURL = fmt.Sprintf("%s/organizations/%s/issues/%s", d.appURL, args.OrganizationID, args.IssueID)
 	}
-	msg := Message{
+	outMsg := RenderAlert(channel, sender.Capabilities(), AlertContent{
 		IdempotencyKey:  idempKey,
+		TemplateID:      "alert",
 		TemplateVersion: TemplateVersionV1,
 		ProjectName:     projectName,
 		Environment:     args.Environment,
@@ -284,24 +294,25 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 		EventCount:      args.EventCount,
 		IssueURL:        issueURL,
 		TriggeredAt:     args.TriggeredAt,
-	}
+	})
 
 	// Step 3: External send with explicit timeout.
 	sendCtx, sendCancel := context.WithTimeout(ctx, d.sendTimeout)
 	defer sendCancel()
-	providerMsgID, sendErr := ch.Send(sendCtx, target, msg)
+	res, sendErr := sender.Send(sendCtx, target, outMsg)
 
 	if sendErr == nil {
-		d.breaker.RecordSuccess(channelName)
+		d.breaker.RecordSuccess(string(channel))
 		sentAt := d.clk.Now().UTC()
 		return database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
 			var pID *string
-			if providerMsgID != "" {
-				pID = &providerMsgID
+			if res.ProviderMessageID != "" {
+				pID = &res.ProviderMessageID
 			}
 			_, mErr := d.q.WithTx(tx).MarkNotificationSent(ctx, sqlcgen.MarkNotificationSentParams{
 				OrganizationID:    orgUUID,
 				ID:                notifID,
+				Provider:          providerName,
 				ProviderMessageID: pID,
 				SentAt:            pgtype.Timestamptz{Time: sentAt, Valid: true},
 			})
@@ -309,7 +320,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 		})
 	}
 
-	return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channelName, ownerEmail, sendErr, attempt, maxAttempts)
+	return d.recordFailureAndDecide(ctx, tid, orgUUID, notifID, destUUID, channel, providerName, ownerEmail, sendErr, attempt, maxAttempts)
 }
 
 func (d *Dispatcher) recordFailureAndDecide(
@@ -318,22 +329,23 @@ func (d *Dispatcher) recordFailureAndDecide(
 	orgUUID pgtype.UUID,
 	notifID pgtype.UUID,
 	destUUID pgtype.UUID,
-	channelName string,
+	channel port.Channel,
+	providerName string,
 	ownerEmail string,
 	sendErr error,
 	attempt int,
 	maxAttempts int,
 ) error {
-	class, code, retryAfter := ClassifyError(sendErr)
+	class, code, retryAfter := port.ClassifyError(sendErr)
 	now := d.clk.Now().UTC()
 
-	isFinal := class == ErrClassPermanent || class == ErrClassInvalidDestination || (maxAttempts > 0 && attempt >= maxAttempts)
+	isFinal := class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination || (maxAttempts > 0 && attempt >= maxAttempts)
 	status := "pending"
 	if isFinal {
 		status = "failed"
 	}
-	if class == ErrClassRetryable {
-		d.breaker.RecordFailure(channelName)
+	if class == port.ErrClassRetryable || class == port.ErrClassUnavailable {
+		d.breaker.RecordFailure(string(channel))
 	}
 
 	_ = database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
@@ -342,10 +354,11 @@ func (d *Dispatcher) recordFailureAndDecide(
 			OrganizationID: orgUUID,
 			ID:             notifID,
 			Status:         status,
+			Provider:       providerName,
 			LastErrorCode:  &code,
 			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
 		})
-		if class == ErrClassInvalidDestination && destUUID.Valid {
+		if class == port.ErrClassInvalidDestination && destUUID.Valid {
 			reason := code
 			_, _ = qtx.DisableNotificationDestination(ctx, sqlcgen.DisableNotificationDestinationParams{
 				OrganizationID: orgUUID,
@@ -358,14 +371,11 @@ func (d *Dispatcher) recordFailureAndDecide(
 	})
 
 	// TASKS 2.7: if Telegram bot was blocked/removed (403 -> invalid_destination), notify owner by email.
-	if class == ErrClassInvalidDestination && channelName == ChannelTelegram && ownerEmail != "" {
-		if emailCh, ok := d.channels[ChannelEmail]; ok {
+	if class == port.ErrClassInvalidDestination && channel == port.ChannelTelegram && ownerEmail != "" {
+		if emailSender, ok := d.senders[port.ChannelEmail]; ok {
 			warnCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
-			_, _ = emailCh.Send(warnCtx, DestinationTarget{
-				Channel: ChannelEmail,
-				Address: ownerEmail,
-				Label:   maskEmail(ownerEmail),
-			}, Message{
+			warnMsg := RenderAlert(port.ChannelEmail, emailSender.Capabilities(), AlertContent{
+				TemplateID:      "telegram_disabled",
 				TemplateVersion: TemplateVersionV1,
 				ProjectName:     "Vigia",
 				Environment:     "system",
@@ -375,11 +385,16 @@ func (d *Dispatcher) recordFailureAndDecide(
 				EventCount:      1,
 				TriggeredAt:     now,
 			})
+			_, _ = emailSender.Send(warnCtx, port.Destination{
+				Channel: port.ChannelEmail,
+				Address: ownerEmail,
+				Label:   maskEmail(ownerEmail),
+			}, warnMsg)
 			cancel()
 		}
 	}
 
-	if class == ErrClassPermanent || class == ErrClassInvalidDestination {
+	if class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination {
 		return river.JobCancel(sendErr)
 	}
 	if retryAfter > 0 {
@@ -392,9 +407,9 @@ func (d *Dispatcher) resolveTargetTx(
 	ctx context.Context,
 	qtx *sqlcgen.Queries,
 	orgUUID pgtype.UUID,
-	channelName string,
+	channel port.Channel,
 	args alerts.AlertNotificationArgs,
-) (DestinationTarget, pgtype.UUID, string, error) {
+) (port.Destination, pgtype.UUID, string, error) {
 	// Direct destination UUID format: "dest:<uuid>:<channel>".
 	if strings.HasPrefix(args.DestinationKey, "dest:") {
 		parts := strings.Split(args.DestinationKey, ":")
@@ -405,11 +420,11 @@ func (d *Dispatcher) resolveTargetTx(
 					ID:             dUUID,
 				})
 				if gErr != nil || row.Status != "active" {
-					return DestinationTarget{}, pgtype.UUID{}, "", errors.New("destination inactive or missing")
+					return port.Destination{}, pgtype.UUID{}, "", errors.New("destination inactive or missing")
 				}
 				addr, decErr := d.decryptDestinationAddress(row.OrganizationID.String(), row.ID.String(), row.ConfigEncrypted)
 				if decErr != nil {
-					return DestinationTarget{}, pgtype.UUID{}, "", decErr
+					return port.Destination{}, pgtype.UUID{}, "", decErr
 				}
 				var ownerEmail string
 				if row.OwnerUserID.Valid {
@@ -417,34 +432,39 @@ func (d *Dispatcher) resolveTargetTx(
 						ownerEmail = u.Email
 					}
 				}
-				return DestinationTarget{
-					Channel:       row.Channel,
-					DestinationID: row.ID.String(),
-					Address:       addr,
-					Label:         row.Name,
+				verifiedSender := ""
+				if row.VerifiedSender != nil {
+					verifiedSender = *row.VerifiedSender
+				}
+				return port.Destination{
+					Channel:        port.Channel(row.Channel),
+					DestinationID:  row.ID.String(),
+					Address:        addr,
+					Label:          row.Name,
+					VerifiedSender: verifiedSender,
 				}, row.ID, ownerEmail, nil
 			}
 		}
 	}
 
 	// Default org owner email resolution (user:<uuid>:email).
-	if args.RecipientUserID != "" && channelName == ChannelEmail {
+	if args.RecipientUserID != "" && channel == port.ChannelEmail {
 		uUUID, err := parseUUID(args.RecipientUserID)
 		if err != nil {
-			return DestinationTarget{}, pgtype.UUID{}, "", err
+			return port.Destination{}, pgtype.UUID{}, "", err
 		}
 		u, err := qtx.GetVerifiedActiveUserByID(ctx, uUUID)
 		if err != nil {
-			return DestinationTarget{}, pgtype.UUID{}, "", err
+			return port.Destination{}, pgtype.UUID{}, "", err
 		}
-		return DestinationTarget{
-			Channel: ChannelEmail,
+		return port.Destination{
+			Channel: port.ChannelEmail,
 			Address: u.Email,
 			Label:   maskEmail(u.Email),
 		}, pgtype.UUID{}, u.Email, nil
 	}
 
-	return DestinationTarget{}, pgtype.UUID{}, "", errors.New("no resolvable target")
+	return port.Destination{}, pgtype.UUID{}, "", errors.New("no resolvable target")
 }
 
 func (d *Dispatcher) decryptDestinationAddress(orgID, destID string, ciphertext []byte) (string, error) {
@@ -493,14 +513,14 @@ func (w *AlertNotificationWorker) Work(ctx context.Context, job *river.Job[alert
 	return w.dispatcher.DeliverAlert(ctx, job.Args, job.Attempt, job.MaxAttempts)
 }
 
-func inferChannelFromDestKey(destKey string) string {
+func inferChannelFromDestKey(destKey string) port.Channel {
 	switch {
 	case strings.HasSuffix(destKey, ":telegram"):
-		return ChannelTelegram
+		return port.ChannelTelegram
 	case strings.HasSuffix(destKey, ":whatsapp"):
-		return ChannelWhatsApp
+		return port.ChannelWhatsApp
 	default:
-		return ChannelEmail
+		return port.ChannelEmail
 	}
 }
 

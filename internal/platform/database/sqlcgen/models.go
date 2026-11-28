@@ -241,6 +241,7 @@ type Notification struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	Provider          string             `json:"provider"`
 }
 
 type NotificationDestination struct {
@@ -254,6 +255,7 @@ type NotificationDestination struct {
 	DisabledReason  *string            `json:"disabled_reason"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	VerifiedSender  *string            `json:"verified_sender"`
 }
 
 type NotificationPolicy struct {

@@ -25,6 +25,7 @@ import (
 
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -32,31 +33,67 @@ import (
 	"github.com/Yhanko/vigia/migrations"
 )
 
-const (
-	timescaleImage = "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94"
-	mailpitImage   = "axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e"
-)
+const timescaleImage = "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94"
 
-type fakeChannel struct {
-	name  string
-	calls atomic.Int32
-	fn    func(ctx context.Context, dest notifications.DestinationTarget, msg notifications.Message) (string, error)
+type fakeSender struct {
+	channel  port.Channel
+	provider string
+	caps     port.Capabilities
+	calls    atomic.Int32
+	fn       func(ctx context.Context, dest port.Destination, msg port.OutboundMessage) (port.SendResult, error)
 }
 
-func (f *fakeChannel) Name() string { return f.name }
-func (f *fakeChannel) Send(ctx context.Context, dest notifications.DestinationTarget, msg notifications.Message) (string, error) {
+func (f *fakeSender) Channel() port.Channel           { return f.channel }
+func (f *fakeSender) Provider() string                { return f.provider }
+func (f *fakeSender) Capabilities() port.Capabilities { return f.caps }
+func (f *fakeSender) Send(ctx context.Context, dest port.Destination, msg port.OutboundMessage) (port.SendResult, error) {
 	f.calls.Add(1)
 	return f.fn(ctx, dest, msg)
 }
 
-// TestNotificationsDispatcherEmailTelegramAndCTO61 verifies TASKS 2.6, 2.7 (Email + Telegram), and CTO #61:
+type fakeInbound struct {
+	secret string
+}
+
+func (f *fakeInbound) Channel() port.Channel { return port.ChannelTelegram }
+func (f *fakeInbound) Provider() string      { return "fakebot" }
+func (f *fakeInbound) Route() string         { return "/integrations/telegram/fakebot/webhook" }
+func (f *fakeInbound) Verify(r *http.Request, _ []byte) error {
+	if r.Header.Get("X-Fake-Secret") != f.secret {
+		return errors.New("bad secret")
+	}
+	return nil
+}
+func (f *fakeInbound) Parse(body []byte) ([]port.InboundEvent, error) {
+	var p struct {
+		Token     string `json:"token"`
+		ChatID    string `json:"chat_id"`
+		ChatTitle string `json:"chat_title"`
+	}
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil, err
+	}
+	return []port.InboundEvent{{
+		Type:       port.EventLinkAccount,
+		Channel:    port.ChannelTelegram,
+		Provider:   "fakebot",
+		Address:    p.ChatID,
+		Token:      p.Token,
+		ChatTitle:  p.ChatTitle,
+		OccurredAt: time.Now().UTC(),
+	}}, nil
+}
+
+// TestNotificationsDomainDispatcherInboundAndCTO61 verifies the provider-agnostic
+// notifications domain (TASKS 2.6, 2.7, CTO #61, ADR-020) without importing any
+// concrete provider adapter package:
 //   - CTO #61: alert_rules CHECK (target_kind='policy' requires notification_policy_id) & composite FK
 //   - Idempotency: retrying an already-sent notification sends ZERO duplicates
-//   - Simulated failures: 5xx retryable, 429 RetryAfter (JobSnooze), timeout, circuit breaker, DLQ (failed on max attempts)
-//   - Email SMTP delivery to real Mailpit container
-//   - Telegram Bot API: HTML escaping, 403 -> destination disabled + owner emailed, 429 -> RetryAfter
-//   - Telegram webhook: invalid secret -> 401, valid /start <token> -> encrypted chat_id stored, replay rejected.
-func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
+//   - Provider column persistence: notifications.provider populated from sender.Provider()
+//   - Simulated failures: 5xx retryable, 429 RetryAfter (JobSnooze), DLQ (failed on max attempts)
+//   - InboundHTTPHandler: invalid secret -> 401, valid link -> encrypted chat_id, replay rejected
+//   - Telegram invalid_destination (403) -> destination disabled + owner warned via email sender.
+func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
@@ -80,18 +117,6 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = testcontainers.TerminateContainer(pgCtr) })
 
-	mpCtr, err := testcontainers.Run(ctx, mailpitImage,
-		testcontainers.WithExposedPorts("1025/tcp", "8025/tcp"),
-		testcontainers.WithWaitStrategyAndDeadline(
-			45*time.Second,
-			wait.ForListeningPort("1025/tcp").WithStartupTimeout(45*time.Second),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start mailpit: %v", err)
-	}
-	t.Cleanup(func() { _ = testcontainers.TerminateContainer(mpCtr) })
-
 	pgHost, _ := pgCtr.Host(ctx)
 	pgPort, _ := pgCtr.MappedPort(ctx, "5432/tcp")
 	adminDSN := fmt.Sprintf("postgres://vigia_admin:test_admin_password@%s:%s/vigia?sslmode=disable", pgHost, pgPort.Port())
@@ -114,12 +139,6 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 		t.Fatalf("app pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-
-	mpHost, _ := mpCtr.Host(ctx)
-	mpSMTPPort, _ := mpCtr.MappedPort(ctx, "1025/tcp")
-	mpHTTPPort, _ := mpCtr.MappedPort(ctx, "8025/tcp")
-	smtpURL := fmt.Sprintf("smtp://%s:%s", mpHost, mpSMTPPort.Port())
-	mailpitAPI := fmt.Sprintf("http://%s:%s", mpHost, mpHTTPPort.Port())
 
 	rawKey := make([]byte, 32)
 	_, _ = rand.Read(rawKey)
@@ -175,25 +194,26 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 		}
 	})
 
-	// 2. Simulated failures (5xx, 429, DLQ) + idempotency (zero duplicates on retry).
-	t.Run("retries, 429 snooze, DLQ finalization, and zero-duplicate idempotency", func(t *testing.T) {
+	// 2. Retries, 429 snooze, DLQ, provider persistence, and zero-duplicate idempotency.
+	t.Run("retries, 429 snooze, DLQ, provider column, and idempotency", func(t *testing.T) {
 		fc := clock.NewFake(time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC))
 		mode := atomic.Int32{} // 0=ok, 1=500, 2=429
-		fakeEmail := &fakeChannel{
-			name: notifications.ChannelEmail,
-			fn: func(_ context.Context, _ notifications.DestinationTarget, _ notifications.Message) (string, error) {
+		fakeEmail := &fakeSender{
+			channel:  port.ChannelEmail,
+			provider: "fake-mail",
+			fn: func(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
 				switch mode.Load() {
 				case 1:
-					return "", &notifications.DeliveryError{Class: notifications.ErrClassRetryable, Code: "http_500"}
+					return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "http_500"}
 				case 2:
-					return "", &notifications.DeliveryError{Class: notifications.ErrClassRetryable, Code: "http_429", RetryAfter: 12 * time.Second}
+					return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "http_429", RetryAfter: 12 * time.Second}
 				default:
-					return "msg-ok-1", nil
+					return port.SendResult{ProviderMessageID: "msg-ok-1"}, nil
 				}
 			},
 		}
 		disp, err := notifications.NewDispatcher(notifications.DispatcherConfig{
-			Pool: pool, Channels: []notifications.Channel{fakeEmail}, Cipher: enc, AppURL: "https://app.vigia.ao", Clock: fc,
+			Pool: pool, Senders: []port.Sender{fakeEmail}, Cipher: enc, AppURL: "https://app.vigia.ao", Clock: fc,
 		})
 		if err != nil {
 			t.Fatalf("NewDispatcher: %v", err)
@@ -213,27 +233,24 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 			TriggeredAt:     fc.Now(),
 		}
 
-		// 5xx on attempt 1 -> retryable error, status stays 'pending'.
 		mode.Store(1)
 		if err := disp.DeliverAlert(ctx, baseArgs, 1, 3); err == nil {
 			t.Fatalf("expected error on 500")
 		}
-		// 429 on attempt 2 -> returns river.JobSnoozeError!
 		mode.Store(2)
 		err429 := disp.DeliverAlert(ctx, baseArgs, 2, 3)
 		var snoozeErr *river.JobSnoozeError
 		if !errors.As(err429, &snoozeErr) {
 			t.Fatalf("expected JobSnoozeError on 429, got %v", err429)
 		}
-		// 5xx on final attempt 3 -> status becomes 'failed' (DLQ).
 		mode.Store(1)
 		_ = disp.DeliverAlert(ctx, baseArgs, 3, 3)
-		var st string
-		if err := adminPool.QueryRow(ctx, `SELECT status FROM notifications WHERE idempotency_key = $1`, "alert:"+baseArgs.DispatchID).Scan(&st); err != nil || st != "failed" {
-			t.Fatalf("expected status=failed on final attempt (DLQ), got %q err=%v", st, err)
+		var st, prov string
+		if err := adminPool.QueryRow(ctx, `SELECT status, provider FROM notifications WHERE idempotency_key = $1`, "alert:"+baseArgs.DispatchID).Scan(&st, &prov); err != nil || st != "failed" || prov != "fake-mail" {
+			t.Fatalf("expected status=failed provider=fake-mail on DLQ, got status=%q provider=%q err=%v", st, prov, err)
 		}
 
-		// New notification succeeds once, then a duplicate retry MUST NOT call provider a 2nd time!
+		// New notification succeeds once; duplicate retry MUST NOT call provider a 2nd time.
 		idempArgs := baseArgs
 		idempArgs.DispatchID = uuid.NewString()
 		mode.Store(0)
@@ -245,56 +262,12 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 			t.Fatalf("duplicate retry: %v", err)
 		}
 		if got := fakeEmail.calls.Load() - beforeCalls; got != 1 {
-			t.Fatalf("idempotency broken: expected exactly 1 provider call, got %d", got)
+			t.Fatalf("idempotency broken: expected 1 provider call, got %d", got)
 		}
 	})
 
-	// 3. Real Email SMTP delivery to Mailpit.
-	t.Run("real SMTP delivery to Mailpit", func(t *testing.T) {
-		smtpCh, err := notifications.NewSMTPChannel(smtpURL, "no-reply@vigia.ao")
-		if err != nil {
-			t.Fatalf("NewSMTPChannel: %v", err)
-		}
-		disp, err := notifications.NewDispatcher(notifications.DispatcherConfig{
-			Pool: pool, Channels: []notifications.Channel{smtpCh}, Cipher: enc, AppURL: "https://app.vigia.ao",
-		})
-		if err != nil {
-			t.Fatalf("NewDispatcher: %v", err)
-		}
-		err = disp.DeliverAlert(ctx, alerts.AlertNotificationArgs{
-			DispatchID:      uuid.NewString(),
-			OrganizationID:  orgA.String(),
-			ProjectID:       projA.String(),
-			IssueTitle:      "DB timeout in checkout",
-			TriggerType:     "new_issue",
-			Environment:     "production",
-			Level:           "error",
-			EventCount:      1,
-			RecipientUserID: userA.String(),
-			DestinationKey:  "user:" + userA.String() + ":email",
-			TriggeredAt:     time.Now().UTC(),
-		}, 1, 8)
-		if err != nil {
-			t.Fatalf("SMTP DeliverAlert: %v", err)
-		}
-
-		client := &http.Client{Timeout: 5 * time.Second}
-		resp, err := client.Get(mailpitAPI + "/api/v1/messages")
-		if err != nil {
-			t.Fatalf("mailpit API: %v", err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		var mpResp struct {
-			Total int `json:"total"`
-		}
-		_ = json.NewDecoder(resp.Body).Decode(&mpResp)
-		if mpResp.Total < 1 {
-			t.Fatalf("expected >= 1 email in Mailpit, got %d", mpResp.Total)
-		}
-	})
-
-	// 4. Telegram webhook (/start single-use token, 401 on invalid secret, encrypted chat_id) + 403 disable + email warning.
-	t.Run("Telegram webhook security, encrypted chat_id, HTML escaping, and 403 disable", func(t *testing.T) {
+	// 3. Generic InboundHTTPHandler + encrypted chat_id + replay prevention + 403 disable + owner email warning.
+	t.Run("InboundHTTPHandler security, encrypted chat_id, replay rejection, and 403 disable", func(t *testing.T) {
 		tidA, _ := database.ParseTenantID(orgA.String())
 		actorA := organizations.Actor{UserID: userA.String(), Email: "owner@vigia.ao"}
 		token, linkURL, _, err := notifications.CreateTelegramLinkToken(ctx, pool, tidA, actorA, "user_chat", "", "VigiaTestBot", clock.System{})
@@ -302,36 +275,36 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 			t.Fatalf("CreateTelegramLinkToken: url=%q err=%v", linkURL, err)
 		}
 
-		wh, err := notifications.NewTelegramWebhookHandler(notifications.TelegramWebhookConfig{
-			Pool: pool, Cipher: enc, WebhookSecret: "super-secret-tg-token",
+		wh, err := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
+			Handler: &fakeInbound{secret: "super-secret-token"},
+			Pool:    pool,
+			Cipher:  enc,
 		})
 		if err != nil {
-			t.Fatalf("NewTelegramWebhookHandler: %v", err)
+			t.Fatalf("NewInboundHTTPHandler: %v", err)
 		}
 
-		payload := []byte(fmt.Sprintf(`{"message":{"text":"/start %s","chat":{"id":987654321,"type":"private","title":"Alice"}}}`, token))
+		payload := []byte(fmt.Sprintf(`{"token":%q,"chat_id":"987654321","chat_title":"Alice"}`, token))
 
-		// Invalid secret -> 401!
-		badReq := httptest.NewRequest(http.MethodPost, "/integrations/telegram/webhook", bytes.NewReader(payload))
-		badReq.Header.Set("X-Telegram-Bot-Api-Secret-Token", "wrong-secret")
+		badReq := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(payload))
+		badReq.Header.Set("X-Fake-Secret", "wrong-secret")
 		badRec := httptest.NewRecorder()
 		wh.ServeHTTP(badRec, badReq)
 		if badRec.Code != http.StatusUnauthorized {
 			t.Fatalf("expected 401 on invalid webhook secret, got %d", badRec.Code)
 		}
 
-		// Valid secret -> 200 and creates encrypted destination!
-		okReq := httptest.NewRequest(http.MethodPost, "/integrations/telegram/webhook", bytes.NewReader(payload))
-		okReq.Header.Set("X-Telegram-Bot-Api-Secret-Token", "super-secret-tg-token")
+		okReq := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(payload))
+		okReq.Header.Set("X-Fake-Secret", "super-secret-token")
 		okRec := httptest.NewRecorder()
 		wh.ServeHTTP(okRec, okReq)
 		if okRec.Code != http.StatusOK {
 			t.Fatalf("expected 200 on valid webhook, got %d", okRec.Code)
 		}
 
-		// Replay same token -> must NOT create a 2nd destination!
-		repReq := httptest.NewRequest(http.MethodPost, "/integrations/telegram/webhook", bytes.NewReader(payload))
-		repReq.Header.Set("X-Telegram-Bot-Api-Secret-Token", "super-secret-tg-token")
+		// Replay same token -> must NOT create a 2nd destination.
+		repReq := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(payload))
+		repReq.Header.Set("X-Fake-Secret", "super-secret-token")
 		repRec := httptest.NewRecorder()
 		wh.ServeHTTP(repRec, repReq)
 
@@ -339,7 +312,7 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 		var destID string
 		var cfgEnc []byte
 		if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM notification_destinations WHERE organization_id = $1 AND channel = 'telegram'`, orgA).Scan(&destCount); err != nil || destCount != 1 {
-			t.Fatalf("expected exactly 1 telegram destination (replay prevented), got %d err=%v", destCount, err)
+			t.Fatalf("expected 1 telegram destination (replay prevented), got %d err=%v", destCount, err)
 		}
 		if err := adminPool.QueryRow(ctx, `SELECT id::text, config_encrypted FROM notification_destinations WHERE organization_id = $1 AND channel = 'telegram' LIMIT 1`, orgA).Scan(&destID, &cfgEnc); err != nil {
 			t.Fatalf("fetch telegram dest: %v", err)
@@ -348,28 +321,27 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 			t.Fatalf("SECURITY FAILURE: chat_id stored in plaintext!")
 		}
 
-		// Telegram 403 -> destination disabled AND owner warned by email!
-		var tgGotHTML string
-		tgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var body map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			tgGotHTML, _ = body["text"].(string)
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked by the user"}`))
-		}))
-		defer tgSrv.Close()
-
-		tgCh, _ := notifications.NewTelegramChannel("dummy-bot-token", tgSrv.URL)
+		var gotHTML string
+		tgBlocked := &fakeSender{
+			channel:  port.ChannelTelegram,
+			provider: "fake-tg",
+			caps:     port.Capabilities{MaxBodyRunes: 4096},
+			fn: func(_ context.Context, _ port.Destination, msg port.OutboundMessage) (port.SendResult, error) {
+				gotHTML = msg.HTMLBody
+				return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: "telegram_403_blocked"}
+			},
+		}
 		warnEmailCount := atomic.Int32{}
-		warnEmailCh := &fakeChannel{
-			name: notifications.ChannelEmail,
-			fn: func(_ context.Context, _ notifications.DestinationTarget, _ notifications.Message) (string, error) {
+		warnEmail := &fakeSender{
+			channel:  port.ChannelEmail,
+			provider: "fake-mail",
+			fn: func(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
 				warnEmailCount.Add(1)
-				return "warn-1", nil
+				return port.SendResult{ProviderMessageID: "warn-1"}, nil
 			},
 		}
 		disp, _ := notifications.NewDispatcher(notifications.DispatcherConfig{
-			Pool: pool, Channels: []notifications.Channel{tgCh, warnEmailCh}, Cipher: enc,
+			Pool: pool, Senders: []port.Sender{tgBlocked, warnEmail}, Cipher: enc,
 		})
 		err403 := disp.DeliverAlert(ctx, alerts.AlertNotificationArgs{
 			DispatchID:     uuid.NewString(),
@@ -387,8 +359,8 @@ func TestNotificationsDispatcherEmailTelegramAndCTO61(t *testing.T) {
 		if !errors.As(err403, &cancelErr) {
 			t.Fatalf("expected JobCancelError on Telegram 403, got %v", err403)
 		}
-		if strings.Contains(tgGotHTML, "<script>") || !strings.Contains(tgGotHTML, "&lt;script&gt;") {
-			t.Fatalf("Telegram message did not escape HTML: %s", tgGotHTML)
+		if strings.Contains(gotHTML, "<script>") || !strings.Contains(gotHTML, "&lt;script&gt;") {
+			t.Fatalf("Telegram message did not escape HTML: %s", gotHTML)
 		}
 		if warnEmailCount.Load() != 1 {
 			t.Fatalf("expected owner to be emailed on Telegram 403, got %d emails", warnEmailCount.Load())

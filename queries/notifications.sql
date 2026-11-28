@@ -1,5 +1,5 @@
 -- Tenant-scoped notification policies, encrypted destinations, user subscriptions,
--- delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3).
+-- delivery history, and Telegram link token queries (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-020).
 -- Every tenant-scoped query MUST execute inside database.WithTenantTx.
 
 -- name: CreateNotificationPolicy :one
@@ -28,21 +28,21 @@ RETURNING id;
 -- name: CreateNotificationDestination :one
 INSERT INTO notification_destinations (
     id, organization_id, owner_user_id, channel, name,
-    config_encrypted, status, created_at, updated_at
-) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $8)
+    config_encrypted, verified_sender, status, created_at, updated_at
+) VALUES ($1, $2, $3, $4, btrim($5), $6, $7, $8, $9, $9)
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, status, disabled_reason, created_at, updated_at;
+          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at;
 
 -- name: ListNotificationDestinations :many
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, status, disabled_reason, created_at, updated_at
+       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
 ORDER BY created_at ASC, id ASC;
 
 -- name: GetNotificationDestinationByID :one
 SELECT id, organization_id, owner_user_id, channel, name,
-       config_encrypted, status, disabled_reason, created_at, updated_at
+       config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
   AND id = $2;
@@ -55,7 +55,7 @@ SET status = 'disabled',
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, owner_user_id, channel, name,
-          config_encrypted, status, disabled_reason, created_at, updated_at;
+          config_encrypted, verified_sender, status, disabled_reason, created_at, updated_at;
 
 -- name: DeleteNotificationDestination :one
 DELETE FROM notification_destinations
@@ -93,61 +93,73 @@ ORDER BY created_at ASC, id ASC;
 -- name: InsertNotificationPending :one
 INSERT INTO notifications (
     id, organization_id, project_id, alert_rule_id, issue_id,
-    idempotency_key, channel, destination_id, destination_label,
+    idempotency_key, channel, provider, destination_id, destination_label,
     trigger_type, status, suppression_reason, attempt_count,
     created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9,
-    $10, $11, $12, 0,
-    $13, $13
+    $6, $7, $8, $9, $10,
+    $11, $12, $13, 0,
+    $14, $14
 )
 ON CONFLICT (organization_id, idempotency_key) DO NOTHING
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
-          idempotency_key, channel, destination_id, destination_label,
+          idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at;
 
 -- name: GetNotificationByIdempotencyKey :one
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
-       idempotency_key, channel, destination_id, destination_label,
+       idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
        attempt_count, last_error_code, sent_at, created_at, updated_at
 FROM notifications
 WHERE organization_id = $1
   AND idempotency_key = $2;
 
+-- name: GetNotificationByProviderMessageID :one
+SELECT id, organization_id, project_id, alert_rule_id, issue_id,
+       idempotency_key, channel, provider, destination_id, destination_label,
+       trigger_type, status, suppression_reason, provider_message_id,
+       attempt_count, last_error_code, sent_at, created_at, updated_at
+FROM notifications
+WHERE organization_id = $1
+  AND provider = $2
+  AND provider_message_id = $3;
+
 -- name: MarkNotificationSent :one
 UPDATE notifications
 SET status = 'sent',
-    provider_message_id = $3,
+    provider = $3,
+    provider_message_id = $4,
     attempt_count = attempt_count + 1,
     last_error_code = NULL,
-    sent_at = $4,
-    updated_at = $4
+    sent_at = $5,
+    updated_at = $5
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
-          idempotency_key, channel, destination_id, destination_label,
+          idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at;
 
 -- name: MarkNotificationAttemptFailed :one
 UPDATE notifications
 SET status = $3,
+    provider = $4,
     attempt_count = attempt_count + 1,
-    last_error_code = $4,
-    updated_at = $5
+    last_error_code = $5,
+    updated_at = $6
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
-          idempotency_key, channel, destination_id, destination_label,
+          idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
           attempt_count, last_error_code, sent_at, created_at, updated_at;
 
 -- name: ListOrganizationNotifications :many
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
-       idempotency_key, channel, destination_id, destination_label,
+       idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
        attempt_count, last_error_code, sent_at, created_at, updated_at
 FROM notifications
