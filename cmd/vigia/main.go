@@ -31,6 +31,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
+	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -38,6 +39,8 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/mailer"
+	"github.com/Yhanko/vigia/internal/platform/objectstore"
+	"github.com/Yhanko/vigia/internal/platform/objectstore/disk"
 	"github.com/Yhanko/vigia/internal/platform/queue"
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 	"github.com/Yhanko/vigia/internal/platform/telemetry"
@@ -481,6 +484,34 @@ func runAPI() error {
 				return err
 			}
 			mountIngestion = ingestHandler.Mount
+
+			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7).
+			if encrypter != nil && cfg.ArtifactStore == "disk" {
+				if objStore, oErr := buildArtifactStore(cfg); oErr == nil {
+					if smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
+						Pool:     pool,
+						Store:    objStore,
+						Cipher:   encrypter,
+						Enqueuer: sourcemaps.RiverBundleEnqueuer{Client: riverInsertClient},
+						Clock:    clk,
+						Logger:   logger,
+					}); smErr == nil {
+						if smHandler, hErr := sourcemaps.NewHandler(sourcemaps.HandlerConfig{
+							Service:        smSvc,
+							Auth:           credSvc,
+							PublicBaseURL:  cfg.AppURL,
+							TrustedProxies: cfg.TrustedProxies,
+							Logger:         logger,
+						}); hErr == nil {
+							prevMount := mountIngestion
+							mountIngestion = func(r chi.Router) {
+								prevMount(r)
+								smHandler.MountSentryAPI0(r)
+							}
+						}
+					}
+				}
+			}
 		}
 
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
@@ -1229,10 +1260,32 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))
 
+		// Optional source maps deminifier + async bundle assembler in worker (TASKS 2.4, ADR-017 §7).
+		var deminifier issues.EventDeminifier
+		if !cfg.EncryptionKey.IsEmpty() {
+			if kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value())); kErr == nil {
+				if enc, eErr := crypto.NewEnvelopeEncrypter(kr); eErr == nil {
+					if objStore, oErr := buildArtifactStore(cfg); oErr == nil {
+						if smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
+							Pool:   pool,
+							Store:  objStore,
+							Cipher: enc,
+							Clock:  clock.System{},
+							Logger: logger,
+						}); smErr == nil {
+							deminifier = smSvc
+							river.AddWorker(workers, sourcemaps.NewAssembleBundleWorker(smSvc))
+						}
+					}
+				}
+			}
+		}
+
 		// Register error event processor (CTO #42, TASKS 2.3/2.5) and hourly retention sweep (ADR-009 §3.5).
 		issueSvc, err := issues.NewService(issues.ServiceConfig{
 			Pool:           pool,
 			AlertEvaluator: alerts.NewIssuesAdapter(alertSvc),
+			Deminifier:     deminifier,
 			Clock:          clock.System{},
 			Logger:         logger,
 		})
@@ -1371,4 +1424,13 @@ func runHealthcheck() error {
 		return fmt.Errorf("healthcheck failed: status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func buildArtifactStore(cfg config.Config) (objectstore.ObjectStore, error) {
+	switch cfg.ArtifactStore {
+	case "", "disk":
+		return disk.New(disk.LoadConfig(os.Getenv))
+	default:
+		return nil, fmt.Errorf("unknown ARTIFACT_STORE=%q (registered: [disk])", cfg.ArtifactStore)
+	}
 }

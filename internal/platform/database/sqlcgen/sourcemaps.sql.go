@@ -71,7 +71,7 @@ func (q *Queries) GetArtifactChunk(ctx context.Context, arg GetArtifactChunkPara
 const getOrganizationMaxArtifactBytes = `-- name: GetOrganizationMaxArtifactBytes :one
 SELECT p.max_artifact_bytes
 FROM organizations o
-JOIN plans p ON p.id = o.plan_id
+JOIN plans p ON p.id = o.plan
 WHERE o.id = $1
 `
 

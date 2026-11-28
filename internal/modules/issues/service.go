@@ -56,6 +56,12 @@ type AlertEvaluator interface {
 	EvaluateIssueAlertTx(ctx context.Context, tx pgx.Tx, ev IssueAlertEvent) error
 }
 
+// EventDeminifier synchronously deminifies stacktrace frames BEFORE grouping
+// within a strict 500ms budget (TASKS 2.4, ADR-017 §7.4).
+type EventDeminifier interface {
+	DeminifyPayload(ctx context.Context, orgID, projectID string, payload json.RawMessage) json.RawMessage
+}
+
 // Issue is the domain representation of a grouped error issue.
 type Issue struct {
 	ID                    string
@@ -124,6 +130,7 @@ type Service struct {
 	eventStore EventStore
 	authz      Authorizer
 	alertEval  AlertEvaluator
+	deminifier EventDeminifier
 	clk        clock.Clock
 	logger     *slog.Logger
 }
@@ -134,6 +141,7 @@ type ServiceConfig struct {
 	EventStore     EventStore
 	Authorizer     Authorizer
 	AlertEvaluator AlertEvaluator
+	Deminifier     EventDeminifier
 	Clock          clock.Clock
 	Logger         *slog.Logger
 }
@@ -162,6 +170,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		eventStore: es,
 		authz:      cfg.Authorizer,
 		alertEval:  cfg.AlertEvaluator,
+		deminifier: cfg.Deminifier,
 		clk:        clk,
 		logger:     logger,
 	}, nil
@@ -196,7 +205,11 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		env = "production"
 	}
 
-	grp := ComputeGrouping(args.Payload, receivedAt)
+	payload := args.Payload
+	if s.deminifier != nil {
+		payload = s.deminifier.DeminifyPayload(ctx, args.OrganizationID, args.ProjectID, payload)
+	}
+	grp := ComputeGrouping(payload, receivedAt)
 	tagsJSON, _ := json.Marshal(grp.Tags)
 
 	var userInc int64
@@ -267,13 +280,24 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 			Release:        grp.Release,
 			Level:          grp.Level,
 			Platform:       grp.Platform,
-			PayloadSize:    int32(len(args.Payload)), //nolint:gosec // payload capped <= 1 MiB at ingestion
+			PayloadSize:    int32(len(payload)), //nolint:gosec // payload capped <= 1 MiB at ingestion
 			ReceivedAt:     receivedAt,
 			OccurredAt:     grp.OccurredAt,
 			Tags:           tagsJSON,
-			Payload:        args.Payload,
+			Payload:        payload,
 		}); err != nil {
 			return fmt.Errorf("insert issue event: %w", err)
+		}
+
+		// 3b. Track project release first_seen / last_seen / event_count (TASKS 2.4).
+		if grp.Release != "" {
+			_, _ = qtx.UpsertRelease(ctx, sqlcgen.UpsertReleaseParams{
+				OrganizationID: orgUUID,
+				ProjectID:      projUUID,
+				Btrim:          grp.Release,
+				FirstSeen:      pgtype.Timestamptz{Time: receivedAt, Valid: true},
+				EventCount:     1,
+			})
 		}
 
 		res.IssueID = issRow.ID.String()

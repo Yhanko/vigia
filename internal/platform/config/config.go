@@ -78,6 +78,7 @@ type Config struct {
 	EmailEventsProvider        string
 	TelegramProvider           string
 	WhatsAppProvider           string
+	ArtifactStore              string
 	MFARequiredForPrivileged   bool
 	WorkerShutdownTimeout      time.Duration
 	IngestPublicURL            string
@@ -112,6 +113,7 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		EmailEventsProvider:        "none",
 		TelegramProvider:           "none",
 		WhatsAppProvider:           "none",
+		ArtifactStore:              "disk",
 		WorkerShutdownTimeout:      30 * time.Second,
 		IngestAdvertiseUnsupported: true,
 	}
@@ -285,6 +287,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if v := strings.ToLower(strings.TrimSpace(getenv("WHATSAPP_PROVIDER"))); v != "" {
 		cfg.WhatsAppProvider = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(getenv("ARTIFACT_STORE"))); v != "" {
+		cfg.ArtifactStore = v
 	}
 
 	cfg.MFARequiredForPrivileged = cfg.AppEnv != "development"

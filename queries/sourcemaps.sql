@@ -65,7 +65,7 @@ WHERE organization_id = $1;
 -- name: GetOrganizationMaxArtifactBytes :one
 SELECT p.max_artifact_bytes
 FROM organizations o
-JOIN plans p ON p.id = o.plan_id
+JOIN plans p ON p.id = o.plan
 WHERE o.id = $1;
 
 -- name: UpsertSourceMapArtifact :one
