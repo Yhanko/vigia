@@ -236,9 +236,38 @@
 
 > A pedido do CEO, o CTO marcou `[x]` só os itens da Fase 2 que verificou no código, com testes e CI verde. Os que funcionam em parte ficam `[~]`, com a nota do que falta. As lacunas encontradas são estas:
 
-- [ ] **70. Quota mensal de WhatsApp não aplicada no envio:** o plano tem `MaxWhatsAppPerMonth` e o uso aparece em `/usage`, mas o dispatcher não consome nem verifica a quota antes de enviar por WhatsApp. Consumir no envio aceite (incluindo as confirmações de opt-in e opt-out), avisar a 80 % e 100 %, e a 100 % seguir por email/Telegram com `suppressed` e motivo `quota_exceeded` (ADR-018 §3.7). Teste.
-- [ ] **71. `TELEGRAM_API_BASE_URL` aceita qualquer host:** um valor errado manda o token do bot para outro servidor. Em `staging` e `production`, só `https://api.telegram.org`; o override fica apenas em dev e testes (o mesmo padrão do CTO #68). Teste de arranque.
-- [ ] **72. Destinos por equipa:** a 2.6 pede destinos por utilizador **e por equipa**. As equipas existem (Fase 1), mas uma regra ou política não consegue notificar uma equipa. Acrescentar o alvo "equipa" na política (os membros activos, resolvidos no envio, com as preferências de cada um). Teste.
-- [ ] **73. Releases:** a tabela `releases` é preenchida, mas falta `GET /organizations/{orgId}/projects/{projectId}/releases` (com `first_seen` e contagem de issues), e falta a regressão por release (um issue resolvido "na próxima release" regride quando aparece numa release posterior; `business-defaults.md` §6.1).
-- [ ] **74. Ecrã de issues:** faltam a acção **atribuir** (a API existe) e o **gráfico simples de ocorrências** no detalhe.
+- [x] **70. Quota mensal de WhatsApp não aplicada no envio:** o plano tem `MaxWhatsAppPerMonth` e o uso aparece em `/usage`, mas o dispatcher não consome nem verifica a quota antes de enviar por WhatsApp. Consumir no envio aceite (incluindo as confirmações de opt-in e opt-out), avisar a 80 % e 100 %, e a 100 % seguir por email/Telegram com `suppressed` e motivo `quota_exceeded` (ADR-018 §3.7). Teste.
+- [x] **71. `TELEGRAM_API_BASE_URL` aceita qualquer host:** um valor errado manda o token do bot para outro servidor. Em `staging` e `production`, só `https://api.telegram.org`; o override fica apenas em dev e testes (o mesmo padrão do CTO #68). Teste de arranque.
+- [x] **72. Destinos por equipa:** a 2.6 pede destinos por utilizador **e por equipa**. As equipas existem (Fase 1), mas uma regra ou política não consegue notificar uma equipa. Acrescentar o alvo "equipa" na política (os membros activos, resolvidos no envio, com as preferências de cada um). Teste.
+- [x] **73. Releases:** a tabela `releases` é preenchida, mas falta `GET /organizations/{orgId}/projects/{projectId}/releases` (com `first_seen` e contagem de issues), e falta a regressão por release (um issue resolvido "na próxima release" regride quando aparece numa release posterior; `business-defaults.md` §6.1).
+- [x] **74. Ecrã de issues:** faltam a acção **atribuir** (a API existe) e o **gráfico simples de ocorrências** no detalhe.
+
+## Fecho de #70–#74 — 2026-11-29 (CTO)
+
+> Implementado pelo CTO, a pedido do CEO, com testes de integração e verificação completa.
+
+- **#70** (`034d536`):
+  - capacidade `MeteredMessages` no `port`, declarada pela ElectroSoftware;
+  - o dispatcher reserva a quota antes de enviar e devolve-a se o fornecedor recusar;
+  - quota esgotada → `suppressed` (`quota_exceeded`) e email ao owner; quota indisponível → o mesmo com `quota_unavailable` (fail-closed);
+  - contador persistido, reconstruído depois de um restart do Redis, e avisos a 80 % e 100 % (agora em português);
+  - o dispatcher recusa arrancar com um canal com quota e sem Redis.
+  - **Decisão:** as confirmações de opt-in e opt-out não contam para a quota: um número pode estar em várias organizações e não há a quem as atribuir; já estão limitadas pelos limites do opt-in.
+- **#71** (`4064f10`):
+  - em `staging` e `production` só `https://api.telegram.org`;
+  - o cliente do Telegram deixou de seguir redireccionamentos, porque o token vai no caminho.
+- **#72** (`becb1bc`):
+  - `target_kind = 'team'` com `team_id` (`00020`);
+  - destinatários = membros activos e verificados da equipa, resolvidos no envio;
+  - uma equipa apagada mantém a regra e passa a notificar os owners;
+  - a equipa de outra organização dá 404;
+  - API (`teamId`) e selector no formulário.
+- **#73** (`3ca8701`):
+  - "resolver na release" (`00021`, `POST .../resolve` com `inRelease`): só regride com uma release vista depois;
+  - `GET .../projects/{projectId}/releases` com paginação por cursor.
+  - **Encontrado e corrigido de caminho:** o caminho em lote do worker, o principal sob carga, **não desminificava os source maps nem registava releases**; o erro do registo da release era ignorado dentro da transacção.
+- **#74** (`06600de`):
+  - `GET .../issues/{issueId}/occurrences?range=24h|14d` (`time_bucket`, intervalos vazios a zero, 404 entre organizações);
+  - gráfico SVG acessível, selector de atribuição e botão "Resolver na release".
+  - **Corrigido também:** o ecrã não carregava os eventos nem executava as acções do issue mostrado por defeito.
 

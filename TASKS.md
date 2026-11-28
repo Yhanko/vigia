@@ -396,7 +396,7 @@
 - [x] Spike (1–2 dias): compatibilidade do `sentry-cli`/plugins de bundler com um subconjunto da API de upload (`/api/0/…` releases, artifact bundles, chunk upload) vs upload próprio com instruções; decisão registada no ADR-017 *(decidido no ADR-017 §7)*
 - [x] Armazenamento dos artefactos (S3-compatível/MinIO ou disco) com quota por organização *(porta `ObjectStore`, adaptador `disk`, encriptação ADR-015, quota e limite de chunks: CTO #67)*
 - [x] Desminificação dos frames no `worker` (debug IDs e/ou release + nome do ficheiro) *(síncrona antes do agrupamento; provada com `@sentry/cli` 3.8.2 e `@sentry/vite-plugin` 11.20.0 no job `sourcemaps-contract`: CTO #69)*
-- [~] Releases: lista por projecto, `first_seen` por release, regressão por release *(a tabela `releases` existe e é preenchida pelo worker; falta a API de lista e a regressão por release: CTO #73)*
+- [x] Releases: lista por projecto, `first_seen` por release, regressão por release *(`GET .../releases`, "resolver na release": CTO #73)*
 
 ### 2.5 Alertas de erro
 - [x] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
@@ -411,7 +411,7 @@
 - [x] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3) *(verificado pelo CTO, 2026-11-28)*
 - [x] Subcomando `vigia dispatcher` (cliente River só com a fila `notifications`): backoff exponencial + jitter, máximo de tentativas, DLQ, idempotency key por notificação, timeout e circuit breaker por canal; estados `pending | sent | failed | suppressed` (§7.7) *(verificado pelo CTO, 2026-11-28)*
 - [x] Interface de canal (adapter) única: `Send(ctx, destination, message) (providerMessageID, error)` com classificação de erros (retentável / permanente / destino inválido) *(porta `port.Sender` do ADR-020, com `porttest`)*
-- [~] Destinos por utilizador e por equipa/grupo; preferências por utilizador (canal, severidade, projectos, horário de silêncio opcional) *(por utilizador, grupos do Telegram por projecto e preferências feitos; faltam os destinos por equipa do Vigia: CTO #72)*
+- [x] Destinos por utilizador e por equipa/grupo; preferências por utilizador (canal, severidade, projectos, horário de silêncio opcional) *(regras com alvo `team`: CTO #72)*
 - [x] Templates versionados por canal (texto curto: projecto, ambiente, tipo de erro, mensagem truncada, contagem, link autenticado para o issue); **sem PII nem stack trace completo** na mensagem *(verificado pelo CTO, 2026-11-28)*
 - [x] Documentar que "tentativa de envio" ≠ "recebido no dispositivo": nenhum fornecedor garante entrega fim-a-fim (§7.7) *(README §7.7, `docs/architecture/slos-capacity.md`)*
 - [x] Histórico de entregas visível na UI (enviado/falhado/suprimido e motivo redigido) *(API e ecrã: CTO #66)*
@@ -438,11 +438,11 @@
 - [x] Opt-out: responder "PARAR"/"STOP" ou desligar na UI → destino desactivado de imediato *(CTO #65)*
 - [x] Webhook `POST /integrations/whatsapp/webhook/{token}`: token em tempo constante (`404` se errado), `instance` validada, só `messages.upsert` e `connection.update`, body de 256 KiB, nada guardado das mensagens recebidas (ADR-018 §3.5) *(rota final `/integrations/whatsapp/electrosoftware/webhook/{token}`; token redigido nos logs do proxy: CTO #68)*
 - [x] Saúde da instância (`connectionState` de minuto a minuto + `connection.update`): fora de `open` durante mais de 2 min → recurso automático a email/Telegram e alerta interno (ADR-018 §3.6) *(verificado pelo CTO, 2026-11-28)*
-- [~] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Telegram/email (ADR-018 §3.7) *(o ritmo de 20/min está feito; a quota mensal de WhatsApp por organização não é aplicada no envio: CTO #70)*
+- [x] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Telegram/email (ADR-018 §3.7) *(quota aplicada no envio: CTO #70)*
 - [x] Números de telefone encriptados em repouso e mascarados na UI (`+244 9•• ••• 123`); a UI mostra "enviado", nunca "entregue" *(verificado pelo CTO, 2026-11-28)*
 - **🔒 Segurança (2.7):**
   - [x] Webhooks de entrada (Telegram, WhatsApp) com verificação de segredo/assinatura, limite de body e rate limit; testes negativos com assinatura inválida e replay *(Telegram, WhatsApp e Brevo; `porttest.RunInboundContract`)*
-  - [~] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint) *(ElectroSoftware e SMTP feitos; o `TELEGRAM_API_BASE_URL` aceita qualquer host: CTO #71)*
+  - [x] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint) *(Telegram restrito: CTO #71)*
   - [x] Tokens de ligação (Telegram) e códigos de verificação (WhatsApp) com CSPRNG, uso único, expiração curta, tentativas limitadas *(verificado pelo CTO, 2026-11-28)*
   - [x] Prevenção de header injection em emails e de injecção de markup em Telegram/WhatsApp *(verificado pelo CTO, 2026-11-28)*
 
@@ -452,7 +452,7 @@
 - [x] Autenticação (registo, login, MFA, recuperação), organization switcher, membros e convites *(verificado pelo CTO, 2026-11-28)*
 - [x] Projectos: criar projecto, mostrar o DSN e **guia de instalação por plataforma** (Node, browser/React, Python/Django, PHP/Laravel, Java/Spring, .NET, Go, React Native/Flutter) com snippets dos SDKs Sentry apontados ao Vigia *(verificado pelo CTO, 2026-11-28)*
 - [x] Ecrã "a aguardar o primeiro evento" que detecta o primeiro erro recebido (polling) *(verificado pelo CTO, 2026-11-28)*
-- [~] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir *(lista, detalhe, resolver/ignorar feitos; faltam a acção de atribuir e o gráfico de ocorrências: CTO #74)*
+- [x] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir *(gráfico, atribuir e "resolver na release": CTO #74)*
 - [x] Alertas: regras por projecto, teste de regra *(verificado pelo CTO, 2026-11-28)*
 - [x] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas *(ligado à API real: CTO #66)*
 - [x] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez) *(verificado pelo CTO, 2026-11-28)*
