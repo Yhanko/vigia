@@ -158,3 +158,14 @@
 > 5. **2.4 — Source maps:** só o **spike** (1–2 dias), com relatório e proposta; **pára** antes de implementar. A decisão fica no ADR-017, e o armazenamento de artefactos (MinIO/S3 ou disco) é decisão do CTO.
 > 6. **2.9** fica para depois da revisão das anteriores.
 
+## Revisão de #57–#60, 2.6, 2.7 (SMTP e Telegram), arranque da 2.8 e ADR-020 — 2026-11-28
+
+> Commits `da4c3bd..550fc11` (já publicados, CI verde em `550fc11`) e `e523fdc..f855391` (locais) revistos. Verificação do CTO nesta máquina: `go build`, `go vet -tags=integration` e testes unitários verdes; a integração de `notifications`, `providers/*` e `cmd/vigia` verde.
+>
+> **Veredicto:** **#57, #58, #59, #60 e #62 aprovados**: `ON DELETE SET NULL (col)` com teste-guarda; isolamento do evento mau, com `JobCancel`. **2.6 e 2.7 (email SMTP e Telegram) aprovadas**: RLS em todas as tabelas; token do Telegram por hash e consumido de forma atómica; segredo do webhook em tempo constante. **Refactor do ADR-020 aprovado**: `port` isolado, adaptadores em `providers/`, registo único em `cmd/vigia`, `depguard` estrito, suite de contrato e prova de troca; nenhum `if provider == ...` no domínio. **Arranque da 2.8 aprovado** como base: CSP sem `unsafe-*`, `react/no-danger`, nada em `localStorage`, `pnpm audit` no CI. **Push autorizado** para `e523fdc..f855391`.
+>
+> **ADR-018 e ADR-019 já estão aceites** (commit `0f1517f`): a ElectroSoftware e a Brevo **não estão bloqueadas**. **2.4 decidida pelo CTO** no ADR-017 §7: Debug IDs compatíveis com o `sentry-cli`, `ObjectStore` com `disk` no beta, desminificação síncrona antes do agrupamento.
+
+- [ ] **63. Retenção das notificações:** `notifications` e `telegram_link_tokens` crescem sem fim. Acrescentar ao `purge_retention_batch`: `notifications` com mais de 90 dias; `telegram_link_tokens` usados ou expirados há mais de 7 dias. Mesmo ciclo do #47; teste.
+- [ ] **64. Configuração dos adaptadores fora do `config` central (ADR-020 §3.5):** os campos `TELEGRAM_*` e `SMTP_*` estão em `internal/platform/config`, por isso um fornecedor novo obriga a mexer na plataforma. Cada adaptador passa a ter o seu `LoadConfig(getenv, readSecret)` no próprio pacote, com o seu prefixo e a sua validação; o registo chama-o no arranque. O `config` central só guarda os nomes (`*_PROVIDER`). **Fazer antes de criar os adaptadores da Brevo e da ElectroSoftware.** Teste: um adaptador falso com configuração própria regista-se sem mexer em `internal/platform/config`.
+

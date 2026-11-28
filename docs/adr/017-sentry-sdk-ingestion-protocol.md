@@ -187,3 +187,40 @@ O mecanismo de upload (subconjunto da API usada pelo `sentry-cli` e pelos plugin
 - **Desempenho:** P95 da resposta da ingestão abaixo de 50 ms para um evento de 20 KiB, sem contar a rede, com 250 eventos/s.
 
 **Sinais para rever:** um tipo de item descartado passa a ser pedido por muitos clientes (por exemplo, `attachment` ou `transaction`); um SDK da matriz deixa de funcionar; ou o spike de source maps da TASKS 2.4.
+
+## 7. Emenda de 2026-11-28 — Source maps (TASKS 2.4)
+
+Decisão do CTO sobre o spike `docs/plans/2.4-source-maps-spike.md`.
+
+### 7.1 Upload: subconjunto compatível com o `sentry-cli` e os plugins de bundler, por Debug IDs
+- **Endpoints `/api/0/`** (fora do `/api/v1`, como a ingestão):
+  - `GET` e `POST /api/0/organizations/{org}/chunk-upload/`;
+  - `POST /api/0/organizations/{org}/artifactbundle/assemble/`;
+  - e, só se o `sentry-cli` fixado o exigir, `POST /api/0/projects/{org}/{proj}/releases/`.
+  - A API legada de *release files* **não** é implementada.
+- **Autenticação:** token `vg_cli_` (ADR-005) com o scope novo `sourcemaps:write`, enviado como `Authorization: Bearer`. O tenant vem **só** da credencial (ADR-008). O `{org}` e o `{proj}` do caminho têm de coincidir com os da credencial; se não coincidirem → `404`.
+- **Alternativa simples:** `POST /api/v1/organizations/{orgId}/projects/{projectId}/sourcemaps`, que recebe o mesmo *artifact bundle* ZIP, para `curl` e CI sem o `sentry-cli`.
+- **Compatibilidade verificada no CI** com versões **fixadas** do `sentry-cli` e do `@sentry/vite-plugin` (mais o `@sentry/webpack-plugin`, se couber). Se uma versão precisar de outro endpoint, regista-se aqui antes de o implementar.
+
+### 7.2 Limites e segurança do upload
+- **Chunks:** SHA-1 verificado (é o algoritmo que o protocolo usa; só serve para integridade, nunca para segurança). Tamanho máximo por chunk anunciado no `GET chunk-upload`.
+- **Bundle:** no máximo **50 MiB** descomprimido e **2 000 ficheiros**. Cada `.map` até 10 MiB. Rácio de compressão máximo de 100:1 (zip-bomb). Os nomes dentro do ZIP são normalizados: recusar `..`, caminhos absolutos e links simbólicos.
+- **Quota por organização:** `plans.max_artifact_bytes` (ADR-009), com `429` quando excedida.
+- **O `assemble` é assíncrono** (job River na fila `maintenance`): o endpoint devolve o estado (`created | assembling | ok | error`), como o `sentry-cli` espera.
+- **Os artefactos nunca são servidos de volta** por nenhuma rota pública. Só o worker os lê, e a UI mostra as linhas de contexto do frame.
+
+### 7.3 Armazenamento: porta `ObjectStore` (ADR-020 §3.8)
+- **Porta** `ObjectStore` (`Put`, `Get`, `Delete`, `Stat`) com o adaptador **`disk`** no beta (`ARTIFACT_STORE=disk`, volume Docker `/var/lib/vigia/artifacts`, incluído no backup do VPS). Os adaptadores `minio` e `s3` entram depois, só por configuração.
+- **Chave do objecto:** `org/<organization_id>/<sha256>`, endereçada pelo conteúdo. O índice `(organization_id, project_id, debug_id) → sha256` fica no PostgreSQL, com RLS.
+- **Encriptação em repouso** com a envelope encryption do ADR-015 (chave de dados por organização): os source maps trazem `sourcesContent`, que é **código-fonte do cliente**.
+- **Retenção:** 90 dias desde o último uso, pela retenção do ADR-009 (lote, com o mesmo ciclo do CTO #47).
+
+### 7.4 Desminificação: síncrona no worker, antes do agrupamento, com orçamento
+- Corre no `ProcessErrorEvent` **antes** de calcular o fingerprint, para agrupar pelos frames originais, como faz o Sentry. Os eventos recebidos antes do upload agrupam pelos frames minificados; essa diferença é aceite e documentada no guia de instalação.
+- **Orçamento:**
+  - alvo de 50 ms por evento, tecto de **500 ms**;
+  - cache LRU em memória dos mapas já processados, até 64 MiB por processo worker;
+  - parse com limites de memória.
+  - Se faltar o artefacto ou o tempo esgotar, o evento é guardado com os frames minificados e uma nota em `_meta`, sem erro e sem retry.
+- O frame original guarda o minificado em `_raw`. As linhas de contexto (`context_line` e as linhas antes e depois) vêm do `sourcesContent` e passam pela redacção da ingestão.
+
