@@ -118,7 +118,10 @@ func (m *memDedupStore) SetNX(_ context.Context, key string, _ time.Duration) (b
 	return true, nil
 }
 
-func (m *memDedupStore) Del(_ context.Context, key string) error {
+func (m *memDedupStore) Del(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.keys, key)
@@ -649,6 +652,54 @@ func TestDSNAuthBackendErrorReturns503_CTO38(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("DB outage during DSN auth: code=%d retry=%q, want 503 with Retry-After", rec.Code, rec.Header().Get("Retry-After"))
+	}
+}
+
+type cancelOnEnqueue struct {
+	cancel func()
+}
+
+func (c cancelOnEnqueue) EnqueueErrorEvent(_ context.Context, _ ingestion.ProcessErrorEventArgs) error {
+	c.cancel()
+	return context.Canceled
+}
+
+// TestDedupReleasedEvenWhenRequestContextCanceled_CTO45 verifies that when enqueue
+// fails with context.Canceled and the request context is already canceled,
+// releaseDedup still deletes the dedup key using context.WithoutCancel (CTO #45).
+func TestDedupReleasedEvenWhenRequestContextCanceled_CTO45(t *testing.T) {
+	pubKey := strings.Repeat("a", 32)
+	auth := &fakeDSNAuth{keys: map[string]credentials.AuthenticatedDSN{
+		pubKey: {ID: uuid.NewString(), OrganizationID: uuid.NewString(), ProjectID: uuid.NewString(), ProjectPublicID: 102},
+	}}
+	dedup := newMemDedupStore()
+	q := &fakeQuota{decision: quotas.QuotaDecision{Allowed: true}}
+
+	reqCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	r, _ := setupTestRouter(t, ingestion.HandlerOptions{
+		DSNAuth:  auth,
+		Quotas:   q,
+		Dedup:    dedup,
+		Enqueuer: cancelOnEnqueue{cancel: cancel},
+	})
+
+	evID := strings.Repeat("f", 32)
+	env := makeEnvelope(evID, "", `{"event_id":"`+evID+`","message":"canceled enqueue"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/102/envelope/", bytes.NewReader(env)).WithContext(reqCtx)
+	req.Header.Set("X-Sentry-Auth", "Sentry sentry_key="+pubKey)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 on canceled enqueue, got %d", rec.Code)
+	}
+	if len(dedup.keys) != 0 {
+		t.Fatalf("expected dedup key to be deleted despite canceled request ctx, remaining=%d", len(dedup.keys))
+	}
+	if q.refunds != 1 {
+		t.Fatalf("expected quota refund=1, got %d", q.refunds)
 	}
 }
 

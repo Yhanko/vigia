@@ -450,7 +450,9 @@ func (h *Handler) processEvents(
 		}
 		releaseDedup := func() {
 			if h.dedup != nil && dedupKey != "" {
-				if err := h.dedup.Del(ctx, dedupKey); err != nil {
+				delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+				defer cancel()
+				if err := h.dedup.Del(delCtx, dedupKey); err != nil {
 					h.logger.Warn("failed to release dedup key after non-accepted event", "error", err)
 				}
 			}

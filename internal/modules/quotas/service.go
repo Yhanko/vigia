@@ -337,16 +337,19 @@ func (s *Service) ConsumeEvents(ctx context.Context, tenantID database.TenantID,
 }
 
 // RefundEvents best-effort returns consumed event quota units when enqueue fails
-// after ConsumeEvents succeeded (CTO #41).
+// after ConsumeEvents succeeded (CTO #41). Uses context.WithoutCancel with a 2s
+// timeout so client disconnects or canceled request contexts cannot prevent refund (CTO #45).
 func (s *Service) RefundEvents(ctx context.Context, tenantID database.TenantID, count int64) {
 	if count <= 0 || s.rdb == nil {
 		return
 	}
+	refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
 	now := s.clk.Now().UTC()
 	orgID := tenantID.String()
 	dayKey := eventDayKey(orgID, now)
 	monthKey := eventMonthKey(orgID, now)
-	if err := refundEventsScript.Run(ctx, s.rdb, []string{dayKey, monthKey}, count).Err(); err != nil {
+	if err := refundEventsScript.Run(refundCtx, s.rdb, []string{dayKey, monthKey}, count).Err(); err != nil {
 		s.logger.Warn("failed to refund event quota (best effort)", "org_id", orgID, "error", err)
 	}
 }

@@ -93,5 +93,5 @@
 >
 > **Bloqueio da 2.3 resolvido:** o Gemini tinha razão; o `REVOKE` em `_timescaledb_internal` que o CTO mandou fazer parte as ligações novas. O erro foi do CTO, que o testou só com `SET ROLE`. Nova decisão no ADR-003 §7.4: os chunks vão para um schema próprio, `vigia_event_chunks`, sem `USAGE`. O item 43 foi reescrito. Nenhuma das duas opções do Gemini foi adoptada.
 
-- [ ] **45. Libertar dedup e devolver quota com o pedido cancelado (menor):** `releaseDedup` e `RefundEvents` usam o `ctx` do pedido. Se o cliente desligar (ou o enqueue falhar por `context canceled`), o `DEL` e o `DECRBY` falham também, e voltamos ao bug do #37. Usar `context.WithoutCancel(ctx)` com `context.WithTimeout` de 2 s nos dois. Teste: enqueue que devolve `context.Canceled` com o `ctx` já cancelado → a chave de dedup desaparece.
+- [x] **45. Libertar dedup e devolver quota com o pedido cancelado (menor):** `releaseDedup` e `RefundEvents` usam o `ctx` do pedido. Se o cliente desligar (ou o enqueue falhar por `context canceled`), o `DEL` e o `DECRBY` falham também, e voltamos ao bug do #37. Usar `context.WithoutCancel(ctx)` com `context.WithTimeout` de 2 s nos dois. Teste: enqueue que devolve `context.Canceled` com o `ctx` já cancelado → a chave de dedup desaparece.
 
