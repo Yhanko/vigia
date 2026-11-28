@@ -77,6 +77,57 @@ func (e UpdateMemberRoleRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for ListProjectIssuesParamsStatus.
+const (
+	Ignored    ListProjectIssuesParamsStatus = "ignored"
+	Regressed  ListProjectIssuesParamsStatus = "regressed"
+	Resolved   ListProjectIssuesParamsStatus = "resolved"
+	Unresolved ListProjectIssuesParamsStatus = "unresolved"
+)
+
+// Valid indicates whether the value is a known member of the ListProjectIssuesParamsStatus enum.
+func (e ListProjectIssuesParamsStatus) Valid() bool {
+	switch e {
+	case Ignored:
+		return true
+	case Regressed:
+		return true
+	case Resolved:
+		return true
+	case Unresolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListProjectIssuesParamsLevel.
+const (
+	Debug   ListProjectIssuesParamsLevel = "debug"
+	Error   ListProjectIssuesParamsLevel = "error"
+	Fatal   ListProjectIssuesParamsLevel = "fatal"
+	Info    ListProjectIssuesParamsLevel = "info"
+	Warning ListProjectIssuesParamsLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the ListProjectIssuesParamsLevel enum.
+func (e ListProjectIssuesParamsLevel) Valid() bool {
+	switch e {
+	case Debug:
+		return true
+	case Error:
+		return true
+	case Fatal:
+		return true
+	case Info:
+		return true
+	case Warning:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptInvitationRequest defines model for AcceptInvitationRequest.
 type AcceptInvitationRequest struct {
 	Token string `json:"token"`
@@ -91,6 +142,12 @@ type AcceptInvitationResponse struct {
 type AcceptedMessageResponse struct {
 	// Message Example: If your request is eligible, check your email for further instructions.
 	Message string `json:"message"`
+}
+
+// AssignIssueRequest defines model for AssignIssueRequest.
+type AssignIssueRequest struct {
+	// UserId Assignee user UUID (empty string unassigns).
+	UserId *string `json:"userId,omitempty"`
 }
 
 // AuditLogEntryResponse defines model for AuditLogEntryResponse.
@@ -273,6 +330,59 @@ type InvitationResponse struct {
 	Role           string    `json:"role"`
 }
 
+// IssueEventListResponse defines model for IssueEventListResponse.
+type IssueEventListResponse struct {
+	Items      []IssueEventResponse `json:"items"`
+	NextCursor *string              `json:"nextCursor,omitempty"`
+}
+
+// IssueEventResponse defines model for IssueEventResponse.
+type IssueEventResponse struct {
+	Environment    string            `json:"environment"`
+	EventId        string            `json:"eventId"`
+	Id             string            `json:"id"`
+	IssueId        string            `json:"issueId"`
+	Level          string            `json:"level"`
+	OccurredAt     time.Time         `json:"occurredAt"`
+	OrganizationId string            `json:"organizationId"`
+	Payload        map[string]any    `json:"payload"`
+	PayloadSize    int               `json:"payloadSize"`
+	Platform       string            `json:"platform"`
+	ProjectId      string            `json:"projectId"`
+	ReceivedAt     time.Time         `json:"receivedAt"`
+	Release        string            `json:"release"`
+	Tags           map[string]string `json:"tags"`
+}
+
+// IssueListResponse defines model for IssueListResponse.
+type IssueListResponse struct {
+	Items      []IssueResponse `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
+
+// IssueResponse defines model for IssueResponse.
+type IssueResponse struct {
+	// AffectedUsersEstimate Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
+	AffectedUsersEstimate int64      `json:"affectedUsersEstimate"`
+	AssignedTo            *string    `json:"assignedTo,omitempty"`
+	CreatedAt             time.Time  `json:"createdAt"`
+	Culprit               string     `json:"culprit"`
+	EventCount            int64      `json:"eventCount"`
+	FirstSeen             time.Time  `json:"firstSeen"`
+	GroupingVersion       string     `json:"groupingVersion"`
+	Id                    string     `json:"id"`
+	LastEnvironment       string     `json:"lastEnvironment"`
+	LastRelease           string     `json:"lastRelease"`
+	LastSeen              time.Time  `json:"lastSeen"`
+	Level                 string     `json:"level"`
+	OrganizationId        string     `json:"organizationId"`
+	ProjectId             string     `json:"projectId"`
+	ResolvedAt            *time.Time `json:"resolvedAt,omitempty"`
+	Status                string     `json:"status"`
+	Title                 string     `json:"title"`
+	UpdatedAt             time.Time  `json:"updatedAt"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Email    string `json:"email"`
@@ -323,6 +433,23 @@ type MemberResponse struct {
 	UserId         string    `json:"userId"`
 }
 
+// OrganizationQuotasResponse defines model for OrganizationQuotasResponse.
+type OrganizationQuotasResponse struct {
+	EventRetentionDays      int    `json:"eventRetentionDays"`
+	MaxAlertRulesPerProject int    `json:"maxAlertRulesPerProject"`
+	MaxArtifactBytes        int64  `json:"maxArtifactBytes"`
+	MaxEventsPerDay         int64  `json:"maxEventsPerDay"`
+	MaxEventsPerMonth       int64  `json:"maxEventsPerMonth"`
+	MaxMembers              int    `json:"maxMembers"`
+	MaxNotificationTargets  int    `json:"maxNotificationTargets"`
+	MaxProjects             int    `json:"maxProjects"`
+	MaxWhatsappPerMonth     int    `json:"maxWhatsappPerMonth"`
+	PlanId                  string `json:"planId"`
+	PlanName                string `json:"planName"`
+	RateLimitKeyPerMin      int    `json:"rateLimitKeyPerMin"`
+	RateLimitOrgPerMin      int    `json:"rateLimitOrgPerMin"`
+}
+
 // OrganizationResponse defines model for OrganizationResponse.
 type OrganizationResponse struct {
 	CreatedAt  time.Time  `json:"createdAt"`
@@ -346,6 +473,27 @@ type OrganizationSummary struct {
 // OrganizationSummaryListResponse defines model for OrganizationSummaryListResponse.
 type OrganizationSummaryListResponse struct {
 	Items []OrganizationSummary `json:"items"`
+}
+
+// OrganizationUsageResponse defines model for OrganizationUsageResponse.
+type OrganizationUsageResponse struct {
+	ActiveMembersAndInvites int `json:"activeMembersAndInvites"`
+	ActiveProjects          int `json:"activeProjects"`
+
+	// DayStart Current UTC day (YYYY-MM-DD)
+	DayStart         string `json:"dayStart"`
+	EventsLimitDay   int64  `json:"eventsLimitDay"`
+	EventsLimitMonth int64  `json:"eventsLimitMonth"`
+	EventsUsedMonth  int64  `json:"eventsUsedMonth"`
+	EventsUsedToday  int64  `json:"eventsUsedToday"`
+	MaxMembers       int    `json:"maxMembers"`
+	MaxProjects      int    `json:"maxProjects"`
+
+	// MonthStart Current UTC month (YYYY-MM)
+	MonthStart         string `json:"monthStart"`
+	PlanId             string `json:"planId"`
+	WhatsappLimitMonth int    `json:"whatsappLimitMonth"`
+	WhatsappUsedMonth  int64  `json:"whatsappUsedMonth"`
 }
 
 // PasswordForgotRequest defines model for PasswordForgotRequest.
@@ -466,6 +614,9 @@ type EnvironmentIDPath = string
 
 // InvitationIDPath defines model for InvitationIDPath.
 type InvitationIDPath = string
+
+// IssueIDPath defines model for IssueIDPath.
+type IssueIDPath = string
 
 // MemberIDPath defines model for MemberIDPath.
 type MemberIDPath = string
@@ -596,6 +747,42 @@ type RevokeOrganizationInvitationParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// DeleteOrganizationIssueParams defines parameters for DeleteOrganizationIssue.
+type DeleteOrganizationIssueParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// AssignOrganizationIssueParams defines parameters for AssignOrganizationIssue.
+type AssignOrganizationIssueParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// ListIssueEventsParams defines parameters for ListIssueEvents.
+type ListIssueEventsParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// IgnoreOrganizationIssueParams defines parameters for IgnoreOrganizationIssue.
+type IgnoreOrganizationIssueParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// ResolveOrganizationIssueParams defines parameters for ResolveOrganizationIssue.
+type ResolveOrganizationIssueParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UnresolveOrganizationIssueParams defines parameters for UnresolveOrganizationIssue.
+type UnresolveOrganizationIssueParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // RemoveOrganizationMemberParams defines parameters for RemoveOrganizationMember.
 type RemoveOrganizationMemberParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -642,6 +829,23 @@ type CreateProjectEnvironmentParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
+
+// ListProjectIssuesParams defines parameters for ListProjectIssues.
+type ListProjectIssuesParams struct {
+	Status      *ListProjectIssuesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Environment *string                        `form:"environment,omitempty" json:"environment,omitempty"`
+	Release     *string                        `form:"release,omitempty" json:"release,omitempty"`
+	Level       *ListProjectIssuesParamsLevel  `form:"level,omitempty" json:"level,omitempty"`
+	Search      *string                        `form:"search,omitempty" json:"search,omitempty"`
+	Cursor      *string                        `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit       *int                           `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListProjectIssuesParamsStatus defines parameters for ListProjectIssues.
+type ListProjectIssuesParamsStatus string
+
+// ListProjectIssuesParamsLevel defines parameters for ListProjectIssues.
+type ListProjectIssuesParamsLevel string
 
 // CreateOrganizationTeamParams defines parameters for CreateOrganizationTeam.
 type CreateOrganizationTeamParams struct {
@@ -699,6 +903,9 @@ type RotateOrganizationCredentialJSONRequestBody = RotateCredentialRequest
 
 // CreateOrganizationInvitationJSONRequestBody defines body for CreateOrganizationInvitation for application/json ContentType.
 type CreateOrganizationInvitationJSONRequestBody = CreateInvitationRequest
+
+// AssignOrganizationIssueJSONRequestBody defines body for AssignOrganizationIssue for application/json ContentType.
+type AssignOrganizationIssueJSONRequestBody = AssignIssueRequest
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = UpdateMemberRoleRequest
@@ -795,6 +1002,27 @@ type ServerInterface interface {
 	// RevokeOrganizationInvitation Revoke a pending organization invitation
 	// (DELETE /organizations/{orgId}/invitations/{invitationId})
 	RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, invitationId InvitationIDPath, params RevokeOrganizationInvitationParams)
+	// DeleteOrganizationIssue Permanently delete an issue and all its stored events
+	// (DELETE /organizations/{orgId}/issues/{issueId})
+	DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params DeleteOrganizationIssueParams)
+	// GetOrganizationIssue Get a single grouped issue by ID
+	// (GET /organizations/{orgId}/issues/{issueId})
+	GetOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath)
+	// AssignOrganizationIssue Assign or unassign an issue
+	// (POST /organizations/{orgId}/issues/{issueId}/assign)
+	AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params AssignOrganizationIssueParams)
+	// ListIssueEvents List stored events for an issue (cursor paginated)
+	// (GET /organizations/{orgId}/issues/{issueId}/events)
+	ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ListIssueEventsParams)
+	// IgnoreOrganizationIssue Mark an issue as ignored (never reopens automatically)
+	// (POST /organizations/{orgId}/issues/{issueId}/ignore)
+	IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params IgnoreOrganizationIssueParams)
+	// ResolveOrganizationIssue Mark an issue as resolved
+	// (POST /organizations/{orgId}/issues/{issueId}/resolve)
+	ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ResolveOrganizationIssueParams)
+	// UnresolveOrganizationIssue Reopen an issue as unresolved
+	// (POST /organizations/{orgId}/issues/{issueId}/unresolve)
+	UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params UnresolveOrganizationIssueParams)
 	// ListOrganizationMembers List active organization members
 	// (GET /organizations/{orgId}/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -831,6 +1059,12 @@ type ServerInterface interface {
 	// CreateProjectEnvironment Create an environment for a project
 	// (POST /organizations/{orgId}/projects/{projectId}/environments)
 	CreateProjectEnvironment(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectEnvironmentParams)
+	// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
+	// (GET /organizations/{orgId}/projects/{projectId}/issues)
+	ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams)
+	// GetOrganizationQuotas Get the organization's plan limits and retention configuration
+	// (GET /organizations/{orgId}/quotas)
+	GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
 	// ListOrganizationTeams List teams in the organization
 	// (GET /organizations/{orgId}/teams)
 	ListOrganizationTeams(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -843,6 +1077,9 @@ type ServerInterface interface {
 	// TransferOrganizationOwnership Transfer organization ownership to another active member
 	// (POST /organizations/{orgId}/transfer-ownership)
 	TransferOrganizationOwnership(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params TransferOrganizationOwnershipParams)
+	// GetOrganizationUsage Get current quota usage for the organization (UTC day and month)
+	// (GET /organizations/{orgId}/usage)
+	GetOrganizationUsage(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
 	// GetStatus API status and build metadata
 	// (GET /status)
 	GetStatus(w http.ResponseWriter, r *http.Request)
@@ -989,6 +1226,48 @@ func (_ Unimplemented) RevokeOrganizationInvitation(w http.ResponseWriter, r *ht
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteOrganizationIssue Permanently delete an issue and all its stored events
+// (DELETE /organizations/{orgId}/issues/{issueId})
+func (_ Unimplemented) DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params DeleteOrganizationIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganizationIssue Get a single grouped issue by ID
+// (GET /organizations/{orgId}/issues/{issueId})
+func (_ Unimplemented) GetOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AssignOrganizationIssue Assign or unassign an issue
+// (POST /organizations/{orgId}/issues/{issueId}/assign)
+func (_ Unimplemented) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params AssignOrganizationIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListIssueEvents List stored events for an issue (cursor paginated)
+// (GET /organizations/{orgId}/issues/{issueId}/events)
+func (_ Unimplemented) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ListIssueEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// IgnoreOrganizationIssue Mark an issue as ignored (never reopens automatically)
+// (POST /organizations/{orgId}/issues/{issueId}/ignore)
+func (_ Unimplemented) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params IgnoreOrganizationIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResolveOrganizationIssue Mark an issue as resolved
+// (POST /organizations/{orgId}/issues/{issueId}/resolve)
+func (_ Unimplemented) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ResolveOrganizationIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnresolveOrganizationIssue Reopen an issue as unresolved
+// (POST /organizations/{orgId}/issues/{issueId}/unresolve)
+func (_ Unimplemented) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params UnresolveOrganizationIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListOrganizationMembers List active organization members
 // (GET /organizations/{orgId}/members)
 func (_ Unimplemented) ListOrganizationMembers(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
@@ -1061,6 +1340,18 @@ func (_ Unimplemented) CreateProjectEnvironment(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
+// (GET /organizations/{orgId}/projects/{projectId}/issues)
+func (_ Unimplemented) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganizationQuotas Get the organization's plan limits and retention configuration
+// (GET /organizations/{orgId}/quotas)
+func (_ Unimplemented) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListOrganizationTeams List teams in the organization
 // (GET /organizations/{orgId}/teams)
 func (_ Unimplemented) ListOrganizationTeams(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
@@ -1082,6 +1373,12 @@ func (_ Unimplemented) DeleteOrganizationTeam(w http.ResponseWriter, r *http.Req
 // TransferOrganizationOwnership Transfer organization ownership to another active member
 // (POST /organizations/{orgId}/transfer-ownership)
 func (_ Unimplemented) TransferOrganizationOwnership(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params TransferOrganizationOwnershipParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganizationUsage Get current quota usage for the organization (UTC day and month)
+// (GET /organizations/{orgId}/usage)
+func (_ Unimplemented) GetOrganizationUsage(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2020,6 +2317,420 @@ func (siw *ServerInterfaceWrapper) RevokeOrganizationInvitation(w http.ResponseW
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteOrganizationIssue operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteOrganizationIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationIssue(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationIssue operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationIssue(w, r, orgId, issueId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignOrganizationIssue operation middleware
+func (siw *ServerInterfaceWrapper) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AssignOrganizationIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignOrganizationIssue(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueEventsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueEvents(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IgnoreOrganizationIssue operation middleware
+func (siw *ServerInterfaceWrapper) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params IgnoreOrganizationIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IgnoreOrganizationIssue(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResolveOrganizationIssue operation middleware
+func (siw *ServerInterfaceWrapper) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResolveOrganizationIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolveOrganizationIssue(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnresolveOrganizationIssue operation middleware
+func (siw *ServerInterfaceWrapper) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnresolveOrganizationIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnresolveOrganizationIssue(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -2625,6 +3336,161 @@ func (siw *ServerInterfaceWrapper) CreateProjectEnvironment(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListProjectIssues operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectIssues(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectIssuesParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment", r.URL.Query(), &params.Environment, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "release" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "release", r.URL.Query(), &params.Release, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "release"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "release", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectIssues(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationQuotas operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationQuotas(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationTeams operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationTeams(w http.ResponseWriter, r *http.Request) {
 
@@ -2822,6 +3688,32 @@ func (siw *ServerInterfaceWrapper) TransferOrganizationOwnership(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationUsage(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -2997,6 +3889,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/organizations/{orgId}", wrapper.UpdateOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/issues", wrapper.ListProjectIssues)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/issues/{issueId}", wrapper.DeleteOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}", wrapper.GetOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/events", wrapper.ListIssueEvents)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/resolve", wrapper.ResolveOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/ignore", wrapper.IgnoreOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/unresolve", wrapper.UnresolveOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/assign", wrapper.AssignOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/usage", wrapper.GetOrganizationUsage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/quotas", wrapper.GetOrganizationQuotas)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{orgId}/transfer-ownership", wrapper.TransferOrganizationOwnership)

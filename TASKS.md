@@ -18,7 +18,7 @@
 
 ## 🚦 Fase activa e porta de fase
 
-> **FASE ACTIVA: 1 — Fundação do Backend** *(aberta em 2026-11-26: porta da Fase 0 aprovada pelo CTO e autorizada pelo CEO)*
+> **FASE ACTIVA: 2 — MVP: Error Tracking compatível Sentry + Alertas + Notificações** *(aberta em 2026-11-27: porta da Fase 1 aprovada pelo CTO e autorizada pelo CEO; primeiro passo: ADR-003, ADR-004, ADR-009 e ADR-017 pelo CTO, antes de qualquer código)*
 > *(só o CTO, com autorização do CEO, muda esta linha)*
 
 **Regras:**
@@ -111,6 +111,8 @@
 | 2026-11-26 | **WhatsApp só por API oficial** (WhatsApp Business Platform/Cloud API da Meta ou BSP). Proibido usar bibliotecas não oficiais (Baileys, whatsapp-web.js…) | Violação dos termos da Meta → banimento do número e risco de dados |
 | 2026-11-26 | **No MVP o "acknowledge" é o estado do issue** (`resolved`/`ignored`), sem entidade Incident; os incidentes completos chegam com os alertas de métricas (Fase 4) | Reduz o MVP sem perder o essencial |
 | 2026-11-26 | **O MVP inclui um go-live mínimo** (2.9): não se dá acesso a clientes sem TLS, backups com restore testado, monitorização externa e runbooks essenciais | Os dados de erros dos clientes são sensíveis desde o primeiro dia |
+| 2026-11-27 | **Fase 1 fecha sem branch protection em `staging`/`main`**, por decisão do CEO (risco aceite). Até ser activada: só o CTO promove para `staging`/`main`, sempre por fast-forward de um commit com os 5 jobs verdes em `development`, nunca com force-push; o Gemini nunca faz push para esses branches. **Prazo: activar antes do go-live (2.9)**, que passa a ser condição do go-live | Decisão do CEO; o risco (push acidental ou reescrita de histórico em `main`) é mitigado pelo processo enquanto não há clientes em produção |
+| 2026-11-27 | **ADRs da Fase 2 aceites:** ADR-003 (TimescaleDB no PostgreSQL existente; `issue_events` em hypertable com RLS; ClickHouse só pelos sinais de revisão), ADR-004 (**River** em vez de Asynq: fila em PostgreSQL com jobs na mesma transacção, que substituem a `notification_outbox` e o `vigia scheduler`), ADR-009 (limites do plano único do beta, contagem e retenções) e ADR-017 (subconjunto do protocolo Sentry, limites, agrupamento `v1` e matriz de SDKs) | Redis com 256 MB e `noeviction` não serve de fila durável; atomicidade entre issue e notificação; um só sistema durável para backup e restore |
 
 ---
 
@@ -119,8 +121,8 @@
 | Fase | Tema | Estado | Critério de saída |
 |---|---|---|---|
 | 0 | Discovery, arquitectura e contratos | `[x]` (porta aprovada em 2026-11-26) | Scope aprovado, ADRs da fase seguinte escritos, riscos listados |
-| 1 | Fundação do backend (auth, orgs, projectos, credenciais, CI) | `[~]` **← fase activa** (porta aprovada pelo CTO em 2026-11-27; falta CI verde do push, branch protection 👔 e autorização do CEO) | Auth + isolamento de tenant em E2E; pipeline verde; backup/restore testado |
-| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[ ]` | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
+| 1 | Fundação do backend (auth, orgs, projectos, credenciais, CI) | `[x]` (porta aprovada pelo CTO e autorizada pelo CEO em 2026-11-27; branch protection adiada para o go-live) | Auth + isolamento de tenant em E2E; pipeline verde; backup/restore testado |
+| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[~]` **← fase activa** | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
 | 3 | Métricas e ingestão de telemetria | `[ ]` | Load test base aprovado; sobrecarga documentada; retenção validada |
 | 4 | Alertas de métricas, incidentes e tempo real (SSE) | `[ ]` | E2E ingest → alerta → incidente → notificação |
 | 5 | Canais adicionais: webhooks e Web Push | `[ ]` | Suite SSRF base aprovada; assinatura HMAC verificável |
@@ -191,13 +193,13 @@
 - [x] Template `docs/adr/000-template.md` — *aprovado pelo CTO (2026-11-26) e fundido na `main`*
 - [x] ADR-001: Monorepo e monólito modular — *antes da Fase 1; aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-002: PostgreSQL para metadata — *antes da Fase 1; aceite (2026-11-26) e fundido na `main`*
-- [ ] ADR-003: TimescaleDB vs ClickHouse para telemetria (**incl. revisão da Timescale License**, §5.3) e onde vivem os `issue_events` — *antes da Fase 2*
-- [ ] ADR-004: Asynq vs River vs RabbitMQ/NATS; semântica de entrega (at-least-once + dedup) — *antes da Fase 2*
+- [x] ADR-003: TimescaleDB vs ClickHouse para telemetria (**incl. revisão da Timescale License**, §5.3) e onde vivem os `issue_events` — *antes da Fase 2; aceite (2026-11-27): TimescaleDB no PostgreSQL existente, `issue_events` em hypertable com RLS*
+- [x] ADR-004: Asynq vs River vs RabbitMQ/NATS; semântica de entrega (at-least-once + dedup) — *antes da Fase 2; aceite (2026-11-27): River (PostgreSQL), jobs na mesma transacção como outbox*
 - [x] ADR-005: Autenticação (sessões, cookies, CSRF) e formato/hash das API keys, **incluindo o tipo "DSN key" pública** (2.1) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [ ] ADR-006: Ingestão OpenTelemetry — *antes da Fase 9*
 - [ ] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3*
 - [x] ADR-008: Isolamento de tenant (aplicação + RLS) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
-- [ ] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2*
+- [x] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2; aceite (2026-11-27)*
 - [ ] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9)*
 - [ ] ADR-011: SSE vs WebSocket; autenticação do stream; fan-out entre réplicas — *antes da Fase 4*
 - [ ] ADR-012: Segurança dos collectors pull (BD e endpoints) — *antes da Fase 6*
@@ -205,7 +207,7 @@
 - [x] ADR-014: Acesso a dados (`sqlc` + `pgx` vs ORM) — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-015: Gestão de chaves de encriptação (envelope encryption, KEK/DEK, rotação) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [ ] ADR-016: Armazenamento de "events" genéricos (`/ingest/events`) — *antes da Fase 3*
-- [ ] **ADR-017: Compatibilidade com o protocolo de ingestão dos SDKs Sentry** — *antes da Fase 2*. Tem de fixar:
+- [x] **ADR-017: Compatibilidade com o protocolo de ingestão dos SDKs Sentry** — *antes da Fase 2; aceite (2026-11-27)*. Tem de fixar:
   - versão do protocolo (`sentry_version=7`), endpoints (`/api/<project_id>/envelope/` e `/store/`) e formatos de autenticação (`X-Sentry-Auth`, query `sentry_key`);
   - tipos de item suportados no MVP (`event`) e os aceites-e-descartados (`transaction`, `session(s)`, `client_report`, `attachment`, `replay_*`, `profile`, `check_in`, `span`, `log`, `statsd`), sempre com `200` para não partir os SDKs;
   - limites (envelope, evento, descomprimido, frames, breadcrumbs) e compressões aceites (`gzip`, `deflate`, `br`, `zstd`?);
@@ -238,7 +240,7 @@
 - [x] `.golangci.yml`: `gosec`, `errcheck`, `bodyclose`, `noctx`, `errorlint`, `rowserrcheck`, `sqlclosecheck`, `forbidigo` (`http.Get`/`http.DefaultClient`/`fmt.Print` proibidos fora do CLI), `goimports`
 - [x] Fronteiras (§4.5): `depguard` impede `internal/platform` de importar `internal/modules` e proíbe `math/rand`, `log`, `io/ioutil`, `github.com/pkg/errors`. Entre módulos, a regra é estrutural: o código privado de cada módulo vive em `internal/modules/<x>/internal/` e o compilador do Go impede outros módulos de o importar
 - [x] Dependabot (`gomod`, `github-actions`, `docker`) com `cooldown` de 7 dias (§11.6)
-- [ ] **Branch protection** em `staging` e `main`: 5 jobs (`lint`, `test`, `integration`, `security`, `docker`) obrigatórios, bloquear force-push e eliminação; **não** activar "Require a pull request" (o fluxo é por fast-forward de commits já verdes em `development`, e o GitHub aceita o push porque o mesmo SHA já tem os checks) — *acção manual 👔 no GitHub*
+- [ ] *(movido para o go-live 2.9 por decisão do CEO em 2026-11-27 — não bloqueia a Fase 1)* **Branch protection** em `staging` e `main`: 5 jobs (`lint`, `test`, `integration`, `security`, `docker`) obrigatórios, bloquear force-push e eliminação; **não** activar "Require a pull request" (o fluxo é por fast-forward de commits já verdes em `development`, e o GitHub aceita o push porque o mesmo SHA já tem os checks) — *acção manual 👔 no GitHub*
 - [x] `sqlc diff` e `oapi-codegen` sem diferenças no CI (quando houver código gerado; ver 1.1)
 
 ### 1.1 Fundação da plataforma (`platform/` + CLI)
@@ -338,53 +340,54 @@
 > **Pré-requisitos:** Fase 1 concluída (auth, orgs, RBAC, projectos, credenciais, audit, CI); ADR-003, 004, 009, 015, 017 aprovados.
 
 ### 2.0 Fundações partilhadas do MVP
-- [ ] Fila durável (Asynq ou River, conforme ADR-004) + subcomando `vigia worker` com graceful shutdown, concorrência limitada e filas/limites **por tenant** (§4.4, §13.6)
-- [ ] Subcomando `vigia scheduler` (jobs periódicos: detecção de picos, digests, retenção) com lock distribuído (§4.4)
-- [ ] `internal/platform/redaction`: regras partilhadas de scrubbing (lista da §2.3) e lista de dados proibidos (§11.4, §17.3) + testes
-- [ ] `quotas` (mínimo do MVP): eventos de erro/dia por organização, mensagens WhatsApp/mês por organização, projectos e membros; contadores em Redis + `usage_aggregates`; `GET /organizations/:id/usage` e `/quotas` (§17.1, §9.2)
-- [ ] Serviços `worker` e `scheduler` no `compose.yaml`
+- [x] Fila durável **River** (ADR-004): migrations do River no goose (`00009_river_jobs.sql`), filas `ingest`/`alerts`/`notifications`/`maintenance`, subcomandos `vigia worker` e `vigia dispatcher` com graceful shutdown e concorrência limitada; benchmark do ADR-004 §6 (`internal/platform/jobs/jobs_benchmark_test.go`) (§4.4, §13.6)
+- [x] Jobs periódicos (agregados de uso `quotas.flush_usage` e base para retenção/alertas) como `PeriodicJobs` do River com eleição de líder dentro do `vigia worker` — **sem** subcomando `vigia scheduler` no MVP (ADR-004 §3.2)
+- [x] `internal/platform/redaction`: regras partilhadas de scrubbing (lista da §2.3, Luhn, BI/SSN, Bearer/Basic, Vigia keys, URL/headers, IP /24 e /48, RE2-only com limite de 64 KiB) e testes (§11.4, §17.3)
+- [x] `quotas` (mínimo do MVP): tabela `plans` (`beta`), eventos de erro/dia e /mês em Redis (Lua atómico, fail-closed `503`), avisos 80%/100% únicos, `usage_aggregates`, limites rígidos de projectos e membros, `GET /organizations/:id/usage` e `/quotas` (§17.1, §9.2, ADR-009)
+- [x] Serviços `worker` e `dispatcher` no `compose.yaml`
 
 ### 2.1 Projectos e DSN compatível com Sentry
-- [ ] `projects.public_id`: identificador **numérico** do projecto para o DSN (vários SDKs Sentry, ex. Python, exigem `project_id` inteiro). Gerar aleatório de 53 bits (nunca sequencial: não revelar o número de projectos) com `UNIQUE`
-- [ ] Novo tipo de credencial `dsn` em `api_credentials` (ADR-005): chave pública de 32 hex, presa a projecto/ambiente, **só escrita de erros**, revogável e rotativa; várias por projecto
-- [ ] Formato do DSN: `https://<public_key>@<host>/<public_id>` (ex.: `https://3f2a…@ingest.vigia.ao/4817263`); `GET /projects/:id/credentials` mostra o DSN pronto a copiar
-- [ ] Por chave DSN: `allowed_origins` (para SDKs de browser), rate limit próprio, estado activa/desactivada
-- **🔒 Segurança:** a chave DSN é **pública por natureza** (vai no JavaScript do browser) → nunca dá leitura nem acesso administrativo; abuso controlado por rate limit, quotas, `allowed_origins` e revogação imediata. Teste negativo: chave DSN rejeitada em todas as rotas `/api/v1/*`
+- [x] `projects.public_id`: identificador **numérico** aleatório de 53 bits com `UNIQUE` (migração `00006`, retry ×3 em colisão)
+- [x] Novo tipo de credencial `dsn` em `api_credentials` (ADR-005): chave pública de 32 hex, `SECURITY DEFINER lookup_dsn_key` (`00011`), cache Redis 60s com invalidação imediata em revogação/rotação/delete de projecto ou org
+- [x] Formato do DSN: `https://<public_key>@<host>/<public_id>` usando `INGEST_PUBLIC_URL`; `GET /projects/:id/credentials` devolve o DSN pronto a copiar
+- [x] Por chave DSN: `allowed_origins` (para SDKs de browser), rate limit próprio, privacidade e `inbound_filters` por projecto (`00011`)
+- **🔒 Segurança:**
+  - [x] Chave DSN rejeitada em todas as rotas protegidas `/api/v1/*` (teste dinâmico `TestDSNRejectedOnEveryAPIV1Route` a percorrer o router chi real)
 
-### 2.2 Ingestão compatível com os SDKs Sentry 🧭
+### 2.2 Ingestão compatível com os SDKs Sentry 🧭 *(aguarda revisão do CTO)*
 > Implementar a partir da documentação pública do protocolo (develop.sentry.dev → SDK development). **Não copiar código do servidor Sentry.**
 
-- [ ] Rotas fora de `/api/v1` (contrato dos SDKs): `POST /api/{public_id}/envelope/` e `POST /api/{public_id}/store/` (legacy), com e sem barra final; grupo de rotas próprio com **limite de body e CORS próprios**. ⚠ Hoje `CORSMiddleware` e `MaxBytesMiddleware` estão no router global (`httpserver.NewHandler`): mover para o grupo `/api/v1` antes de montar estas rotas, senão o preflight dos SDKs de browser falha
-- [ ] Autenticação por `X-Sentry-Auth: Sentry sentry_key=…, sentry_version=7, sentry_client=…`, header `Authorization: Sentry …` e query `?sentry_key=&sentry_version=` (browsers); a chave tem de pertencer ao `public_id` do path; `401`/`403` com corpo JSON `{"detail": "..."}`
-- [ ] Descompressão por `Content-Encoding` (`gzip`, `deflate`, `br`; `zstd` conforme ADR-017) com **limite do tamanho descomprimido** (protecção zip-bomb) e leitura em streaming
-- [ ] Parser de envelopes: linha de header (`event_id`, `dsn`, `sent_at`, `sdk`), itens com header (`type`, `length` opcional, `content_type`), itens separados por `\n`; tolerante a campos desconhecidos (o protocolo evolui)
-- [ ] Itens `event` (e o corpo do `/store/`) normalizados para o modelo interno; restantes tipos **aceites e descartados com `200`** e contados numa métrica interna (`sentry_items_dropped_total{type}`)
-- [ ] Normalização do evento: `event_id`, `timestamp` (float epoch ou ISO-8601), `platform`, `level`, `logger`, `message`/`logentry`, `exception.values[]` (type, value, module, mechanism, `stacktrace.frames[]` com filename, abs_path, function, module, lineno, colno, in_app, context_line), `threads`, `release`, `dist`, `environment`, `server_name`, `transaction`, `tags`, `contexts` (os, runtime, browser, device, app), `user`, `request`, `breadcrumbs`, `sdk`, `fingerprint`, `extra`; truncagem de campos grandes
-- [ ] Resposta `200 {"id":"<event_id>"}`; dedup por `event_id` (Redis `SET NX EX` + `UNIQUE` na BD) para retries dos SDKs
-- [ ] Rate limit e quotas **no formato que os SDKs entendem**: `429` + `Retry-After` + `X-Sentry-Rate-Limits: <segundos>:error:organization:quota_exceeded`, para os SDKs pararem de enviar em vez de martelar o servidor
-- [ ] CORS para SDKs de browser nestas rotas: `Access-Control-Allow-Origin` conforme `allowed_origins` da chave (ou `*` sem credenciais se a lista estiver vazia), headers `Content-Type, X-Sentry-Auth, sentry-trace, baggage`, preflight `OPTIONS`
-- [ ] Ingestão rápida: validar, redigir, enfileirar e responder; agrupamento e persistência no `worker`
-- [ ] Sem request body por defeito: descartar `request.data` e cookies enviados pelos SDKs, salvo opt-in explícito do projecto (§7.8, §17.3)
-- [ ] Inbound filters por projecto (como os clientes esperam): ignorar erros de extensões de browser, de `localhost`, de crawlers conhecidos e por `release`/mensagem configurável
+- [x] Rotas fora de `/api/v1`: `POST`/`OPTIONS /api/{public_id}/envelope/` e `/store/` (com e sem barra final); `CORSMiddleware` e `MaxBytesMiddleware` movidos para o grupo `/api/v1` (com teste de regressão)
+- [x] Autenticação por `X-Sentry-Auth`, `Authorization: Sentry`, query `?sentry_key=` e `dsn` do header do envelope; `401`/`403` com `{"detail": "..."}`
+- [x] Descompressão em streaming por `Content-Encoding` (`gzip`, `deflate` zlib/raw, `br`, `zstd` com janela limitada) com limites de 1 MiB comprimido / 10 MiB descomprimido (testes de zip-bomb por algoritmo)
+- [x] Parser de envelopes em streaming (`ParseEnvelope`), tolerante a campos desconhecidos, com validação de `length` e limites ADR-017 §3.7
+- [x] Itens `event` (e `/store/`) normalizados; restantes tipos (`transaction`, `session`, `replay_*`, `attachment`, …) aceites e descartados com `200` e contados em `sentry_items_dropped_total{type}`
+- [x] Normalização do evento e truncagem com `_meta` (excepções, frames, breadcrumbs, tags, mensagens, `extra`, `contexts`, payload final ≤ 256 KiB)
+- [x] Resposta `200 {"id":"<event_id>"}`; dedup por `event_id` (Redis `SET NX EX 86400` + `issue_event_ids` com `ON CONFLICT DO NOTHING` na mesma transacção) para retries dos SDKs
+- [x] Rate limit (1000/min org, 600/min key), quotas e backpressure no formato dos SDKs: `429` + `Retry-After` + `X-Sentry-Rate-Limits`; anúncio de categorias não suportadas (`INGEST_ADVERTISE_UNSUPPORTED`) validado com `sentry-go v0.50.0`
+- [x] CORS para SDKs de browser (`Access-Control-Allow-Origin`, `Access-Control-Expose-Headers: X-Sentry-Rate-Limits, Retry-After`, preflight `OPTIONS`)
+- [x] Ingestão rápida: validar, filtrar, redigir, dedup, quota, enfileirar no River (`ProcessErrorEventArgs`) e responder `200` (benchmark 20 KiB: P95 = 2,0 ms vs alvo < 50 ms)
+- [x] Sem request body nem cookies por defeito salvo opt-in do projecto (`allow_request_body`)
+- [x] Inbound filters por projecto: extensões de browser, `localhost`, crawlers
 - **🔒 Segurança (2.2):**
-  - [ ] Fuzzing (`go test -fuzz`) do parser de envelopes e do parser de `X-Sentry-Auth`
-  - [ ] Testes negativos: zip-bomb, envelope com `length` mentiroso, item gigante, JSON profundo, milhares de frames/breadcrumbs, `public_id` de outra organização, chave revogada, chave de outro projecto
-  - [ ] Scrubbing no servidor **antes** de enfileirar (2.3), independentemente do `send_default_pii` do SDK
-  - [ ] Tenant/projecto/ambiente derivados **só** da chave DSN validada, nunca do payload
+  - [x] Fuzzing (`go test -fuzz`, 2 min por alvo) de `FuzzParseEnvelope` e `FuzzParseSentryAuth`
+  - [x] Testes negativos: zip-bomb por codec, `length` mentiroso, item gigante, JSON profundo (> 64), milhares de frames/breadcrumbs, `public_id` de outro projecto/org, chave revogada, origem não permitida, `sentry_version` inválida
+  - [x] Scrubbing no servidor **antes** de enfileirar, independentemente do `send_default_pii` do SDK
+  - [x] Tenant/projecto/ambiente derivados **só** da chave DSN validada
 
-### 2.3 Processamento: issues, agrupamento e privacidade
-- [ ] Migrations `issues` e `issue_events` (§8.2); `issue_events` em hypertable/particionado por tempo com retenção por plano (ADR-003/009)
-- [ ] Fingerprint por defeito: tipo de excepção + frames `in_app` normalizados (module/filename sem paths absolutos, nomes de função sem endereços/números/hashes, **sem** números de linha); fallback para mensagem normalizada (IDs, números, UUIDs, emails substituídos); suporte ao campo `fingerprint` do SDK incluindo `{{ default }}` (§7.8)
-- [ ] Lifecycle `unresolved | resolved | ignored` com **regressão** (issue `resolved` que volta a ocorrer reabre e marca `regressed`) (§7.8)
-- [ ] Contadores (`occurrence_count`, utilizadores afectados aproximados), `first_seen`/`last_seen`, últimos releases e ambientes, tags mais frequentes
-- [ ] Scrubbing por defeito (equivalente ao que os utilizadores Sentry esperam): chaves `password`, `passwd`, `secret`, `api_key`, `apikey`, `token`, `access_token`, `auth`, `authorization`, `credentials`, `cookie`, `set-cookie`, `session`, `private_key`, `mysql_pwd`; números de cartão (Luhn) e padrões de documentos; headers `Authorization`/`Cookie`; query strings sanitizadas; IP do utilizador guardado só se o projecto o permitir (§7.8, §17.3)
-- [ ] Endpoints: `GET /projects/:id/issues` (filtros: status, ambiente, release, nível, pesquisa; paginação por cursor), `GET /issues/:id`, `GET /issues/:id/events`, `POST /issues/:id/resolve|ignore|unresolve|assign` (§9.2)
-- [ ] Eliminação de issues/eventos (direito do titular) e retenção automática (§17.2)
-- [ ] Testes de agrupamento com fixtures reais de vários SDKs (mesmo erro em linhas diferentes → 1 issue; erros diferentes → issues diferentes)
+### 2.3 Processamento: issues, agrupamento e privacidade *(`[~]` implementado; alterações pedidas pelo CTO em 2026-11-28: pendentes #46–#55)*
+- [x] Migrations `issues`, `issue_events` e `issue_event_ids` (`00012_issues_and_events.sql`): `issue_events` em hypertable TimescaleDB com chunks diários no schema privado `vigia_event_chunks` (`REVOKE ALL FROM PUBLIC`), RLS `ENABLE` + `FORCE`, sem columnstore, `payload`/`tags` em TOAST `lz4` (ADR-003 §7.4, CTO #43)
+- [x] Fingerprint `v1` (`internal/modules/issues/grouping.go`): tipo de excepção + frames `in_app` normalizados (sem caminhos absolutos, sem hashes de build JS, sem números de linha/coluna), fallback para mensagem normalizada (UUIDs, hex, números, emails, IPs, query strings), suporte a `fingerprint` customizado com `{{ default }}` (ADR-017 §3.9)
+- [x] Lifecycle `unresolved | resolved | ignored` com **regressão** (`resolved` → `regressed` se `received_at > resolved_at`; `ignored` nunca reabre) + worker River `ingestion.process_error_event` registado em `cmd/vigia` (CTO #42)
+- [x] Contadores (`event_count`, `affected_users_estimate`), `first_seen`/`last_seen`, últimos releases e ambientes, e acesso a `issue_events` isolado atrás da interface `EventStore` (ADR-003 §3.7)
+- [x] Scrubbing por defeito (`internal/platform/redaction`, aplicado na ingestão antes de enfileirar): chaves sensíveis, cartões (Luhn), documentos (BI/SSN), `Authorization`/`Cookie`, query strings, IP `/24` ou `/48` (§7.8, §17.3)
+- [x] Endpoints OpenAPI: `GET /organizations/{orgId}/projects/{projectId}/issues` (filtros + pesquisa + paginação por cursor), `GET|DELETE /organizations/{orgId}/issues/{issueId}`, `GET /organizations/{orgId}/issues/{issueId}/events`, `POST /organizations/{orgId}/issues/{issueId}/resolve|ignore|unresolve|assign`
+- [x] Eliminação imediata de issues/eventos (`DeleteIssue`) e retenção automática na fila `maintenance` (`drop_chunks` 30d, `issue_event_ids` 7d, `issues` 90d, `usage_aggregates` 13m, `sessions` 30d, `user_tokens` 7d, `purge_audit_logs` 400d)
+- [x] Testes de agrupamento com fixtures de 7 SDKs (Node, Browser, Python, Go, Java, PHP, .NET), teste E2E completo (`sentry-go` → issue agrupado → evento guardado) e medição de disco (1 661,3 bytes/evento ≈ 7,74 GB para 5 M eventos/mês)
 - **🔒 Segurança (2.3):**
-  - [ ] Regex só RE2 (`regexp` do Go) com limites de entrada (anti-ReDoS)
-  - [ ] Testes de regressão de fuga de PII/credenciais em `issue_events` com dados sintéticos
-  - [ ] Cross-tenant em todos os endpoints de issues
+  - [x] Regex só RE2 (`regexp` do Go) com limites de entrada (anti-ReDoS, `internal/platform/redaction`)
+  - [x] Testes de regressão de fuga de PII/credenciais em `issue_events` (E2E com `password` redigido antes de gravar)
+  - [x] Cross-tenant (404) em `GetIssue`, `ListIssueEvents` e isolamento RLS em `issue_events`/`vigia_event_chunks` (`42501` em leitura directa de chunk)
 
 ### 2.4 Source maps e releases (MVP+, logo a seguir ao núcleo) 🧭
 > Sem source maps, os stack traces de JavaScript minificado são inúteis e os clientes de frontend não migram. Fazer **depois** de 2.2–2.8 estarem verdes, mas **antes** do lançamento público.
@@ -404,8 +407,8 @@
 - [ ] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
 
 ### 2.6 Motor de notificações
-- [ ] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications`, `notification_outbox` (§8.2)
-- [ ] Subcomando `vigia dispatcher`: lê a outbox, backoff exponencial + jitter, máximo de tentativas, DLQ, idempotency key por notificação, timeout e circuit breaker por canal; estados `pending | sent | failed | suppressed` (§7.7)
+- [ ] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3)
+- [ ] Subcomando `vigia dispatcher` (cliente River só com a fila `notifications`): backoff exponencial + jitter, máximo de tentativas, DLQ, idempotency key por notificação, timeout e circuit breaker por canal; estados `pending | sent | failed | suppressed` (§7.7)
 - [ ] Interface de canal (adapter) única: `Send(ctx, destination, message) (providerMessageID, error)` com classificação de erros (retentável / permanente / destino inválido)
 - [ ] Destinos por utilizador e por equipa/grupo; preferências por utilizador (canal, severidade, projectos, horário de silêncio opcional)
 - [ ] Templates versionados por canal (texto curto: projecto, ambiente, tipo de erro, mensagem truncada, contagem, link autenticado para o issue); **sem PII nem stack trace completo** na mensagem
@@ -465,6 +468,7 @@
 - [ ] Load test da ingestão Sentry (rajadas de um SDK em loop de erros) com backpressure `429` + `X-Sentry-Rate-Limits` comprovado
 - [ ] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP)
 - [ ] **Go-live mínimo** (subconjunto da Fase 8, ADR-010):
+  - [ ] **Branch protection** em `staging` e `main` activa (adiada da Fase 1 por decisão do CEO em 2026-11-27) — *acção manual 👔 no GitHub*
   - [ ] Servidor de produção com Docker Compose, TLS 1.2+ automático (Caddy/Traefik), firewall, BD e Redis sem portas públicas
   - [ ] Graceful shutdown e resource limits (CPU/memória/processos) em todos os processos: `api`, `worker`, `scheduler`, `dispatcher` (§22)
   - [ ] Pipeline de deploy com imagem por SHA, staging com dados sintéticos e smoke test; rollback ensaiado
