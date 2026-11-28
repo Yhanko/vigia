@@ -102,13 +102,14 @@ type ListIssuesFilter struct {
 
 // RetentionReport summarizes rows/chunks removed during a retention sweep.
 type RetentionReport struct {
-	DroppedEventChunks int32
-	DeletedEventIDs    int64
-	DeletedIssues      int64
-	DeletedUsage       int64
-	DeletedSessions    int64
-	DeletedUserTokens  int64
-	DeletedAuditLogs   int64
+	DroppedEventChunks     int32
+	DeletedEventIDs        int64
+	DeletedIssues          int64
+	DeletedUsage           int64
+	DeletedSessions        int64
+	DeletedUserTokens      int64
+	DeletedAlertDispatches int64
+	DeletedAuditLogs       int64
 }
 
 // Service implements error event processing, grouping, issue lifecycle,
@@ -879,13 +880,15 @@ func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error
 		rep.DeletedUsage += batch.DeletedUsage
 		rep.DeletedSessions += batch.DeletedSessions
 		rep.DeletedUserTokens += batch.DeletedUserTokens
+		rep.DeletedAlertDispatches += batch.DeletedAlertDispatches
 
 		limit64 := int64(batchLimit)
 		if batch.DeletedEventIds < limit64 &&
 			batch.DeletedIssues < limit64 &&
 			batch.DeletedUsage < limit64 &&
 			batch.DeletedSessions < limit64 &&
-			batch.DeletedUserTokens < limit64 {
+			batch.DeletedUserTokens < limit64 &&
+			batch.DeletedAlertDispatches < limit64 {
 			break
 		}
 	}

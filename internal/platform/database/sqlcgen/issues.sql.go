@@ -416,11 +416,12 @@ func (q *Queries) PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, 
 
 const purgeRetentionBatch = `-- name: PurgeRetentionBatch :one
 SELECT
-    (r).deleted_event_ids::bigint   AS deleted_event_ids,
-    (r).deleted_issues::bigint      AS deleted_issues,
-    (r).deleted_usage::bigint       AS deleted_usage,
-    (r).deleted_sessions::bigint    AS deleted_sessions,
-    (r).deleted_user_tokens::bigint AS deleted_user_tokens
+    (r).deleted_event_ids::bigint        AS deleted_event_ids,
+    (r).deleted_issues::bigint           AS deleted_issues,
+    (r).deleted_usage::bigint            AS deleted_usage,
+    (r).deleted_sessions::bigint         AS deleted_sessions,
+    (r).deleted_user_tokens::bigint      AS deleted_user_tokens,
+    (r).deleted_alert_dispatches::bigint AS deleted_alert_dispatches
 FROM purge_retention_batch($1::timestamptz, $2::int) AS r
 `
 
@@ -430,11 +431,12 @@ type PurgeRetentionBatchParams struct {
 }
 
 type PurgeRetentionBatchRow struct {
-	DeletedEventIds   int64 `json:"deleted_event_ids"`
-	DeletedIssues     int64 `json:"deleted_issues"`
-	DeletedUsage      int64 `json:"deleted_usage"`
-	DeletedSessions   int64 `json:"deleted_sessions"`
-	DeletedUserTokens int64 `json:"deleted_user_tokens"`
+	DeletedEventIds        int64 `json:"deleted_event_ids"`
+	DeletedIssues          int64 `json:"deleted_issues"`
+	DeletedUsage           int64 `json:"deleted_usage"`
+	DeletedSessions        int64 `json:"deleted_sessions"`
+	DeletedUserTokens      int64 `json:"deleted_user_tokens"`
+	DeletedAlertDispatches int64 `json:"deleted_alert_dispatches"`
 }
 
 func (q *Queries) PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error) {
@@ -446,6 +448,7 @@ func (q *Queries) PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBat
 		&i.DeletedUsage,
 		&i.DeletedSessions,
 		&i.DeletedUserTokens,
+		&i.DeletedAlertDispatches,
 	)
 	return i, err
 }

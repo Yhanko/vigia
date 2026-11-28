@@ -95,6 +95,8 @@ CREATE INDEX idx_alert_dispatches_dest_rate
     WHERE status = 'queued';
 CREATE INDEX idx_alert_dispatches_org_rule_created
     ON alert_dispatches (organization_id, alert_rule_id, created_at DESC);
+CREATE INDEX idx_alert_dispatches_created_at
+    ON alert_dispatches (created_at);
 
 ALTER TABLE alert_dispatches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE alert_dispatches FORCE ROW LEVEL SECURITY;
@@ -143,10 +145,167 @@ ALTER FUNCTION list_active_spike_alert_rules() OWNER TO vigia_definer;
 REVOKE EXECUTE ON FUNCTION list_active_spike_alert_rules() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION list_active_spike_alert_rules() TO vigia_app;
 
+-- Extend purge_retention_batch with 90-day retention for alert_dispatches (CTO #60, #46, #47).
+GRANT SELECT, DELETE ON TABLE alert_dispatches TO vigia_definer;
+
+DROP FUNCTION IF EXISTS purge_retention_batch(timestamptz, int);
+
+CREATE FUNCTION purge_retention_batch(p_now timestamptz DEFAULT now(), p_batch_limit int DEFAULT 5000)
+RETURNS TABLE (
+    deleted_event_ids        bigint,
+    deleted_issues           bigint,
+    deleted_usage            bigint,
+    deleted_sessions         bigint,
+    deleted_user_tokens      bigint,
+    deleted_alert_dispatches bigint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    v_limit int := LEAST(GREATEST(COALESCE(p_batch_limit, 5000), 1), 5000);
+    v_ref   timestamptz := LEAST(COALESCE(p_now, now()), now());
+    v_eids  bigint;
+    v_iss   bigint;
+    v_usg   bigint;
+    v_sess  bigint;
+    v_tok   bigint;
+    v_disp  bigint;
+BEGIN
+    DELETE FROM public.issue_event_ids
+    WHERE ctid IN (
+        SELECT ctid FROM public.issue_event_ids
+        WHERE received_at < v_ref - INTERVAL '7 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_eids = ROW_COUNT;
+
+    DELETE FROM public.issues
+    WHERE id IN (
+        SELECT id FROM public.issues
+        WHERE last_seen < v_ref - INTERVAL '90 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_iss = ROW_COUNT;
+
+    DELETE FROM public.usage_aggregates
+    WHERE ctid IN (
+        SELECT ctid FROM public.usage_aggregates
+        WHERE period_start < (v_ref - INTERVAL '13 months')::date
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_usg = ROW_COUNT;
+
+    DELETE FROM public.sessions
+    WHERE id IN (
+        SELECT id FROM public.sessions
+        WHERE expires_at < v_ref - INTERVAL '30 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_sess = ROW_COUNT;
+
+    DELETE FROM public.user_tokens
+    WHERE id IN (
+        SELECT id FROM public.user_tokens
+        WHERE (expires_at < v_ref - INTERVAL '7 days')
+           OR (used_at IS NOT NULL AND used_at < v_ref - INTERVAL '7 days')
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_tok = ROW_COUNT;
+
+    DELETE FROM public.alert_dispatches
+    WHERE id IN (
+        SELECT id FROM public.alert_dispatches
+        WHERE created_at < v_ref - INTERVAL '90 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_disp = ROW_COUNT;
+
+    RETURN QUERY SELECT v_eids, v_iss, v_usg, v_sess, v_tok, v_disp;
+END;
+$$;
+
+ALTER FUNCTION purge_retention_batch(timestamptz, int) OWNER TO vigia_definer;
+REVOKE EXECUTE ON FUNCTION purge_retention_batch(timestamptz, int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION purge_retention_batch(timestamptz, int) TO vigia_app;
+
 -- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin
+
+DROP FUNCTION IF EXISTS purge_retention_batch(timestamptz, int);
+
+CREATE FUNCTION purge_retention_batch(p_now timestamptz DEFAULT now(), p_batch_limit int DEFAULT 5000)
+RETURNS TABLE (
+    deleted_event_ids   bigint,
+    deleted_issues      bigint,
+    deleted_usage       bigint,
+    deleted_sessions    bigint,
+    deleted_user_tokens bigint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    v_limit int := LEAST(GREATEST(COALESCE(p_batch_limit, 5000), 1), 5000);
+    v_ref   timestamptz := LEAST(COALESCE(p_now, now()), now());
+    v_eids  bigint;
+    v_iss   bigint;
+    v_usg   bigint;
+    v_sess  bigint;
+    v_tok   bigint;
+BEGIN
+    DELETE FROM public.issue_event_ids
+    WHERE ctid IN (
+        SELECT ctid FROM public.issue_event_ids
+        WHERE received_at < v_ref - INTERVAL '7 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_eids = ROW_COUNT;
+
+    DELETE FROM public.issues
+    WHERE id IN (
+        SELECT id FROM public.issues
+        WHERE last_seen < v_ref - INTERVAL '90 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_iss = ROW_COUNT;
+
+    DELETE FROM public.usage_aggregates
+    WHERE ctid IN (
+        SELECT ctid FROM public.usage_aggregates
+        WHERE period_start < (v_ref - INTERVAL '13 months')::date
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_usg = ROW_COUNT;
+
+    DELETE FROM public.sessions
+    WHERE id IN (
+        SELECT id FROM public.sessions
+        WHERE expires_at < v_ref - INTERVAL '30 days'
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_sess = ROW_COUNT;
+
+    DELETE FROM public.user_tokens
+    WHERE id IN (
+        SELECT id FROM public.user_tokens
+        WHERE (expires_at < v_ref - INTERVAL '7 days')
+           OR (used_at IS NOT NULL AND used_at < v_ref - INTERVAL '7 days')
+        LIMIT v_limit
+    );
+    GET DIAGNOSTICS v_tok = ROW_COUNT;
+
+    RETURN QUERY SELECT v_eids, v_iss, v_usg, v_sess, v_tok;
+END;
+$$;
+
+ALTER FUNCTION purge_retention_batch(timestamptz, int) OWNER TO vigia_definer;
+REVOKE EXECUTE ON FUNCTION purge_retention_batch(timestamptz, int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION purge_retention_batch(timestamptz, int) TO vigia_app;
 
 DROP FUNCTION IF EXISTS list_active_spike_alert_rules();
 DROP TABLE IF EXISTS alert_dispatches;

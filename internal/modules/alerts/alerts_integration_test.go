@@ -607,5 +607,25 @@ func TestErrorAlertsEndToEndWithFakeClock(t *testing.T) {
 		if delIss < 1 {
 			t.Fatalf("CTO #57: expected >= 1 aged issue deleted by purge_retention_batch, got %d (issue=%s)", delIss, resAged.IssueID)
 		}
+
+		// CTO #60: alert_dispatches older than 90 days MUST be purged by RunRetentionSweep.
+		agedDispatchID := uuid.New()
+		if _, err := adminPool.Exec(ctx, `
+			INSERT INTO alert_dispatches (id, organization_id, project_id, alert_rule_id, trigger_type, destination_key, status, event_count, created_at)
+			VALUES ($1, $2, $3, $4, 'new_issue', 'user:aged:email', 'queued', 1, now() - INTERVAL '95 days')
+		`, agedDispatchID, orgA, projA.ID, delRule.ID); err != nil {
+			t.Fatalf("seed aged alert_dispatch: %v", err)
+		}
+		repRet, err := issueSvc.RunRetentionSweep(ctx)
+		if err != nil {
+			t.Fatalf("CTO #60 RunRetentionSweep: %v", err)
+		}
+		if repRet.DeletedAlertDispatches < 1 {
+			t.Fatalf("CTO #60: expected >= 1 deleted alert_dispatches, got %+v", repRet)
+		}
+		var remAged int
+		if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM alert_dispatches WHERE id = $1`, agedDispatchID).Scan(&remAged); err != nil || remAged != 0 {
+			t.Fatalf("CTO #60: aged alert_dispatch still present: rem=%d err=%v", remAged, err)
+		}
 	})
 }
