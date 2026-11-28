@@ -1525,6 +1525,7 @@ Cada decisão que altera a arquitectura tem um ADR em `docs/adr/` com: contexto,
 | 017 | Compatibilidade com o protocolo de ingestão dos SDKs Sentry |
 | 018 | Fornecedor de WhatsApp — aceite: ElectroSoftware (Evolution API) |
 | 019 | Fornecedor de email transaccional em produção — aceite: Brevo |
+| 020 | Fornecedores externos trocáveis (portas e adaptadores, SOLID) |
 
 ### 24.2 Perguntas a validar antes de codar
 

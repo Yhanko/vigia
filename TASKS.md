@@ -216,6 +216,7 @@
   - notas legais: protocolo implementado a partir da documentação pública (develop.sentry.dev), sem código do servidor Sentry; política de nome/branding.
 - [x] **ADR-018: Fornecedor de WhatsApp** — *antes de 2.7*. **Aceite (decisão do CEO, 2026-11-28):** ElectroSoftware (Evolution API, ligação por QR code), com as salvaguardas obrigatórias do CTO e os riscos aceites pelo CEO (`docs/adr/018-whatsapp-provider.md`). 👔 Pendente: número dedicado e respostas da ElectroSoftware (§7 do ADR)
 - [x] **ADR-019: Fornecedor de email transaccional em produção** — *antes de 2.9*. **Aceite (decisão do CEO, 2026-11-28):** Brevo por SMTP relay, com o Amazon SES como recurso (`docs/adr/019-transactional-email-provider.md`). 👔 Pendente: conta Brevo, domínio e DNS (§7 do ADR)
+- [x] **ADR-020: Fornecedores externos trocáveis (portas e adaptadores, SOLID)** — *antes de fechar a 2.6; vale para todo o código novo*. Aceite (2026-11-28, pedido do CEO): trocar de fornecedor = adaptador novo + uma linha no registo + configuração, sem alterar o domínio (`docs/adr/020-pluggable-providers.md`)
 
 ### 0.3 Segurança, requisitos e convenções
 - [x] Threat model formal em `docs/security/threat-model.md` (activos e ameaças da §11.7, STRIDE por fronteira de confiança) (§11.7)

@@ -5,7 +5,7 @@
 - **Responsável:** CEO (decisão); CTO (Claude) (desenho)
 - **Revisão CTO:** Aprovado (2026-11-28)
 - **Fase bloqueada:** Antes do go-live da Fase 2 (TASKS 2.7 email em produção, 2.9). O desenvolvimento usa SMTP com Mailpit e não depende deste ADR.
-- **Referências:** README §7.7 (Email), §15, §26; TASKS 1.2 (emails de conta), 2.6, 2.7, 2.9; ADR-009; `docs/decisions/perguntas-ceo.md` (perguntas 5, 9 e 10)
+- **Referências:** ADR-020 (fornecedores trocáveis); README §7.7 (Email), §15, §26; TASKS 1.2 (emails de conta), 2.6, 2.7, 2.9; ADR-009; `docs/decisions/perguntas-ceo.md` (perguntas 5, 9 e 10)
 
 ---
 
@@ -79,7 +79,7 @@ Conta **só para email transaccional**: sem listas de contactos, campanhas nem a
   - Em dev, `SMTP_URL=smtp://mailpit:1025`, como hoje (README §26).
 - **Conta Brevo:** 2FA obrigatório para todos os utilizadores do painel.
 - Se a Brevo permitir restringir o SMTP e a API por IP de origem, fica restrito ao IP do VPS.
-- **Código:** nada específico da Brevo no envio; o adaptador SMTP genérico continua a ser o único. Só os **eventos de bounce e queixa** (§3.4) têm um adaptador próprio.
+- **Código (ADR-020):** o envio usa o adaptador `notifications/providers/email/smtp` (`EMAIL_PROVIDER=smtp`); os eventos usam `notifications/providers/email/brevo` (`EMAIL_EVENTS_PROVIDER=brevo`). Trocar para a Resend ou para o SES é mudar estas variáveis e, para os eventos, acrescentar o adaptador do fornecedor.
 
 ### 3.4 Bounces, queixas e supressão
 - **Webhook transaccional** da Brevo para **`POST /integrations/brevo/events`**, com os eventos:

@@ -5,7 +5,7 @@
 - **Responsável:** CEO (decisão); CTO (Claude) (desenho e salvaguardas)
 - **Revisão CTO:** Aprovado com salvaguardas obrigatórias (2026-11-28). **O CTO recomendou a Cloud API oficial da Meta** (§2, opção B); o CEO decidiu pela ElectroSoftware.
 - **Fase bloqueada:** Antes do canal WhatsApp da TASKS 2.7 (o email e o Telegram não dependem deste ADR)
-- **Referências:** README §7.7 (WhatsApp, regra emendada por este ADR), §15; TASKS 2.6, 2.7; ADR-004, ADR-009, ADR-015; `docs/decisions/perguntas-ceo.md` (perguntas 4, 8 e 10); `docs/decisions/business-defaults.md` §4 e §4.1
+- **Referências:** ADR-020 (fornecedores trocáveis); README §7.7 (WhatsApp, regra emendada por este ADR), §15; TASKS 2.6, 2.7; ADR-004, ADR-009, ADR-015; `docs/decisions/perguntas-ceo.md` (perguntas 4, 8 e 10); `docs/decisions/business-defaults.md` §4 e §4.1
 
 ---
 
@@ -133,7 +133,7 @@ A documentação não descreve assinatura, por isso:
 - **Nunca** se enviam mensagens a números não verificados, nem mensagens em massa, nem marketing.
 
 ### 3.8 Caminho de migração para a API oficial
-O adaptador isola tudo o que é específico da ElectroSoftware: host, `apikey`, formato do envio e do webhook. **O CTO revê esta decisão**, recomendando a migração para a Cloud API oficial (opção B) ou para um BSP (opção C), se acontecer **qualquer** destes casos:
+O adaptador segue o ADR-020: pacote `notifications/providers/whatsapp/electrosoftware`, escolhido por `WHATSAPP_PROVIDER=electrosoftware`, com as capacidades `OptInMode=user_initiated`, `DeliveryReceipts=false` e `MaxPerMinute=20`. A migração para a Meta é um adaptador novo (`whatsapp/metacloud`) e uma mudança de variável, sem alterar o domínio (ADR-020 §3.6). **O CTO revê esta decisão**, recomendando a migração para a Cloud API oficial (opção B) ou para um BSP (opção C), se acontecer **qualquer** destes casos:
 
 - o número é banido ou suspenso **uma vez**;
 - a instância fica desligada mais de 4 h somadas num mês;
