@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
@@ -365,6 +367,57 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		}
 		if remExpired != 0 {
 			t.Fatalf("CTO #47: expected 0 remaining expired issue_event_ids, got %d", remExpired)
+		}
+	})
+
+	t.Run("CTO #58 poison-pill isolation in ProcessErrorEventWorker batch (7 valid + 1 invalid)", func(t *testing.T) {
+		w := issues.NewProcessErrorEventWorker(svc)
+		errs := make([]error, 8)
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				evID := fmt.Sprintf("f80000000000000000000000000000%02d", idx)
+				if idx == 3 {
+					evID = "invalid-short-id" // triggers ErrInvalidInput -> river.JobCancel
+				}
+				errs[idx] = w.Work(ctx, &river.Job[ingestion.ProcessErrorEventArgs]{
+					Args: ingestion.ProcessErrorEventArgs{
+						OrganizationID: orgA.String(),
+						ProjectID:      projA.String(),
+						Environment:    "production",
+						EventID:        evID,
+						ReceivedAt:     now,
+						Payload:        json.RawMessage(fmt.Sprintf(`{"level":"error","message":"cto58 batch item %d"}`, idx)),
+					},
+				})
+			}(i)
+		}
+		wg.Wait()
+
+		for i, err := range errs {
+			if i == 3 {
+				var cancelErr *river.JobCancelError
+				if !errors.As(err, &cancelErr) {
+					t.Fatalf("CTO #58: invalid event (idx=3) expected river.JobCancelError, got %v", err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatalf("CTO #58: valid event (idx=%d) failed because of poison pill in batch: %v", i, err)
+			}
+		}
+
+		var savedCount int
+		if err := adminPool.QueryRow(ctx, `
+			SELECT count(*) FROM issue_events
+			WHERE organization_id = $1 AND event_id LIKE 'f80000000000000000000000000000%'
+		`, orgA).Scan(&savedCount); err != nil {
+			t.Fatalf("count cto58 saved events: %v", err)
+		}
+		if savedCount != 7 {
+			t.Fatalf("CTO #58: expected 7 valid events saved, got %d", savedCount)
 		}
 	})
 
