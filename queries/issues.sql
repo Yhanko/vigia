@@ -258,3 +258,17 @@ WHERE organization_id = $1
   )
 ORDER BY last_seen DESC, version DESC
 LIMIT sqlc.arg(page_limit);
+
+-- name: CountIssueEventsByBucket :many
+-- Occurrences of one issue per time bucket, for the issue chart (CTO #74).
+-- time_bucket is Apache-licensed TimescaleDB; uses the (organization_id,
+-- issue_id, received_at) index.
+SELECT time_bucket(sqlc.arg(bucket_width)::interval, received_at)::timestamptz AS bucket,
+       count(*)::bigint AS events
+FROM issue_events
+WHERE organization_id = $1
+  AND issue_id = $2
+  AND received_at >= sqlc.arg(since)::timestamptz
+GROUP BY 1
+ORDER BY 1;
+

@@ -63,6 +63,57 @@ func (q *Queries) AssignIssue(ctx context.Context, arg AssignIssueParams) (Issue
 	return i, err
 }
 
+const countIssueEventsByBucket = `-- name: CountIssueEventsByBucket :many
+SELECT time_bucket($3::interval, received_at)::timestamptz AS bucket,
+       count(*)::bigint AS events
+FROM issue_events
+WHERE organization_id = $1
+  AND issue_id = $2
+  AND received_at >= $4::timestamptz
+GROUP BY 1
+ORDER BY 1
+`
+
+type CountIssueEventsByBucketParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	IssueID        pgtype.UUID        `json:"issue_id"`
+	BucketWidth    pgtype.Interval    `json:"bucket_width"`
+	Since          pgtype.Timestamptz `json:"since"`
+}
+
+type CountIssueEventsByBucketRow struct {
+	Bucket pgtype.Timestamptz `json:"bucket"`
+	Events int64              `json:"events"`
+}
+
+// Occurrences of one issue per time bucket, for the issue chart (CTO #74).
+// time_bucket is Apache-licensed TimescaleDB; uses the (organization_id,
+// issue_id, received_at) index.
+func (q *Queries) CountIssueEventsByBucket(ctx context.Context, arg CountIssueEventsByBucketParams) ([]CountIssueEventsByBucketRow, error) {
+	rows, err := q.db.Query(ctx, countIssueEventsByBucket,
+		arg.OrganizationID,
+		arg.IssueID,
+		arg.BucketWidth,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountIssueEventsByBucketRow{}
+	for rows.Next() {
+		var i CountIssueEventsByBucketRow
+		if err := rows.Scan(&i.Bucket, &i.Events); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteIssue = `-- name: DeleteIssue :one
 DELETE FROM issues
 WHERE organization_id = $1

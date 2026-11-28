@@ -751,6 +751,79 @@ func (s *Service) ListIssueEvents(ctx context.Context, tenantID database.TenantI
 	return events, err
 }
 
+// OccurrenceBucket counts an issue's events in one time bucket.
+type OccurrenceBucket struct {
+	Start time.Time
+	Count int64
+}
+
+// GetOccurrences counts an issue's events per hour over the last 24 hours
+// (rng "24h") or per day over the last 14 days (rng "14d"), oldest first,
+// with empty buckets filled with zero (CTO #74). Another tenant's issue is 404.
+func (s *Service) GetOccurrences(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, rng string) ([]OccurrenceBucket, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
+	}
+	var (
+		width   time.Duration
+		buckets int
+	)
+	switch rng {
+	case "", "24h":
+		width, buckets = time.Hour, 24
+	case "14d":
+		width, buckets = 24*time.Hour, 14
+	default:
+		return nil, fmt.Errorf("%w: range must be 24h or 14d", ErrInvalidInput)
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+
+	// Buckets align to UTC hours or UTC midnights, the same as time_bucket.
+	now := s.clk.Now().UTC()
+	last := now.Truncate(width)
+	first := last.Add(-time.Duration(buckets-1) * width)
+
+	counts := make(map[int64]int64, buckets)
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+		if _, gErr := qtx.GetIssueByID(ctx, sqlcgen.GetIssueByIDParams{OrganizationID: orgUUID, ID: issUUID}); gErr != nil {
+			if errors.Is(gErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return gErr
+		}
+		rows, qErr := qtx.CountIssueEventsByBucket(ctx, sqlcgen.CountIssueEventsByBucketParams{
+			OrganizationID: orgUUID,
+			IssueID:        issUUID,
+			BucketWidth:    pgtype.Interval{Microseconds: width.Microseconds(), Valid: true},
+			Since:          pgtype.Timestamptz{Time: first, Valid: true},
+		})
+		if qErr != nil {
+			return qErr
+		}
+		for _, r := range rows {
+			counts[r.Bucket.Time.UTC().Truncate(width).Unix()] += r.Events
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OccurrenceBucket, 0, buckets)
+	for i := 0; i < buckets; i++ {
+		start := first.Add(time.Duration(i) * width)
+		out = append(out, OccurrenceBucket{Start: start, Count: counts[start.Unix()]})
+	}
+	return out, nil
+}
+
 // UpdateStatus transitions an issue to resolved, ignored, or unresolved.
 func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, status string) (Issue, error) {
 	return s.updateStatus(ctx, tenantID, actor, issueID, status, "")

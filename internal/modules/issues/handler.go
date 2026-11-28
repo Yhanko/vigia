@@ -199,6 +199,31 @@ func (h *Handler) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Reques
 	httpserver.WriteJSON(w, http.StatusOK, toIssueResponse(iss))
 }
 
+// GetIssueOccurrences returns the issue's events per bucket for the chart (CTO #74).
+func (h *Handler) GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.GetIssueOccurrencesParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	rng := "24h"
+	if params.Range != nil {
+		rng = string(*params.Range)
+	}
+	list, err := h.svc.GetOccurrences(r.Context(), tid, actor, issueId, rng)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	buckets := make([]api.IssueOccurrenceBucket, 0, len(list))
+	for _, b := range list {
+		buckets = append(buckets, api.IssueOccurrenceBucket{Start: b.Start, Count: b.Count})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, api.IssueOccurrencesResponse{
+		Range:   api.IssueOccurrencesResponseRange(rng),
+		Buckets: buckets,
+	})
+}
+
 // releaseCursor is the opaque keyset cursor of the releases list: release
 // versions are free text, so the platform's UUID cursor does not fit.
 type releaseCursor struct {

@@ -788,6 +788,39 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/issues/{issueId}/occurrences:
+    get:
+      operationId: getIssueOccurrences
+      summary: Count an issue's events per hour (last 24 h) or per day (last 14 days)
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: [24h, 14d]
+            default: 24h
+      responses:
+        "200":
+          description: Occurrences per bucket, oldest first, with empty buckets filled with 0
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueOccurrencesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/issues/{issueId}/events:
     get:
       operationId: listIssueEvents
@@ -3499,6 +3532,33 @@ components:
         payload:
           type: object
           additionalProperties: true
+
+    IssueOccurrencesResponse:
+      type: object
+      required:
+        - range
+        - buckets
+      properties:
+        range:
+          type: string
+          enum: [24h, 14d]
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueOccurrenceBucket"
+
+    IssueOccurrenceBucket:
+      type: object
+      required:
+        - start
+        - count
+      properties:
+        start:
+          type: string
+          format: date-time
+        count:
+          type: integer
+          format: int64
 
     IssueEventListResponse:
       type: object

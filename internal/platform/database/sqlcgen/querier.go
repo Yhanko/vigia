@@ -21,6 +21,10 @@ type Querier interface {
 	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
+	// Occurrences of one issue per time bucket, for the issue chart (CTO #74).
+	// time_bucket is Apache-licensed TimescaleDB; uses the (organization_id,
+	// issue_id, received_at) index.
+	CountIssueEventsByBucket(ctx context.Context, arg CountIssueEventsByBucketParams) ([]CountIssueEventsByBucketRow, error)
 	CountMembersAndPendingInvitesByOrg(ctx context.Context, arg CountMembersAndPendingInvitesByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)

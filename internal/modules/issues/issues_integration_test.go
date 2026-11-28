@@ -602,6 +602,62 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 			t.Fatalf("cross-tenant ListReleases must be 404, got %v", err)
 		}
 	})
+	t.Run("CTO #74 occurrences per hour and per day with zero-filled buckets", func(t *testing.T) {
+		clockNow := time.Date(2027, 3, 10, 15, 30, 0, 0, time.UTC)
+		fakeClock.Set(clockNow)
+		at := []time.Time{
+			clockNow.Add(-10 * time.Minute),    // this hour
+			clockNow.Add(-20 * time.Minute),    // this hour
+			clockNow.Add(-3 * time.Hour),       // 3 hours ago
+			clockNow.Add(-5 * 24 * time.Hour),  // 5 days ago (outside 24h, inside 14d)
+			clockNow.Add(-30 * 24 * time.Hour), // outside both windows
+		}
+		var issueID string
+		for i, ts := range at {
+			res, err := svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+				OrganizationID: orgA.String(),
+				ProjectID:      projA.String(),
+				Environment:    "production",
+				EventID:        fmt.Sprintf("74%030d", i),
+				ReceivedAt:     ts,
+				Payload:        json.RawMessage(`{"level":"error","fingerprint":["cto74-chart"],"message":"chart"}`),
+			})
+			if err != nil {
+				t.Fatalf("process event %d: %v", i, err)
+			}
+			issueID = res.IssueID
+		}
+
+		hours, err := svc.GetOccurrences(ctx, tidA, actorA, issueID, "24h")
+		if err != nil || len(hours) != 24 {
+			t.Fatalf("24h: got %d buckets err=%v", len(hours), err)
+		}
+		if !hours[23].Start.Equal(clockNow.Truncate(time.Hour)) || hours[23].Count != 2 || hours[20].Count != 1 {
+			t.Fatalf("unexpected hourly buckets: last=%+v three-hours-ago=%+v", hours[23], hours[20])
+		}
+		var total int64
+		for _, b := range hours {
+			total += b.Count
+		}
+		if total != 3 {
+			t.Fatalf("24h window must count 3 events, got %d", total)
+		}
+
+		days, err := svc.GetOccurrences(ctx, tidA, actorA, issueID, "14d")
+		if err != nil || len(days) != 14 {
+			t.Fatalf("14d: got %d buckets err=%v", len(days), err)
+		}
+		if days[13].Count != 3 || days[8].Count != 1 {
+			t.Fatalf("unexpected daily buckets: today=%+v five-days-ago=%+v", days[13], days[8])
+		}
+
+		if _, err := svc.GetOccurrences(ctx, tidA, actorA, issueID, "1y"); !errors.Is(err, issues.ErrInvalidInput) {
+			t.Fatalf("invalid range must be rejected, got %v", err)
+		}
+		if _, err := svc.GetOccurrences(ctx, tidB, actorB, issueID, "24h"); !errors.Is(err, issues.ErrNotFound) {
+			t.Fatalf("cross-tenant occurrences must be 404, got %v", err)
+		}
+	})
 }
 
 // markingDeminifier stands in for the source maps service in CTO #73: it marks

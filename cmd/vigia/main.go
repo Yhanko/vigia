@@ -1008,6 +1008,14 @@ func (s compositeAPIServer) GetOrganizationQuotas(w http.ResponseWriter, r *http
 	s.quotas.GetOrganizationQuotas(w, r, orgId)
 }
 
+func (s compositeAPIServer) GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.GetIssueOccurrencesParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.GetIssueOccurrences(w, r, orgId, issueId, params)
+}
+
 func (s compositeAPIServer) ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.ListProjectReleasesParams) {
 	if s.issues == nil {
 		writeServiceUnavailable(w, r)

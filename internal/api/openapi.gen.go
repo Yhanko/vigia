@@ -227,6 +227,24 @@ func (e CreateTelegramLinkRequestPurpose) Valid() bool {
 	}
 }
 
+// Defines values for IssueOccurrencesResponseRange.
+const (
+	IssueOccurrencesResponseRangeN14d IssueOccurrencesResponseRange = "14d"
+	IssueOccurrencesResponseRangeN24h IssueOccurrencesResponseRange = "24h"
+)
+
+// Valid indicates whether the value is a known member of the IssueOccurrencesResponseRange enum.
+func (e IssueOccurrencesResponseRange) Valid() bool {
+	switch e {
+	case IssueOccurrencesResponseRangeN14d:
+		return true
+	case IssueOccurrencesResponseRangeN24h:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationDestinationResponseChannel.
 const (
 	NotificationDestinationResponseChannelEmail    NotificationDestinationResponseChannel = "email"
@@ -380,6 +398,24 @@ func (e WhatsAppOptInStatusResponseStatus) Valid() bool {
 	case WhatsAppOptInStatusResponseStatusNone:
 		return true
 	case WhatsAppOptInStatusResponseStatusPendingVerification:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetIssueOccurrencesParamsRange.
+const (
+	GetIssueOccurrencesParamsRangeN14d GetIssueOccurrencesParamsRange = "14d"
+	GetIssueOccurrencesParamsRangeN24h GetIssueOccurrencesParamsRange = "24h"
+)
+
+// Valid indicates whether the value is a known member of the GetIssueOccurrencesParamsRange enum.
+func (e GetIssueOccurrencesParamsRange) Valid() bool {
+	switch e {
+	case GetIssueOccurrencesParamsRangeN14d:
+		return true
+	case GetIssueOccurrencesParamsRangeN24h:
 		return true
 	default:
 		return false
@@ -763,6 +799,21 @@ type IssueListResponse struct {
 	Items      []IssueResponse `json:"items"`
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
+
+// IssueOccurrenceBucket defines model for IssueOccurrenceBucket.
+type IssueOccurrenceBucket struct {
+	Count int64     `json:"count"`
+	Start time.Time `json:"start"`
+}
+
+// IssueOccurrencesResponse defines model for IssueOccurrencesResponse.
+type IssueOccurrencesResponse struct {
+	Buckets []IssueOccurrenceBucket       `json:"buckets"`
+	Range   IssueOccurrencesResponseRange `json:"range"`
+}
+
+// IssueOccurrencesResponseRange defines model for IssueOccurrencesResponse.Range.
+type IssueOccurrencesResponseRange string
 
 // IssueResponse defines model for IssueResponse.
 type IssueResponse struct {
@@ -1352,6 +1403,14 @@ type IgnoreOrganizationIssueParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// GetIssueOccurrencesParams defines parameters for GetIssueOccurrences.
+type GetIssueOccurrencesParams struct {
+	Range *GetIssueOccurrencesParamsRange `form:"range,omitempty" json:"range,omitempty"`
+}
+
+// GetIssueOccurrencesParamsRange defines parameters for GetIssueOccurrences.
+type GetIssueOccurrencesParamsRange string
+
 // ResolveOrganizationIssueParams defines parameters for ResolveOrganizationIssue.
 type ResolveOrganizationIssueParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1682,6 +1741,9 @@ type ServerInterface interface {
 	// IgnoreOrganizationIssue Mark an issue as ignored (never reopens automatically)
 	// (POST /organizations/{orgId}/issues/{issueId}/ignore)
 	IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params IgnoreOrganizationIssueParams)
+	// GetIssueOccurrences Count an issue's events per hour (last 24 h) or per day (last 14 days)
+	// (GET /organizations/{orgId}/issues/{issueId}/occurrences)
+	GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params GetIssueOccurrencesParams)
 	// ResolveOrganizationIssue Mark an issue as resolved
 	// (POST /organizations/{orgId}/issues/{issueId}/resolve)
 	ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ResolveOrganizationIssueParams)
@@ -1978,6 +2040,12 @@ func (_ Unimplemented) ListIssueEvents(w http.ResponseWriter, r *http.Request, o
 // IgnoreOrganizationIssue Mark an issue as ignored (never reopens automatically)
 // (POST /organizations/{orgId}/issues/{issueId}/ignore)
 func (_ Unimplemented) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params IgnoreOrganizationIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetIssueOccurrences Count an issue's events per hour (last 24 h) or per day (last 14 days)
+// (GET /organizations/{orgId}/issues/{issueId}/occurrences)
+func (_ Unimplemented) GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params GetIssueOccurrencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3617,6 +3685,57 @@ func (siw *ServerInterfaceWrapper) IgnoreOrganizationIssue(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.IgnoreOrganizationIssue(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueOccurrences operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueOccurrences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIssueOccurrencesParams
+
+	// ------------- Optional query parameter "range" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range", r.URL.Query(), &params.Range, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueOccurrences(w, r, orgId, issueId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5505,6 +5624,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}", wrapper.GetOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/occurrences", wrapper.GetIssueOccurrences)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/events", wrapper.ListIssueEvents)
