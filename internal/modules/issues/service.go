@@ -33,6 +33,35 @@ type Authorizer interface {
 	Authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) (string, error)
 }
 
+// IssueAlertEvent carries issue-state transition facts to the alert evaluator
+// inside the same WithTenantTx (ADR-004 §3.3, TASKS 2.5).
+type IssueAlertEvent struct {
+	OrganizationID pgtype.UUID
+	ProjectID      pgtype.UUID
+	IssueID        pgtype.UUID
+	IssueTitle     string
+	IssueStatus    string
+	Environment    string
+	Level          string
+	Tags           map[string]string
+	IsNew          bool
+	Regressed      bool
+	EventCount     int64
+	OccurredAt     time.Time
+}
+
+// AlertEvaluator evaluates new_issue and regression alert rules inside the
+// caller's active WithTenantTx transaction.
+type AlertEvaluator interface {
+	EvaluateIssueAlertTx(ctx context.Context, tx pgx.Tx, ev IssueAlertEvent) error
+}
+
+// EventDeminifier synchronously deminifies stacktrace frames BEFORE grouping
+// within a strict 500ms budget (TASKS 2.4, ADR-017 §7.4).
+type EventDeminifier interface {
+	DeminifyPayload(ctx context.Context, orgID, projectID string, payload json.RawMessage) json.RawMessage
+}
+
 // Issue is the domain representation of a grouped error issue.
 type Issue struct {
 	ID                    string
@@ -79,13 +108,18 @@ type ListIssuesFilter struct {
 
 // RetentionReport summarizes rows/chunks removed during a retention sweep.
 type RetentionReport struct {
-	DroppedEventChunks int32
-	DeletedEventIDs    int64
-	DeletedIssues      int64
-	DeletedUsage       int64
-	DeletedSessions    int64
-	DeletedUserTokens  int64
-	DeletedAuditLogs   int64
+	DroppedEventChunks     int32
+	DeletedEventIDs        int64
+	DeletedIssues          int64
+	DeletedUsage           int64
+	DeletedSessions        int64
+	DeletedUserTokens      int64
+	DeletedAlertDispatches int64
+	DeletedNotifications   int64
+	DeletedTelegramTokens  int64
+	DeletedSourcemaps      int64
+	DeletedArtifactChunks  int64
+	DeletedAuditLogs       int64
 }
 
 // Service implements error event processing, grouping, issue lifecycle,
@@ -95,17 +129,21 @@ type Service struct {
 	q          *sqlcgen.Queries
 	eventStore EventStore
 	authz      Authorizer
+	alertEval  AlertEvaluator
+	deminifier EventDeminifier
 	clk        clock.Clock
 	logger     *slog.Logger
 }
 
 // ServiceConfig holds explicit dependencies for the issues Service.
 type ServiceConfig struct {
-	Pool       *pgxpool.Pool
-	EventStore EventStore
-	Authorizer Authorizer
-	Clock      clock.Clock
-	Logger     *slog.Logger
+	Pool           *pgxpool.Pool
+	EventStore     EventStore
+	Authorizer     Authorizer
+	AlertEvaluator AlertEvaluator
+	Deminifier     EventDeminifier
+	Clock          clock.Clock
+	Logger         *slog.Logger
 }
 
 // NewService constructs an issues Service.
@@ -131,6 +169,8 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		q:          q,
 		eventStore: es,
 		authz:      cfg.Authorizer,
+		alertEval:  cfg.AlertEvaluator,
+		deminifier: cfg.Deminifier,
 		clk:        clk,
 		logger:     logger,
 	}, nil
@@ -165,7 +205,11 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		env = "production"
 	}
 
-	grp := ComputeGrouping(args.Payload, receivedAt)
+	payload := args.Payload
+	if s.deminifier != nil {
+		payload = s.deminifier.DeminifyPayload(ctx, args.OrganizationID, args.ProjectID, payload)
+	}
+	grp := ComputeGrouping(payload, receivedAt)
 	tagsJSON, _ := json.Marshal(grp.Tags)
 
 	var userInc int64
@@ -236,18 +280,49 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 			Release:        grp.Release,
 			Level:          grp.Level,
 			Platform:       grp.Platform,
-			PayloadSize:    int32(len(args.Payload)), //nolint:gosec // payload capped <= 1 MiB at ingestion
+			PayloadSize:    int32(len(payload)), //nolint:gosec // payload capped <= 1 MiB at ingestion
 			ReceivedAt:     receivedAt,
 			OccurredAt:     grp.OccurredAt,
 			Tags:           tagsJSON,
-			Payload:        args.Payload,
+			Payload:        payload,
 		}); err != nil {
 			return fmt.Errorf("insert issue event: %w", err)
+		}
+
+		// 3b. Track project release first_seen / last_seen / event_count (TASKS 2.4).
+		if grp.Release != "" {
+			_, _ = qtx.UpsertRelease(ctx, sqlcgen.UpsertReleaseParams{
+				OrganizationID: orgUUID,
+				ProjectID:      projUUID,
+				Btrim:          grp.Release,
+				FirstSeen:      pgtype.Timestamptz{Time: receivedAt, Valid: true},
+				EventCount:     1,
+			})
 		}
 
 		res.IssueID = issRow.ID.String()
 		res.IsNew = issRow.IsNew
 		res.Regressed = !issRow.IsNew && prevStatus == "resolved" && issRow.Status == "regressed"
+
+		// 4. Evaluate new_issue / regression alert rules inside the SAME WithTenantTx (ADR-004 §3.3, TASKS 2.5).
+		if s.alertEval != nil && (res.IsNew || res.Regressed) {
+			if aErr := s.alertEval.EvaluateIssueAlertTx(ctx, tx, IssueAlertEvent{
+				OrganizationID: orgUUID,
+				ProjectID:      projUUID,
+				IssueID:        issRow.ID,
+				IssueTitle:     issRow.Title,
+				IssueStatus:    issRow.Status,
+				Environment:    env,
+				Level:          grp.Level,
+				Tags:           grp.Tags,
+				IsNew:          res.IsNew,
+				Regressed:      res.Regressed,
+				EventCount:     1,
+				OccurredAt:     grp.OccurredAt,
+			}); aErr != nil {
+				return fmt.Errorf("evaluate issue alerts: %w", aErr)
+			}
+		}
 		return nil
 	})
 	return res, err
@@ -480,6 +555,25 @@ func (s *Service) ProcessErrorEventBatch(ctx context.Context, batch []ingestion.
 					if j == 0 {
 						results[ev.idx].IsNew = issRow.IsNew
 						results[ev.idx].Regressed = isRegressed
+					}
+				}
+
+				if s.alertEval != nil && (issRow.IsNew || isRegressed) {
+					if aErr := s.alertEval.EvaluateIssueAlertTx(ctx, tx, IssueAlertEvent{
+						OrganizationID: agg.orgUUID,
+						ProjectID:      agg.projUUID,
+						IssueID:        issRow.ID,
+						IssueTitle:     issRow.Title,
+						IssueStatus:    issRow.Status,
+						Environment:    agg.env,
+						Level:          agg.grp.Level,
+						Tags:           agg.grp.Tags,
+						IsNew:          issRow.IsNew,
+						Regressed:      isRegressed,
+						EventCount:     agg.count,
+						OccurredAt:     agg.lastSeen,
+					}); aErr != nil {
+						return fmt.Errorf("evaluate issue alerts batch: %w", aErr)
 					}
 				}
 			}
@@ -814,13 +908,23 @@ func (s *Service) RunRetentionSweep(ctx context.Context) (RetentionReport, error
 		rep.DeletedUsage += batch.DeletedUsage
 		rep.DeletedSessions += batch.DeletedSessions
 		rep.DeletedUserTokens += batch.DeletedUserTokens
+		rep.DeletedAlertDispatches += batch.DeletedAlertDispatches
+		rep.DeletedNotifications += batch.DeletedNotifications
+		rep.DeletedTelegramTokens += batch.DeletedTelegramTokens
+		rep.DeletedSourcemaps += batch.DeletedSourcemaps
+		rep.DeletedArtifactChunks += batch.DeletedArtifactChunks
 
 		limit64 := int64(batchLimit)
 		if batch.DeletedEventIds < limit64 &&
 			batch.DeletedIssues < limit64 &&
 			batch.DeletedUsage < limit64 &&
 			batch.DeletedSessions < limit64 &&
-			batch.DeletedUserTokens < limit64 {
+			batch.DeletedUserTokens < limit64 &&
+			batch.DeletedAlertDispatches < limit64 &&
+			batch.DeletedNotifications < limit64 &&
+			batch.DeletedTelegramTokens < limit64 &&
+			batch.DeletedSourcemaps < limit64 &&
+			batch.DeletedArtifactChunks < limit64 {
 			break
 		}
 	}

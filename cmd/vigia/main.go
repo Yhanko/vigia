@@ -19,6 +19,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/api"
+	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/audit"
 	"github.com/Yhanko/vigia/internal/modules/credentials"
 	"github.com/Yhanko/vigia/internal/modules/identity"
@@ -26,9 +27,12 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
+	"github.com/Yhanko/vigia/internal/modules/notifications"
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
+	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -36,6 +40,8 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/mailer"
+	"github.com/Yhanko/vigia/internal/platform/objectstore"
+	"github.com/Yhanko/vigia/internal/platform/objectstore/disk"
 	"github.com/Yhanko/vigia/internal/platform/queue"
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 	"github.com/Yhanko/vigia/internal/platform/telemetry"
@@ -110,6 +116,10 @@ func main() {
 func runAPI() error {
 	cfg, err := config.Load()
 	if err != nil {
+		return err
+	}
+	providerRegistry := defaultProviderRegistry()
+	if err := providerRegistry.ValidateConfig(cfg); err != nil {
 		return err
 	}
 
@@ -208,23 +218,34 @@ func runAPI() error {
 	}
 
 	var (
-		idHandler        *identity.Handler
-		orgHandler       *organizations.Handler
-		audHandler       *audit.Handler
-		projHandler      *projects.Handler
-		credHandler      *credentials.Handler
-		quotaHandler     *quotas.Handler
-		issueHandler     *issues.Handler
-		mountIngestion   func(r chi.Router)
-		apiAuthMW        func(http.Handler) http.Handler
-		apiIdempotencyMW func(http.Handler) http.Handler
-		credSvc          *credentials.Service
+		idHandler         *identity.Handler
+		orgHandler        *organizations.Handler
+		audHandler        *audit.Handler
+		projHandler       *projects.Handler
+		credHandler       *credentials.Handler
+		quotaHandler      *quotas.Handler
+		issueHandler      *issues.Handler
+		alertHandler      *alerts.Handler
+		notifHandler      *notifications.Handler
+		mountIngestion    func(r chi.Router)
+		mountIntegrations func(r chi.Router)
+		apiAuthMW         func(http.Handler) http.Handler
+		apiIdempotencyMW  func(http.Handler) http.Handler
+		credSvc           *credentials.Service
 	)
 	allowedOrigins := buildAllowedOrigins(cfg)
 
+	providerEnv := OSProviderEnv()
 	var mailSender *mailer.SMTPMailer
-	if cfg.SMTPURL != "" {
-		mailSender, err = mailer.NewSMTPMailer(cfg.SMTPURL, "no-reply@vigia.ao")
+	if smtpURL := os.Getenv("SMTP_URL"); smtpURL != "" || cfg.IsDevelopment() {
+		if smtpURL == "" {
+			smtpURL = "smtp://mailpit:1025"
+		}
+		fromAddr := os.Getenv("SMTP_FROM")
+		if fromAddr == "" {
+			fromAddr = "no-reply@vigia.ao"
+		}
+		mailSender, err = mailer.NewSMTPMailer(smtpURL, fromAddr)
 		if err != nil {
 			return err
 		}
@@ -394,10 +415,64 @@ func runAPI() error {
 			return err
 		}
 
+		riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
+			Pool:   pool,
+			Role:   jobs.RoleInsertOnly,
+			Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+
+		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
+			Pool:       pool,
+			Authorizer: orgSvc,
+			Enqueuer:   alerts.RiverTxEnqueuer{Client: riverInsertClient},
+			Clock:      clk,
+			Logger:     logger,
+		})
+		if err != nil {
+			return err
+		}
+		alertHandler, err = alerts.NewHandler(alertSvc, cfg.TrustedProxies, logger)
+		if err != nil {
+			return err
+		}
+
+		var notifHandlerCipher notifications.SecretCipher
+		if encrypter != nil {
+			notifHandlerCipher = encrypter
+		}
+		notifAddrPepper := []byte(cfg.APIKeyPepper.Value())
+		if len(notifAddrPepper) == 0 {
+			notifAddrPepper = []byte(cfg.SessionSecret.Value())
+		}
+		activeSendersForCaps, _ := providerRegistry.BuildSenders(cfg, providerEnv)
+		receiptsByChannel := make(map[port.Channel]bool, len(activeSendersForCaps))
+		for _, s := range activeSendersForCaps {
+			receiptsByChannel[s.Channel()] = s.Capabilities().DeliveryReceipts
+		}
+		notifHandler, err = notifications.NewHandler(notifications.HandlerConfig{
+			Pool:                 pool,
+			Authorizer:           orgSvc,
+			Cipher:               notifHandlerCipher,
+			AddressPepper:        notifAddrPepper,
+			DeliveryReceipts:     receiptsByChannel,
+			BotUsername:          os.Getenv("TELEGRAM_BOT_USERNAME"),
+			WhatsAppSenderNumber: os.Getenv("WHATSAPP_SENDER_NUMBER"),
+			TrustedProxies:       cfg.TrustedProxies,
+			Clock:                clk,
+			Logger:               logger,
+		})
+		if err != nil {
+			return err
+		}
+
 		projSvc, err := projects.NewService(projects.ServiceConfig{
 			Pool:                     pool,
 			CredentialInvalidator:    credInvalidator,
 			QuotaChecker:             quotaSvc,
+			DefaultAlertRules:        alertSvc,
 			MFARequiredForPrivileged: cfg.MFARequiredForPrivileged,
 			Clock:                    clk,
 		})
@@ -410,10 +485,11 @@ func runAPI() error {
 		}
 
 		issueSvc, err := issues.NewService(issues.ServiceConfig{
-			Pool:       pool,
-			Authorizer: orgSvc,
-			Clock:      clk,
-			Logger:     logger,
+			Pool:           pool,
+			Authorizer:     orgSvc,
+			AlertEvaluator: alerts.NewIssuesAdapter(alertSvc),
+			Clock:          clk,
+			Logger:         logger,
 		})
 		if err != nil {
 			return err
@@ -424,14 +500,6 @@ func runAPI() error {
 		}
 
 		if credSvc != nil {
-			riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
-				Pool:   pool,
-				Role:   jobs.RoleInsertOnly,
-				Logger: logger,
-			})
-			if err != nil {
-				return err
-			}
 			ingestHandler, err := ingestion.NewHandler(ingestion.HandlerOptions{
 				DSNAuth:              credSvc,
 				Quotas:               quotaSvc,
@@ -447,36 +515,107 @@ func runAPI() error {
 				return err
 			}
 			mountIngestion = ingestHandler.Mount
+
+			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7).
+			if encrypter != nil && cfg.ArtifactStore == "disk" {
+				if objStore, oErr := buildArtifactStore(cfg); oErr == nil {
+					if smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
+						Pool:     pool,
+						Store:    objStore,
+						Cipher:   encrypter,
+						Enqueuer: sourcemaps.RiverBundleEnqueuer{Client: riverInsertClient},
+						Clock:    clk,
+						Logger:   logger,
+					}); smErr == nil {
+						if smHandler, hErr := sourcemaps.NewHandler(sourcemaps.HandlerConfig{
+							Service:        smSvc,
+							Auth:           credSvc,
+							Limiter:        limiter,
+							PublicBaseURL:  cfg.AppURL,
+							TrustedProxies: cfg.TrustedProxies,
+							Logger:         logger,
+						}); hErr == nil {
+							prevMount := mountIngestion
+							mountIngestion = func(r chi.Router) {
+								prevMount(r)
+								smHandler.MountSentryAPI0(r)
+							}
+						}
+					}
+				}
+			}
+		}
+
+		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
+		if err != nil {
+			return err
+		}
+		if len(inboundHandlers) > 0 {
+			var notifCipher notifications.SecretCipher
+			if encrypter != nil {
+				notifCipher = encrypter
+			}
+			addrPepper := []byte(cfg.APIKeyPepper.Value())
+			if len(addrPepper) == 0 {
+				addrPepper = []byte(cfg.SessionSecret.Value())
+			}
+			inboundSenders, _ := providerRegistry.BuildSenders(cfg, providerEnv)
+			httpInbound := make([]*notifications.InboundHTTPHandler, 0, len(inboundHandlers))
+			for _, ih := range inboundHandlers {
+				h, hErr := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
+					Handler:        ih,
+					Pool:           pool,
+					Cipher:         notifCipher,
+					AddressPepper:  addrPepper,
+					Senders:        inboundSenders,
+					Limiter:        limiter,
+					TrustedProxies: cfg.TrustedProxies,
+					Clock:          clk,
+					Logger:         logger,
+				})
+				if hErr != nil {
+					return hErr
+				}
+				httpInbound = append(httpInbound, h)
+			}
+			mountIntegrations = func(r chi.Router) {
+				for _, h := range httpInbound {
+					r.Post(h.Route(), h.ServeHTTP)
+				}
+			}
 		}
 	} else {
 		logger.Warn("identity endpoints disabled (requires DATABASE_URL, REDIS_ADDR, and SESSION_SECRET_FILE)")
 	}
 
 	composedAPI := compositeAPIServer{
-		version:     version,
-		commit:      commit,
-		identity:    idHandler,
-		orgs:        orgHandler,
-		audit:       audHandler,
-		projects:    projHandler,
-		credentials: credHandler,
-		quotas:      quotaHandler,
-		issues:      issueHandler,
+		version:       version,
+		commit:        commit,
+		identity:      idHandler,
+		orgs:          orgHandler,
+		audit:         audHandler,
+		projects:      projHandler,
+		credentials:   credHandler,
+		quotas:        quotaHandler,
+		issues:        issueHandler,
+		alerts:        alertHandler,
+		notifications: notifHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
-		Port:           cfg.Port,
-		Version:        version,
-		Commit:         commit,
-		Logger:         logger,
-		CORSOrigins:    cfg.CORSOrigins,
-		MaxBodyBytes:   cfg.APIMaxBodyBytes,
-		HSTS:           cfg.AppEnv == "production",
-		APIRateLimit:   apiRateLimitMW,
-		APIAuth:        apiAuthMW,
-		APIIdempotency: apiIdempotencyMW,
-		APIServer:      composedAPI,
-		MountIngestion: mountIngestion,
+		Port:              cfg.Port,
+		Version:           version,
+		Commit:            commit,
+		Logger:            logger,
+		CORSOrigins:       cfg.CORSOrigins,
+		MaxBodyBytes:      cfg.APIMaxBodyBytes,
+		HSTS:              cfg.AppEnv == "production",
+		APIRateLimit:      apiRateLimitMW,
+		APIAuth:           apiAuthMW,
+		APIIdempotency:    apiIdempotencyMW,
+		APIServer:         composedAPI,
+		MountIngestion:    mountIngestion,
+		MountIntegrations: mountIntegrations,
 	})
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
 		Port:            cfg.AdminPort,
@@ -520,15 +659,17 @@ func runAPI() error {
 // compositeAPIServer composes domain handlers with the infrastructure /status
 // endpoint to satisfy api.ServerInterface (CTO #6, #18).
 type compositeAPIServer struct {
-	version     string
-	commit      string
-	identity    *identity.Handler
-	orgs        *organizations.Handler
-	audit       *audit.Handler
-	projects    *projects.Handler
-	credentials *credentials.Handler
-	quotas      *quotas.Handler
-	issues      *issues.Handler
+	version       string
+	commit        string
+	identity      *identity.Handler
+	orgs          *organizations.Handler
+	audit         *audit.Handler
+	projects      *projects.Handler
+	credentials   *credentials.Handler
+	quotas        *quotas.Handler
+	issues        *issues.Handler
+	alerts        *alerts.Handler
+	notifications *notifications.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -941,6 +1082,126 @@ func (s compositeAPIServer) AssignOrganizationIssue(w http.ResponseWriter, r *ht
 	s.issues.AssignOrganizationIssue(w, r, orgId, issueId, params)
 }
 
+func (s compositeAPIServer) ListProjectAlertRules(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.ListProjectAlertRules(w, r, orgId, projectId)
+}
+
+func (s compositeAPIServer) CreateProjectAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.CreateProjectAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.CreateProjectAlertRule(w, r, orgId, projectId, params)
+}
+
+func (s compositeAPIServer) GetOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.GetOrganizationAlertRule(w, r, orgId, ruleId)
+}
+
+func (s compositeAPIServer) UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath, params api.UpdateOrganizationAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.UpdateOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
+func (s compositeAPIServer) DeleteOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath, params api.DeleteOrganizationAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.DeleteOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
+func (s compositeAPIServer) TestOrganizationAlertRule(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, ruleId api.AlertRuleIDPath, params api.TestOrganizationAlertRuleParams) {
+	if s.alerts == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.alerts.TestOrganizationAlertRule(w, r, orgId, ruleId, params)
+}
+
+func (s compositeAPIServer) ListNotificationDestinations(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.ListNotificationDestinations(w, r, orgId)
+}
+
+func (s compositeAPIServer) CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.CreateEmailNotificationDestinationParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.CreateEmailNotificationDestination(w, r, orgId, params)
+}
+
+func (s compositeAPIServer) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, destinationId api.DestinationIDPath, params api.DeleteNotificationDestinationParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.DeleteNotificationDestination(w, r, orgId, destinationId, params)
+}
+
+func (s compositeAPIServer) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.CreateTelegramNotificationLinkParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.CreateTelegramNotificationLink(w, r, orgId, params)
+}
+
+func (s compositeAPIServer) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.StartWhatsAppOptInParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.StartWhatsAppOptIn(w, r, orgId, params)
+}
+
+func (s compositeAPIServer) GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.GetWhatsAppOptInStatus(w, r, orgId)
+}
+
+func (s compositeAPIServer) ListNotificationSubscriptions(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.ListNotificationSubscriptions(w, r, orgId)
+}
+
+func (s compositeAPIServer) UpsertNotificationSubscription(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, destinationId api.DestinationIDPath, params api.UpsertNotificationSubscriptionParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.UpsertNotificationSubscription(w, r, orgId, destinationId, params)
+}
+
+func (s compositeAPIServer) ListOrganizationNotifications(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.ListOrganizationNotificationsParams) {
+	if s.notifications == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.notifications.ListOrganizationNotifications(w, r, orgId, params)
+}
+
 func writeServiceUnavailable(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", "5")
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Service temporarily unavailable.")
@@ -1043,6 +1304,10 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	if err != nil {
 		return err
 	}
+	providerRegistry := defaultProviderRegistry()
+	if err := providerRegistry.ValidateConfig(cfg); err != nil {
+		return err
+	}
 	logger, err := telemetry.NewLogger(os.Stdout, cfg.LogLevel, serviceName, cfg.AppEnv)
 	if err != nil {
 		return err
@@ -1078,14 +1343,64 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		periodicJobs []*river.PeriodicJob
 		rdb          *redis.Client
 	)
-	if role == jobs.RoleWorker {
+	switch role {
+	case jobs.RoleWorker:
 		workers = river.NewWorkers()
 
-		// Register error event processor (CTO #42, TASKS 2.3) and daily retention sweep (ADR-009 §3.5).
-		issueSvc, err := issues.NewService(issues.ServiceConfig{
+		workerInsertClient, err := jobs.NewClient(jobs.ClientOptions{
 			Pool:   pool,
-			Clock:  clock.System{},
+			Role:   jobs.RoleInsertOnly,
 			Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
+			Pool:     pool,
+			Enqueuer: alerts.RiverTxEnqueuer{Client: workerInsertClient},
+			Clock:    clock.System{},
+			Logger:   logger,
+		})
+		if err != nil {
+			return err
+		}
+		river.AddWorker(workers, alerts.NewSpikeEvaluatorWorker(alertSvc))
+		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+			river.PeriodicInterval(time.Minute),
+			func() (river.JobArgs, *river.InsertOpts) {
+				return alerts.EvaluateSpikesArgs{}, nil
+			},
+			&river.PeriodicJobOpts{RunOnStart: false},
+		))
+
+		// Optional source maps deminifier + async bundle assembler in worker (TASKS 2.4, ADR-017 §7).
+		var deminifier issues.EventDeminifier
+		if !cfg.EncryptionKey.IsEmpty() {
+			if kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value())); kErr == nil {
+				if enc, eErr := crypto.NewEnvelopeEncrypter(kr); eErr == nil {
+					if objStore, oErr := buildArtifactStore(cfg); oErr == nil {
+						if smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
+							Pool:   pool,
+							Store:  objStore,
+							Cipher: enc,
+							Clock:  clock.System{},
+							Logger: logger,
+						}); smErr == nil {
+							deminifier = smSvc
+							river.AddWorker(workers, sourcemaps.NewAssembleBundleWorker(smSvc))
+						}
+					}
+				}
+			}
+		}
+
+		// Register error event processor (CTO #42, TASKS 2.3/2.5) and hourly retention sweep (ADR-009 §3.5).
+		issueSvc, err := issues.NewService(issues.ServiceConfig{
+			Pool:           pool,
+			AlertEvaluator: alerts.NewIssuesAdapter(alertSvc),
+			Deminifier:     deminifier,
+			Clock:          clock.System{},
+			Logger:         logger,
 		})
 		if err != nil {
 			return err
@@ -1123,6 +1438,48 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 					return quotas.FlushUsageArgs{}, nil
 				},
 				&river.PeriodicJobOpts{RunOnStart: false},
+			))
+		}
+	case jobs.RoleDispatcher:
+		workers = river.NewWorkers()
+		senders, sErr := defaultProviderRegistry().BuildSenders(cfg, OSProviderEnv())
+		if sErr != nil {
+			return sErr
+		}
+		var notifCipher notifications.SecretCipher
+		if !cfg.EncryptionKey.IsEmpty() {
+			kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value()))
+			if kErr != nil {
+				return fmt.Errorf("%s parse encryption keyring: %w", serviceName, kErr)
+			}
+			enc, eErr := crypto.NewEnvelopeEncrypter(kr)
+			if eErr != nil {
+				return fmt.Errorf("%s create envelope encrypter: %w", serviceName, eErr)
+			}
+			notifCipher = enc
+		}
+		healthMon := notifications.NewHealthMonitor(senders, 2*time.Minute, clock.System{}, logger)
+		disp, dErr := notifications.NewDispatcher(notifications.DispatcherConfig{
+			Pool:    pool,
+			Senders: senders,
+			Health:  healthMon,
+			Cipher:  notifCipher,
+			AppURL:  cfg.AppURL,
+			Clock:   clock.System{},
+			Logger:  logger,
+		})
+		if dErr != nil {
+			return dErr
+		}
+		river.AddWorker(workers, notifications.NewAlertNotificationWorker(disp))
+		if healthMon.HasCheckers() {
+			river.AddWorker(workers, notifications.NewCheckProviderHealthWorker(healthMon))
+			periodicJobs = append(periodicJobs, river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return notifications.CheckProviderHealthArgs{}, nil
+				},
+				&river.PeriodicJobOpts{RunOnStart: true},
 			))
 		}
 	}
@@ -1180,4 +1537,13 @@ func runHealthcheck() error {
 		return fmt.Errorf("healthcheck failed: status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func buildArtifactStore(cfg config.Config) (objectstore.ObjectStore, error) {
+	switch cfg.ArtifactStore {
+	case "", "disk":
+		return disk.New(disk.LoadConfig(os.Getenv))
+	default:
+		return nil, fmt.Errorf("unknown ARTIFACT_STORE=%q (registered: [disk])", cfg.ArtifactStore)
+	}
 }

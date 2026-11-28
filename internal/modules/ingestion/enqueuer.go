@@ -3,6 +3,7 @@ package ingestion
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,16 +27,31 @@ type enqueueItem struct {
 //
 // Durability is strictly preserved: EnqueueErrorEvent blocks until InsertMany
 // has committed to PostgreSQL before the HTTP handler returns 200 OK.
+//
+// Beta trade-off (CTO #56): if a caller's request context is canceled while an
+// InsertMany batch is already in flight, the HTTP handler releases the Redis
+// dedup key and refunds the quota, even though the in-flight batch may still
+// commit in PostgreSQL (durable deduplication in issue_event_ids prevents
+// duplicate storage on SDK retry). Every such cancellation increments
+// ingest_enqueue_ctx_cancelled_total for observability.
 type BatchingRiverEnqueuer struct {
 	client *river.Client[pgx.Tx]
 	mu     sync.Mutex
 	queue  []enqueueItem
 	timer  *time.Timer
+
+	// ingest_enqueue_ctx_cancelled_total (CTO #56).
+	ctxCancelled atomic.Int64
 }
 
 // NewBatchingRiverEnqueuer constructs a BatchingRiverEnqueuer wrapping client.
 func NewBatchingRiverEnqueuer(client *river.Client[pgx.Tx]) *BatchingRiverEnqueuer {
 	return &BatchingRiverEnqueuer{client: client}
+}
+
+// CtxCancelledTotal returns ingest_enqueue_ctx_cancelled_total (CTO #56).
+func (e *BatchingRiverEnqueuer) CtxCancelledTotal() int64 {
+	return e.ctxCancelled.Load()
 }
 
 // EnqueueErrorEvent submits args into the micro-batcher and waits for the
@@ -67,6 +83,7 @@ func (e *BatchingRiverEnqueuer) EnqueueErrorEvent(ctx context.Context, args Proc
 	case err := <-ch:
 		return err
 	case <-ctx.Done():
+		e.ctxCancelled.Add(1)
 		return ctx.Err()
 	}
 }

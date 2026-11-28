@@ -214,8 +214,9 @@
   - algoritmo de agrupamento (fingerprint) e suporte ao campo `fingerprint` com `{{ default }}`;
   - matriz de SDKs suportados e versões mínimas testadas;
   - notas legais: protocolo implementado a partir da documentação pública (develop.sentry.dev), sem código do servidor Sentry; política de nome/branding.
-- [ ] **ADR-018: Fornecedor de WhatsApp** — *antes de 2.7*. Comparar Meta WhatsApp Cloud API directa vs BSP (Twilio, 360dialog, Infobip) em custo por mensagem para números `+244`, prazo de activação, SLA e suporte; templates necessários (categoria *utility*); janela de 24 h; opt-in e opt-out; o que fazer se a verificação da Meta atrasar (lançar com email + Telegram). 👔 o CEO aprova o custo
-- [ ] **ADR-019: Fornecedor de email transaccional em produção** (Resend, Postmark, Amazon SES ou SMTP próprio) — *antes de 2.9*
+- [x] **ADR-018: Fornecedor de WhatsApp** — *antes de 2.7*. **Aceite (decisão do CEO, 2026-11-28):** ElectroSoftware (Evolution API, ligação por QR code), com as salvaguardas obrigatórias do CTO e os riscos aceites pelo CEO (`docs/adr/018-whatsapp-provider.md`). 👔 Pendente: número dedicado e respostas da ElectroSoftware (§7 do ADR)
+- [x] **ADR-019: Fornecedor de email transaccional em produção** — *antes de 2.9*. **Aceite (decisão do CEO, 2026-11-28):** Brevo por SMTP relay, com o Amazon SES como recurso (`docs/adr/019-transactional-email-provider.md`). 👔 Pendente: conta Brevo, domínio e DNS (§7 do ADR)
+- [x] **ADR-020: Fornecedores externos trocáveis (portas e adaptadores, SOLID)** — *antes de fechar a 2.6; vale para todo o código novo*. Aceite (2026-11-28, pedido do CEO): trocar de fornecedor = adaptador novo + uma linha no registo + configuração, sem alterar o domínio (`docs/adr/020-pluggable-providers.md`)
 
 ### 0.3 Segurança, requisitos e convenções
 - [x] Threat model formal em `docs/security/threat-model.md` (activos e ameaças da §11.7, STRIDE por fronteira de confiança) (§11.7)
@@ -398,13 +399,13 @@
 - [ ] Releases: lista por projecto, `first_seen` por release, regressão por release
 
 ### 2.5 Alertas de erro
-- [ ] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
-- [ ] Tipos de regra no MVP: **novo issue**, **regressão**, **pico** (N eventos em M minutos para um issue ou projecto); filtros por ambiente, nível mínimo e tags (§7.8)
-- [ ] "Novo issue" e "regressão" avaliados no `worker` na mesma transacção que cria/reabre o issue, com escrita na **outbox** (§4.3); "pico" avaliado pelo `scheduler` com janela deslizante
-- [ ] Anti-ruído obrigatório (o WhatsApp custa dinheiro): cooldown por issue e regra, máximo de notificações por destino por hora, digest para picos repetidos, issues `ignored` nunca notificam (§7.5)
-- [ ] CRUD `GET|POST /projects/:id/alert-rules`, `GET|PATCH|DELETE /alert-rules/:id`, `POST /alert-rules/:id/test` (envia notificação de teste)
-- [ ] Regras por defeito criadas com o projecto: "novo issue em produção → email ao owner"
-- [ ] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
+- [x] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
+- [x] Tipos de regra no MVP: **novo issue**, **regressão**, **pico** (N eventos em M minutos para um issue ou projecto); filtros por ambiente, nível mínimo e tags (§7.8)
+- [x] "Novo issue" e "regressão" avaliados no `worker` na mesma transacção que cria/reabre o issue, com escrita na **outbox** (§4.3); "pico" avaliado pelo `scheduler` com janela deslizante
+- [x] Anti-ruído obrigatório (o WhatsApp custa dinheiro): cooldown por issue e regra, máximo de notificações por destino por hora, digest para picos repetidos, issues `ignored` nunca notificam (§7.5)
+- [x] CRUD `GET|POST /projects/:id/alert-rules`, `GET|PATCH|DELETE /alert-rules/:id`, `POST /alert-rules/:id/test` (envia notificação de teste)
+- [x] Regras por defeito criadas com o projecto: "novo issue em produção → email ao owner"
+- [x] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
 
 ### 2.6 Motor de notificações
 - [ ] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3)
@@ -416,9 +417,9 @@
 - [ ] Histórico de entregas visível na UI (enviado/falhado/suprimido e motivo redigido)
 - [ ] Testes de falha simulada (provider em baixo, 429, timeout), retries, DLQ e idempotência (nenhum duplicado após retry)
 
-### 2.7 Canais: Email, Telegram e WhatsApp
+### 2.7 Canais: Email, Telegram e WhatsApp *(`[~]` adaptadores feitos; faltam os efeitos dos eventos e a API: CTO #65, #66, #68)*
 **Email**
-- [ ] Adaptador SMTP (Mailpit em dev) + adaptador do fornecedor de produção (ADR-019); tratamento de bounces/complaints (desactivar destino); HTML e texto; templates acessíveis
+- [ ] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques
 - [ ] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio)
 
 **Telegram** (Bot API — gratuito, sem aprovação; primeiro canal de mensagens a entregar)
@@ -430,17 +431,18 @@
 - [ ] Mensagens com `parse_mode=HTML` e **escape** de todo o conteúdo vindo dos eventos (`<`, `>`, `&`) — é conteúdo não confiável
 - [ ] `chat_id` encriptado em repouso; `/stop` desliga o destino
 
-**WhatsApp** (WhatsApp Business Platform via fornecedor do ADR-018; bloqueado pela verificação Meta 👔)
-- [ ] Adaptador para o fornecedor escolhido; credenciais em Docker secrets
-- [ ] Templates de categoria *utility* submetidos e aprovados (ex.: `vigia_alerta_erro`, `vigia_codigo_verificacao`) em português; variáveis truncadas aos limites da Meta e sem PII
-- [ ] **Opt-in obrigatório:** o utilizador introduz o número (normalizado para E.164, ex. `+244…`), recebe um código de verificação por WhatsApp e confirma na UI; só números verificados recebem alertas (impede enviar mensagens pagas para números de terceiros)
+**WhatsApp** (ElectroSoftware / Evolution API, decisão do CEO no ADR-018; canal "beta", nunca o único canal)
+- [ ] Adaptador da ElectroSoftware (`POST /message/sendText/{instancia}`, só texto): host em allowlist validado no arranque, `https` obrigatório, sem redireccionamentos; `apikey` e token do webhook em Docker secrets (ADR-018 §3.2–3.3)
+- [ ] Texto do alerta pelo nosso template, sem PII nem stack trace, título cortado a 60 caracteres, caracteres de controlo removidos e formatação do WhatsApp neutralizada (ADR-018 §3.3)
+- [ ] **Opt-in iniciado pelo utilizador:** a UI mostra um código e um link `wa.me` → o utilizador envia `VIGIA <codigo>` → o webhook confirma pelo número de origem; só números verificados recebem alertas (ADR-018 §3.4)
 - [ ] Opt-out: responder "PARAR"/"STOP" ou desligar na UI → destino desactivado de imediato
-- [ ] Webhook de estados (`sent`, `delivered`, `read`, `failed`) com verificação de assinatura (`X-Hub-Signature-256` HMAC-SHA256 no caso da Cloud API) e handshake de verificação; actualiza o histórico de entregas
-- [ ] Quota mensal de mensagens por organização (2.0) e custo estimado visível ao owner; ao atingir 80 % e 100 %, aviso por email e fallback para Telegram/email
-- [ ] Números de telefone encriptados em repouso e mascarados na UI (`+244 9•• ••• 123`)
+- [ ] Webhook `POST /integrations/whatsapp/webhook/{token}`: token em tempo constante (`404` se errado), `instance` validada, só `messages.upsert` e `connection.update`, body de 256 KiB, nada guardado das mensagens recebidas (ADR-018 §3.5)
+- [ ] Saúde da instância (`connectionState` de minuto a minuto + `connection.update`): fora de `open` durante mais de 2 min → recurso automático a email/Telegram e alerta interno (ADR-018 §3.6)
+- [ ] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Telegram/email (ADR-018 §3.7)
+- [ ] Números de telefone encriptados em repouso e mascarados na UI (`+244 9•• ••• 123`); a UI mostra "enviado", nunca "entregue"
 - **🔒 Segurança (2.7):**
   - [ ] Webhooks de entrada (Telegram, WhatsApp) com verificação de segredo/assinatura, limite de body e rate limit; testes negativos com assinatura inválida e replay
-  - [ ] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host do ADR-018, SMTP), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint)
+  - [ ] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint)
   - [ ] Tokens de ligação (Telegram) e códigos de verificação (WhatsApp) com CSPRNG, uso único, expiração curta, tentativas limitadas
   - [ ] Prevenção de header injection em emails e de injecção de markup em Telegram/WhatsApp
 
@@ -452,7 +454,7 @@
 - [ ] Ecrã "a aguardar o primeiro evento" que detecta o primeiro erro recebido (polling)
 - [ ] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir
 - [ ] Alertas: regras por projecto, teste de regra
-- [ ] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas
+- [ ] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas *(o ecrã existe mas usa só estado local, sem API: CTO #66)*
 - [ ] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez)
 - [ ] Uso e quotas da organização; audit log
 - [ ] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI

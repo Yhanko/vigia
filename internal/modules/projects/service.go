@@ -73,12 +73,19 @@ type Environment struct {
 	UpdatedAt      time.Time
 }
 
+// DefaultAlertRuleCreator creates the default error alert rule for a newly
+// created project inside the same WithTenantTx (TASKS 2.5, business-defaults.md §4.1).
+type DefaultAlertRuleCreator interface {
+	CreateDefaultProjectRuleTx(ctx context.Context, tx pgx.Tx, orgUUID, projectUUID, createdByUUID pgtype.UUID) error
+}
+
 // Service manages tenant-scoped projects and environments.
 type Service struct {
 	pool                     *pgxpool.Pool
 	q                        *sqlcgen.Queries
 	invalidator              CredentialCacheInvalidator
 	quotaChecker             ProjectQuotaChecker
+	defaultAlertRules        DefaultAlertRuleCreator
 	mfaRequiredForPrivileged bool
 	clk                      clock.Clock
 }
@@ -88,6 +95,7 @@ type ServiceConfig struct {
 	Pool                     *pgxpool.Pool
 	CredentialInvalidator    CredentialCacheInvalidator
 	QuotaChecker             ProjectQuotaChecker
+	DefaultAlertRules        DefaultAlertRuleCreator
 	MFARequiredForPrivileged bool
 	Clock                    clock.Clock
 }
@@ -106,6 +114,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		q:                        sqlcgen.New(cfg.Pool),
 		invalidator:              cfg.CredentialInvalidator,
 		quotaChecker:             cfg.QuotaChecker,
+		defaultAlertRules:        cfg.DefaultAlertRules,
 		mfaRequiredForPrivileged: cfg.MFARequiredForPrivileged,
 		clk:                      clk,
 	}, nil
@@ -163,6 +172,11 @@ func (s *Service) CreateProject(ctx context.Context, tenantID database.TenantID,
 			})
 			if cErr != nil {
 				return cErr
+			}
+			if s.defaultAlertRules != nil {
+				if aErr := s.defaultAlertRules.CreateDefaultProjectRuleTx(ctx, tx, orgUUID, projUUID, userUUID); aErr != nil {
+					return aErr
+				}
 			}
 			resID := projID.String()
 			changes, _ := json.Marshal(map[string]any{

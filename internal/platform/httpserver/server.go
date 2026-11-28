@@ -48,6 +48,9 @@ type Options struct {
 	// MountIngestion optionally mounts Sentry-compatible ingestion routes outside
 	// /api/v1 with their own CORS, body limits, auth, and rate limiting (ADR-017 §3.1).
 	MountIngestion func(r chi.Router)
+	// MountIntegrations optionally mounts provider-namespaced inbound webhook
+	// routes under /integrations/{channel}/{provider}/... (ADR-020 §3.6).
+	MountIntegrations func(r chi.Router)
 }
 
 // AdminOptions configures the internal operational listener (ADMIN_PORT),
@@ -83,6 +86,11 @@ func NewHandler(opts Options) http.Handler {
 	// They manage their own CORS, decompression/size limits, DSN auth, and rate limits.
 	if opts.MountIngestion != nil {
 		opts.MountIngestion(r)
+	}
+
+	// Provider inbound webhook routes outside /api/v1 (ADR-020 §3.6).
+	if opts.MountIntegrations != nil {
+		opts.MountIntegrations(r)
 	}
 
 	// Versioned product API (README §9), mounted via oapi-codegen ServerInterface (CTO #18).

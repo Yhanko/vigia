@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -91,8 +92,21 @@ func (w *ProcessErrorEventWorker) flush(items []batchItem) {
 	flushCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	_, err := w.svc.ProcessErrorEventBatch(flushCtx, args)
+	if _, err := w.svc.ProcessErrorEventBatch(flushCtx, args); err == nil {
+		for _, it := range items {
+			it.done <- nil
+		}
+		return
+	}
+
+	// Poison-pill isolation (CTO #58): if the micro-batch fails, replay each
+	// event individually so valid events commit and only the invalid event fails.
+	// Permanent ErrInvalidInput is wrapped in river.JobCancel (no retries).
 	for _, it := range items {
+		_, err := w.svc.ProcessErrorEvent(flushCtx, it.args)
+		if errors.Is(err, ErrInvalidInput) {
+			err = river.JobCancel(err)
+		}
 		it.done <- err
 	}
 }

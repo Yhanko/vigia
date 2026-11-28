@@ -177,9 +177,14 @@ SELECT purge_audit_logs(sqlc.arg(batch_limit)::int)::bigint AS deleted_rows;
 
 -- name: PurgeRetentionBatch :one
 SELECT
-    (r).deleted_event_ids::bigint   AS deleted_event_ids,
-    (r).deleted_issues::bigint      AS deleted_issues,
-    (r).deleted_usage::bigint       AS deleted_usage,
-    (r).deleted_sessions::bigint    AS deleted_sessions,
-    (r).deleted_user_tokens::bigint AS deleted_user_tokens
+    (r).deleted_event_ids::bigint        AS deleted_event_ids,
+    (r).deleted_issues::bigint           AS deleted_issues,
+    (r).deleted_usage::bigint            AS deleted_usage,
+    (r).deleted_sessions::bigint         AS deleted_sessions,
+    (r).deleted_user_tokens::bigint      AS deleted_user_tokens,
+    (r).deleted_alert_dispatches::bigint AS deleted_alert_dispatches,
+    (r).deleted_notifications::bigint    AS deleted_notifications,
+    (r).deleted_telegram_tokens::bigint  AS deleted_telegram_tokens,
+    (r).deleted_sourcemaps::bigint       AS deleted_sourcemaps,
+    (r).deleted_artifact_chunks::bigint  AS deleted_artifact_chunks
 FROM purge_retention_batch(sqlc.arg(ref_now)::timestamptz, sqlc.arg(batch_limit)::int) AS r;
