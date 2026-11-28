@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/test-setup.ts","./src/vite-env.d.ts","./src/__tests__/security.test.tsx","./src/api/client.ts","./src/api/schema.d.ts","./src/components/alertsandsettingsview.tsx","./src/components/authview.tsx","./src/components/issuesview.tsx","./src/components/projectsandonboardingview.tsx","./src/data/sdkguides.ts"],"version":"5.9.3"}

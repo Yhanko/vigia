@@ -132,5 +132,85 @@
 > 2. **Anti-ruído:** cooldown de 15 min por defeito (**5–1440**, não 1) também para a regressão, digest de 15 min e 10/h por destino.
 > 3. **Regra por defeito:** destinatários resolvidos **no momento do envio** (não na criação da regra): `owner` activos com email verificado, respeitando as preferências da 2.6. Sem destinatário → `suppressed` com motivo `no_recipient`.
 
-- [ ] **56. Cancelamento do pedido com o enqueuer em lote (menor):** se o `ctx` do pedido terminar enquanto o `InsertMany` está em curso, o handler liberta o dedup e devolve a quota, mas o lote pode ainda fazer commit. O evento fica guardado sem contar para a quota, e o reenvio do SDK só é travado pelo `issue_event_ids`. Aceitável para o beta. Medir com uma métrica (`ingest_enqueue_ctx_cancelled_total`) e documentar no código.
+- [x] **56. Cancelamento do pedido com o enqueuer em lote (menor):** se o `ctx` do pedido terminar enquanto o `InsertMany` está em curso, o handler liberta o dedup e devolve a quota, mas o lote pode ainda fazer commit. O evento fica guardado sem contar para a quota, e o reenvio do SDK só é travado pelo `issue_event_ids`. Aceitável para o beta. Medir com uma métrica (`ingest_enqueue_ctx_cancelled_total`) e documentar no código.
+
+## Revisão da 2.5 (alertas) e dos commits #51–#56 — 2026-11-28
+
+> Commits `2ad5d8e..b72620e` e `84625ac..27d9014` revistos. Verificação do CTO nesta máquina: `go build`, `go vet -tags=integration` e testes unitários verdes; `TestErrorAlertsEndToEndWithFakeClock` verde.
+>
+> **Veredicto:** **#51, #52, #55 e #56 aprovados.** **#53:** o lote no worker tem o bug do #58. **2.5 aprovada com alterações:** 57 e 58 são bloqueantes; 59 e 60 fecham junto. O desenho está certo: avaliação na mesma transacção, a função `SECURITY DEFINER` sem parâmetros, `statement_timeout` por regra, supressão sempre registada. A `00013` ainda não foi publicada, por isso **corrige-se a própria `00013`**. Push autorizado depois de #57–#60 com o CI verde. **A 2.6 está autorizada a seguir.**
+
+- [x] **57. FK composta com `ON DELETE SET NULL` impede apagar (bloqueante):** em `alert_dispatches`, `FOREIGN KEY (organization_id, issue_id) REFERENCES issues (organization_id, id) ON DELETE SET NULL` põe as **duas** colunas a `NULL`; como `organization_id` é `NOT NULL`, apagar um issue que tenha um alerta falha (confirmado pelo CTO no PG 18: `null value in column "org" ... violates not-null constraint`). Isto parte o `DELETE` de issues e a retenção de 90 dias, que falha no lote inteiro. Correcção: `ON DELETE SET NULL (issue_id)` (PG ≥ 15). **O mesmo bug existe na `00006`, já publicada:** `api_credentials (organization_id, environment_id) → environments ... ON DELETE SET NULL`. Corrigir numa migration nova só para isso (`ALTER TABLE ... DROP CONSTRAINT` / `ADD CONSTRAINT ... ON DELETE SET NULL (environment_id)`). Teste-guarda no catálogo: nenhuma FK com mais de uma coluna e `confdeltype = 'n'` sem `confdelsetcols`. Testes: apagar um issue com alerta, a retenção de issues com alertas, e apagar um ambiente com credenciais.
+- [x] **58. Um evento mau falha o lote inteiro (bloqueante):** o `ProcessErrorEventWorker` junta até 16 jobs num `ProcessErrorEventBatch`; qualquer erro (`ErrInvalidInput`, `CHECK` violado, título vazio) devolve erro a **todos** os jobs do lote. Cada novo intervalo de tentativa junta o evento mau a eventos bons diferentes, e depois de 5 tentativas eventos bons são descartados. Correcção: se o lote falhar, processar os eventos um a um com `ProcessErrorEvent`, para só o mau falhar; `ErrInvalidInput` → `river.JobCancel` (erro permanente, sem tentativas). Teste: um lote com 1 evento inválido e 7 válidos → 7 guardados e 1 cancelado.
+- [x] **59. `/test` sem limite envia email a todos os owners:** o `trigger_type = 'test'` salta o limite por destino, e com 120 pedidos/min da API qualquer `admin` pode mandar centenas de emails aos owners. A notificação de teste vai **só para quem a pede** (se tiver email verificado) e conta para o limite de 10/h, mais um limite de 5 testes/hora por regra. Teste.
+- [x] **60. Retenção de `alert_dispatches`:** a tabela cresce sem fim. Acrescentar ao `purge_retention_batch` (90 dias), com o mesmo ciclo do #47. Teste.
+- [x] **61. Para a 2.6:** `alert_rules.notification_policy_id` sem FK. A `00014` (notificações) acrescenta a FK composta `(organization_id, notification_policy_id)` e um `CHECK`: `target_kind = 'policy'` exige `notification_policy_id`.
+- [x] **62. Limite por destino é por organização (informativo):** com RLS, o limite de 10/h conta por `(organização, destino)`; um utilizador em 3 organizações pode receber até 30/h. Aceite no beta; documentar em `business-defaults.md` §4.1.
+
+## Plano do resto da Fase 2 (CTO, 2026-11-28)
+
+> A pedido do CEO, o Gemini segue com todas as tarefas que restam da Fase 2. Um commit por fatia; push com CI verde no fim de cada secção; relatório por secção. O CTO revê por secção, sem bloquear a seguinte, salvo bloqueante.
+>
+> 1. **#57–#60** e push.
+> 2. **2.6 — Motor de notificações** (`00014`, com o #61) e `vigia dispatcher`.
+> 3. **2.7 — Email por SMTP** (Mailpit em dev) **e Telegram.** **Paragens obrigatórias:** WhatsApp (falta o ADR-018 e a verificação da Meta); fornecedor de email de produção (falta o ADR-019). O CTO escreve os dois ADRs com o CEO.
+> 4. **2.8 — Frontend mínimo** (`web/`), com a segurança da 2.8 desde o primeiro commit.
+> 5. **2.4 — Source maps:** só o **spike** (1–2 dias), com relatório e proposta; **pára** antes de implementar. A decisão fica no ADR-017, e o armazenamento de artefactos (MinIO/S3 ou disco) é decisão do CTO.
+> 6. **2.9** fica para depois da revisão das anteriores.
+
+## Revisão de #57–#60, 2.6, 2.7 (SMTP e Telegram), arranque da 2.8 e ADR-020 — 2026-11-28
+
+> Commits `da4c3bd..550fc11` (já publicados, CI verde em `550fc11`) e `e523fdc..f855391` (locais) revistos. Verificação do CTO nesta máquina: `go build`, `go vet -tags=integration` e testes unitários verdes; a integração de `notifications`, `providers/*` e `cmd/vigia` verde.
+>
+> **Veredicto:** **#57, #58, #59, #60 e #62 aprovados**: `ON DELETE SET NULL (col)` com teste-guarda; isolamento do evento mau, com `JobCancel`. **2.6 e 2.7 (email SMTP e Telegram) aprovadas**: RLS em todas as tabelas; token do Telegram por hash e consumido de forma atómica; segredo do webhook em tempo constante. **Refactor do ADR-020 aprovado**: `port` isolado, adaptadores em `providers/`, registo único em `cmd/vigia`, `depguard` estrito, suite de contrato e prova de troca; nenhum `if provider == ...` no domínio. **Arranque da 2.8 aprovado** como base: CSP sem `unsafe-*`, `react/no-danger`, nada em `localStorage`, `pnpm audit` no CI. **Push autorizado** para `e523fdc..f855391`.
+>
+> **ADR-018 e ADR-019 já estão aceites** (commit `0f1517f`): a ElectroSoftware e a Brevo **não estão bloqueadas**. **2.4 decidida pelo CTO** no ADR-017 §7: Debug IDs compatíveis com o `sentry-cli`, `ObjectStore` com `disk` no beta, desminificação síncrona antes do agrupamento.
+
+- [ ] **63. Retenção das notificações:** `notifications` e `telegram_link_tokens` crescem sem fim. Acrescentar ao `purge_retention_batch`: `notifications` com mais de 90 dias; `telegram_link_tokens` usados ou expirados há mais de 7 dias. Mesmo ciclo do #47; teste.
+- [ ] **64. Configuração dos adaptadores fora do `config` central (ADR-020 §3.5):** os campos `TELEGRAM_*` e `SMTP_*` estão em `internal/platform/config`, por isso um fornecedor novo obriga a mexer na plataforma. Cada adaptador passa a ter o seu `LoadConfig(getenv, readSecret)` no próprio pacote, com o seu prefixo e a sua validação; o registo chama-o no arranque. O `config` central só guarda os nomes (`*_PROVIDER`). **Fazer antes de criar os adaptadores da Brevo e da ElectroSoftware.** Teste: um adaptador falso com configuração própria regista-se sem mexer em `internal/platform/config`.
+
+## Revisão de #63, #64, Brevo, ElectroSoftware, 2.4 e ecrãs da 2.8 — 2026-11-28
+
+> Commits `007198c..7f8fe95` revistos (publicados). Verificação do CTO nesta máquina: `go build`, `go vet -tags=integration` e testes unitários verdes; integração de `sourcemaps`, `notifications` e dos quatro adaptadores verde.
+>
+> **Veredicto:** **#63 e #64 aprovados.** O `LoadConfig` em cada adaptador cumpre o ADR-020, e o teste com o adaptador `acme` prova-o. **Os adaptadores da Brevo e da ElectroSoftware estão aprovados como adaptadores**: `porttest`, allowlist, sem redireccionamentos, só `sendText`, `apikey` redigida, token do webhook em tempo constante com rotação, `fromMe` ignorado, nada guardado das mensagens. **O núcleo da 2.4 está aprovado**: Debug IDs, limites do ZIP, encriptação ADR-015, desminificação antes do agrupamento; falta o #67. **Mas a 2.7 e a 2.8 não estão feitas, ao contrário do que diz o relatório:**
+>
+> - os eventos de entrada (opt-out, bounces, queixas, opt-in do WhatsApp) **só são escritos no log**, sem efeito nenhum (#65);
+> - **não há nenhum endpoint de notificações** na API (#66);
+> - o ecrã de notificações da 2.8 é **só estado local**, sem chamadas à API (#66).
+>
+> A 2.7 e a 2.8 voltam a `[~]`. **Regra:** um ecrã ou uma tarefa só fica `[x]` quando funciona de ponta a ponta contra a API real, com teste.
+
+- [ ] **65. Os eventos de entrada não têm efeito (bloqueante, 2.7):** o `InboundHTTPHandler.processEvent` só faz `logger.Info` para tudo o que não é a ligação do Telegram. Hoje:
+  - `PARAR`, `STOP` e o `/stop` do Telegram **não desligam o destino** (risco legal e de banimento do número);
+  - os bounces e as queixas da Brevo **não desactivam** o email (risco de suspensão da conta);
+  - o opt-in `VIGIA <codigo>` **não verifica** o destino, por isso nenhum número pode receber WhatsApp.
+
+  **Efeitos obrigatórios, na mesma transacção:**
+  - `opt_out` → destino `disabled` de imediato, mais uma mensagem de confirmação;
+  - `bounced_hard` e `complaint` → destino de email `disabled`, com motivo;
+  - `bounced_soft` → contador; 5 em 72 h desactivam;
+  - `unsubscribed` → desliga só os emails de alerta;
+  - `opt_in_reply` → destino WhatsApp `verified`, com `verified_sender`, se o número de origem e o hash do código coincidirem com o opt-in pendente (código de uso único, expira, no máximo 5 tentativas; ADR-018 §3.4), mais uma confirmação;
+  - `connection_up` e `connection_down` → actualizam o `HealthMonitor`.
+
+  **Como encontrar o tenant:** o evento não traz a organização. Uma função `SECURITY DEFINER` procura pelo **índice HMAC do endereço** (email ou E.164) e devolve só `(organization_id, destination_id)` para uma coincidência exacta. Depois, o efeito corre na `WithTenantTx` de cada organização (o mesmo endereço pode existir em várias).
+
+  **Testes:** um por evento e por fornecedor; um opt-in com o número errado é recusado; um código repetido não tem efeito; um opt-out afecta todas as organizações do número.
+- [ ] **66. Falta a API das notificações (bloqueante, 2.7 e 2.8):** a spec OpenAPI não tem nenhum endpoint para:
+  - os **destinos** (listar, criar email, apagar);
+  - a **ligação ao Telegram** (`POST` que gera o link `t.me/...?start=` de uso único; `/link` de grupo com `notification_policy:manage`);
+  - o **opt-in do WhatsApp** (`POST` que devolve o código e o link `wa.me` com os limites do ADR-018 §3.4; `GET` do estado do opt-in);
+  - as **preferências** (canal, severidade, projectos, horário de silêncio);
+  - o **histórico de entregas** (redigido, paginado por cursor; "enviado"/"entregue" conforme a capacidade `DeliveryReceipts`).
+
+  Cada utilizador gere só os seus destinos, e os testes cross-tenant devolvem `404`. O `NotificationsView` passa a usar estes endpoints através do cliente gerado do OpenAPI, sem nenhum estado inventado.
+- [ ] **67. O upload de chunks não conta para a quota (2.4):** o `POST chunk-upload` aceita 32 MiB por pedido sem limite, e os chunks ficam 24 h no disco antes do `assemble`. Com um token `vg_cli_`, dá para encher o disco do VPS. Limitar:
+  - os chunks pendentes por organização a `min(max_artifact_bytes, 256 MiB)`;
+  - o ritmo a 60 pedidos por minuto por token.
+  - Excedido → `429` com `Retry-After`. Teste.
+- [ ] **68. O token do webhook do WhatsApp fica nos logs do proxy e os hosts foram adivinhados:**
+  - **Logs do proxy:** o token vai no caminho (`/integrations/whatsapp/electrosoftware/webhook/{token}`); o log da aplicação regista só o padrão da rota, mas o **Caddy/Traefik regista o caminho completo**. Configurar o proxy para não registar ou para redigir esse caminho, e documentá-lo no runbook.
+  - **Hosts:** a allowlist tem três hosts que não foram confirmados pela ElectroSoftware (ADR-018 §7). Ficar **só** com o host que o fornecedor confirmar por escrito; até lá, o adaptador recusa arrancar em `staging` e `production` (em dev, só o servidor falso dos testes).
+- [ ] **69. CI com o `sentry-cli` e o `@sentry/vite-plugin` fixados (2.4, ADR-017 §7.1):** um job que faz upload de um bundle real contra o Vigia do CI e confirma que um evento minificado chega desminificado ao issue.
 

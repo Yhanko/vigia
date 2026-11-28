@@ -66,7 +66,8 @@ Algoritmo: *sliding window* ou *token bucket* em Redis com headers `RateLimit-Li
 |---|---|---|---|
 | Cooldown por `(regra, issue)` | **15 min** | 5–1440 min | Vale também para "regressão" (evita *flapping* resolver → regredir → resolver) |
 | Digest de ocorrências suprimidas | **15 min** | — | O que for suprimido por cooldown ou pelo limite por destino sai num único resumo no fim da janela; nada se perde sem registo (`suppressed` + motivo) |
-| Limite por destino | **10 / hora** (§4) | — | Excedentes → `suppressed` (`rate_limited`) e entram no digest |
+| Limite por destino | **10 / hora** (§4) | — | Contado por `(organização, destino)` devido a RLS (aceite no beta, CTO #62). Excedentes → `suppressed` (`rate_limited`) e entram no digest |
+| Teste manual (`/alert-rules/:id/test`) | **5 / hora** por regra | — | Enviado apenas a quem pede (com email verificado) e conta para o limite de 10/h do destinatário (CTO #59) |
 | Pico: janela | — | **1–60 min** | Contagem directa em `issue_events` pelos índices `(organization_id, project_id, received_at)` / `(organization_id, issue_id, received_at)` |
 | Pico: limiar | — | **≥ 1** evento | Por projecto, ou por issue (`GROUP BY issue_id HAVING count(*) >= limiar`) |
 | Pico: avaliação | **de minuto a minuto** | — | Um job periódico do River, sem sobreposição; `statement_timeout` de 2 s por regra |

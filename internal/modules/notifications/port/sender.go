@@ -1,0 +1,38 @@
+package port
+
+import (
+	"context"
+	"net/http"
+)
+
+// Sender is the required outbound delivery port implemented by every
+// notification provider adapter (ADR-020 §3.2).
+type Sender interface {
+	Channel() Channel
+	Provider() string
+	Capabilities() Capabilities
+	Send(ctx context.Context, dest Destination, msg OutboundMessage) (SendResult, error)
+}
+
+// HealthStatus reports an adapter's connectivity/readiness state.
+type HealthStatus struct {
+	Healthy bool
+	Detail  string
+}
+
+// HealthChecker is an optional port for adapters that can verify upstream health
+// (e.g. session-based WhatsApp gateways or API ping endpoints).
+type HealthChecker interface {
+	Health(ctx context.Context) (HealthStatus, error)
+}
+
+// InboundHandler is an optional port for adapters that receive provider webhooks
+// (Telegram updates, email bounces/complaints, WhatsApp opt-in/out).
+// Route MUST follow "/integrations/{channel}/{provider}/..." (ADR-020 §3.6).
+type InboundHandler interface {
+	Channel() Channel
+	Provider() string
+	Route() string
+	Verify(r *http.Request, body []byte) error
+	Parse(body []byte) ([]InboundEvent, error)
+}

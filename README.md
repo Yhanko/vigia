@@ -613,12 +613,12 @@ Campos: severidade, título, projecto/ambiente afectado, origem (regra/monitor/i
 - Webhook de entrada validado pelo header `X-Telegram-Bot-Api-Secret-Token`.
 - Conteúdo dos eventos sempre escapado (HTML do Telegram); `chat_id` encriptado; destino desactivado quando o bot é bloqueado.
 
-**WhatsApp** (WhatsApp Business Platform, fornecedor no ADR-018):
+**WhatsApp** (ElectroSoftware / Evolution API, ADR-018):
 
-- Só API oficial (Cloud API da Meta ou BSP); bibliotecas não oficiais são proibidas.
-- Mensagens fora da janela de 24 h exigem **templates aprovados** (categoria *utility*); custo por mensagem → quota mensal por organização e anti-ruído obrigatório.
-- **Opt-in verificado:** o número (E.164) só recebe alertas depois de confirmar um código enviado por WhatsApp; opt-out imediato.
-- Webhook de estados validado por assinatura (`X-Hub-Signature-256`); números encriptados em repouso e mascarados na UI.
+- **Por decisão do CEO (ADR-018), o MVP usa a ElectroSoftware (Evolution API, ligação por QR code), com as salvaguardas do ADR-018. Qualquer outro cliente não oficial continua proibido.** A Cloud API oficial da Meta é o caminho de migração (ADR-018 §3.8).
+- Risco de banimento do número (cliente não oficial) → canal "beta", nunca o único canal; recurso automático a email/Telegram; ritmo global baixo, quota mensal por organização e anti-ruído obrigatório.
+- **Opt-in verificado e iniciado pelo utilizador:** o utilizador envia `VIGIA <codigo>` ao número do Vigia; só números verificados recebem alertas; opt-out imediato.
+- Webhook protegido por token secreto no caminho (o fornecedor não assina); nada guardado das mensagens recebidas; números encriptados em repouso e mascarados na UI.
 
 **Web Push:**
 
@@ -1076,11 +1076,11 @@ Controlos obrigatórios:
 
 | Necessidade | Opções | Notas |
 |---|---|---|
-| Email transaccional | Resend, Postmark, Amazon SES, SMTP próprio | Via adaptador; SPF/DKIM/DMARC; tratar bounces |
+| Email transaccional | **Brevo** (SMTP relay, ADR-019); recurso: Amazon SES | Via adaptador SMTP; SPF/DKIM/DMARC; bounces por webhook com token + IPs |
 | Web Push | Protocolo Web Push + VAPID (lib `webpush-go`) | Sem serviço pago obrigatório |
 | Push mobile (futuro) | Firebase Cloud Messaging / APNs | Só com app mobile |
 | Telegram (fase 2) | Telegram Bot API | Canal nativo; gratuito; ligação por deep link |
-| WhatsApp (fase 2) | WhatsApp Business Platform: Cloud API da Meta ou BSP (Twilio, 360dialog, Infobip) | ADR-018; verificação da empresa na Meta, templates aprovados, custo por mensagem, opt-in |
+| WhatsApp (fase 2) | **ElectroSoftware** (Evolution API, ADR-018); migração: Cloud API da Meta | ADR-018; não oficial (risco de banimento aceite pelo CEO), opt-in iniciado pelo utilizador, recurso a email/Telegram |
 | SDKs de clientes (fase 2) | SDKs oficiais Sentry (MIT) | Protocolo de ingestão compatível (7.8, 19, ADR-017) |
 | Chat/ops | Slack incoming webhooks, Microsoft Teams, Discord | Como destinos de webhook (fase 5); mesmas defesas SSRF |
 | SMS (opcional) | Twilio ou provider local | Custo por mensagem; limitar por quota |
@@ -1523,8 +1523,9 @@ Cada decisão que altera a arquitectura tem um ADR em `docs/adr/` com: contexto,
 | 015 | Gestão de chaves de encriptação (envelope encryption, rotação) |
 | 016 | Armazenamento de eventos genéricos (`/ingest/events`) |
 | 017 | Compatibilidade com o protocolo de ingestão dos SDKs Sentry |
-| 018 | Fornecedor de WhatsApp (Cloud API da Meta vs BSP) |
-| 019 | Fornecedor de email transaccional em produção |
+| 018 | Fornecedor de WhatsApp — aceite: ElectroSoftware (Evolution API) |
+| 019 | Fornecedor de email transaccional em produção — aceite: Brevo |
+| 020 | Fornecedores externos trocáveis (portas e adaptadores, SOLID) |
 
 ### 24.2 Perguntas a validar antes de codar
 

@@ -1,0 +1,68 @@
+package port
+
+import (
+	"strings"
+	"time"
+)
+
+// Channel identifies a notification delivery channel (ADR-020 §3.1).
+type Channel string
+
+const (
+	ChannelEmail    Channel = "email"
+	ChannelTelegram Channel = "telegram"
+	ChannelWhatsApp Channel = "whatsapp"
+)
+
+// OptInMode describes how a channel/provider obtains user consent before delivery.
+type OptInMode string
+
+const (
+	OptInNone          OptInMode = "none"
+	OptInUserInitiated OptInMode = "user_initiated"
+	OptInProviderCode  OptInMode = "provider_code"
+)
+
+// Capabilities declares what an adapter supports so the domain never branches on
+// provider names (ADR-020 §3.3).
+type Capabilities struct {
+	DeliveryReceipts          bool
+	RequiresApprovedTemplates bool
+	OptInMode                 OptInMode
+	MaxPerMinute              int
+	MaxBodyRunes              int
+}
+
+// Destination holds the decrypted delivery target passed to a Sender adapter.
+// Address MUST NEVER be written to logs or error messages.
+type Destination struct {
+	Channel        Channel
+	DestinationID  string
+	Address        string // Email address, Telegram chat_id, or E.164 phone number
+	Label          string // Redacted/human-readable label for UI history
+	VerifiedSender string // Optional verified sender binding (e.g. WhatsApp opt-in)
+}
+
+// OutboundMessage is the provider-agnostic message rendered by the domain
+// renderer (ADR-020 §3.4). Adapters only translate this into their wire format.
+type OutboundMessage struct {
+	IdempotencyKey  string
+	TemplateID      string
+	TemplateVersion string
+	Subject         string
+	TextBody        string
+	HTMLBody        string
+	TriggeredAt     time.Time
+	Metadata        map[string]string
+}
+
+// SendResult captures the provider-neutral outcome of a successful Send call.
+type SendResult struct {
+	ProviderMessageID string
+}
+
+// SanitizeHeaderValue strips CR, LF, and NUL bytes to prevent header injection.
+func SanitizeHeaderValue(s string) string {
+	r := strings.NewReplacer("\r", " ", "\n", " ", "\x00", "")
+	return strings.TrimSpace(r.Replace(s))
+}

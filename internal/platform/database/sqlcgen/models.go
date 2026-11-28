@@ -59,6 +59,55 @@ func (ns NullRiverJobState) Value() (driver.Value, error) {
 	return string(ns.RiverJobState), nil
 }
 
+type AlertDispatch struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	TriggerType       string             `json:"trigger_type"`
+	DestinationKey    string             `json:"destination_key"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	EventCount        int64              `json:"event_count"`
+	Payload           []byte             `json:"payload"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type AlertRule struct {
+	ID                   pgtype.UUID        `json:"id"`
+	OrganizationID       pgtype.UUID        `json:"organization_id"`
+	ProjectID            pgtype.UUID        `json:"project_id"`
+	Name                 string             `json:"name"`
+	RuleType             string             `json:"rule_type"`
+	SpikeScope           string             `json:"spike_scope"`
+	Environment          *string            `json:"environment"`
+	MinLevel             string             `json:"min_level"`
+	Tags                 []byte             `json:"tags"`
+	Threshold            int32              `json:"threshold"`
+	WindowMinutes        int32              `json:"window_minutes"`
+	CooldownMinutes      int32              `json:"cooldown_minutes"`
+	DigestMinutes        int32              `json:"digest_minutes"`
+	TargetKind           string             `json:"target_kind"`
+	NotificationPolicyID pgtype.UUID        `json:"notification_policy_id"`
+	Enabled              bool               `json:"enabled"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AlertRuleState struct {
+	OrganizationID     pgtype.UUID        `json:"organization_id"`
+	AlertRuleID        pgtype.UUID        `json:"alert_rule_id"`
+	ScopeKey           string             `json:"scope_key"`
+	LastNotifiedAt     pgtype.Timestamptz `json:"last_notified_at"`
+	CooldownUntil      pgtype.Timestamptz `json:"cooldown_until"`
+	DigestPendingCount int64              `json:"digest_pending_count"`
+	DigestWindowEndsAt pgtype.Timestamptz `json:"digest_window_ends_at"`
+	LastEvaluatedAt    pgtype.Timestamptz `json:"last_evaluated_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ApiCredential struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -75,6 +124,27 @@ type ApiCredential struct {
 	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
 	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
 	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type ArtifactBundle struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	ChecksumSha1   string             `json:"checksum_sha1"`
+	Status         string             `json:"status"`
+	ErrorDetail    *string            `json:"error_detail"`
+	FileCount      int32              `json:"file_count"`
+	TotalBytes     int64              `json:"total_bytes"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ArtifactChunk struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Sha1           string             `json:"sha1"`
+	ObjectKey      string             `json:"object_key"`
+	SizeBytes      int64              `json:"size_bytes"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
@@ -173,6 +243,70 @@ type Membership struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type Notification struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	Provider          string             `json:"provider"`
+}
+
+type NotificationDestination struct {
+	ID                    pgtype.UUID        `json:"id"`
+	OrganizationID        pgtype.UUID        `json:"organization_id"`
+	OwnerUserID           pgtype.UUID        `json:"owner_user_id"`
+	Channel               string             `json:"channel"`
+	Name                  string             `json:"name"`
+	ConfigEncrypted       []byte             `json:"config_encrypted"`
+	Status                string             `json:"status"`
+	DisabledReason        *string            `json:"disabled_reason"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	VerifiedSender        *string            `json:"verified_sender"`
+	AddressHmac           []byte             `json:"address_hmac"`
+	SoftBounceCount       int32              `json:"soft_bounce_count"`
+	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+}
+
+type NotificationPolicy struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Name           string             `json:"name"`
+	Config         []byte             `json:"config"`
+	Enabled        bool               `json:"enabled"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type NotificationSubscription struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	DestinationID   pgtype.UUID        `json:"destination_id"`
+	SeverityFilter  []string           `json:"severity_filter"`
+	ProjectFilter   []pgtype.UUID      `json:"project_filter"`
+	QuietHoursStart *int16             `json:"quiet_hours_start"`
+	QuietHoursEnd   *int16             `json:"quiet_hours_end"`
+	QuietHoursTz    string             `json:"quiet_hours_tz"`
+	Enabled         bool               `json:"enabled"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Organization struct {
 	ID         pgtype.UUID        `json:"id"`
 	Name       string             `json:"name"`
@@ -224,6 +358,16 @@ type QuotaNotification struct {
 	PeriodStart    pgtype.Date        `json:"period_start"`
 	ThresholdPct   int32              `json:"threshold_pct"`
 	NotifiedAt     pgtype.Timestamptz `json:"notified_at"`
+}
+
+type Release struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Version        string             `json:"version"`
+	FirstSeen      pgtype.Timestamptz `json:"first_seen"`
+	LastSeen       pgtype.Timestamptz `json:"last_seen"`
+	EventCount     int64              `json:"event_count"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type RiverJob struct {
@@ -291,6 +435,20 @@ type Session struct {
 	MfaFailedAttempts int16              `json:"mfa_failed_attempts"`
 }
 
+type SourcemapArtifact struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	DebugID        string             `json:"debug_id"`
+	ReleaseVersion string             `json:"release_version"`
+	AbsPath        string             `json:"abs_path"`
+	Sha256         string             `json:"sha256"`
+	ObjectKey      string             `json:"object_key"`
+	SizeBytes      int64              `json:"size_bytes"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type Team struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -304,6 +462,18 @@ type TeamMember struct {
 	OrganizationID pgtype.UUID        `json:"organization_id"`
 	TeamID         pgtype.UUID        `json:"team_id"`
 	UserID         pgtype.UUID        `json:"user_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type TelegramLinkToken struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Purpose        string             `json:"purpose"`
+	TokenHash      []byte             `json:"token_hash"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
@@ -338,4 +508,17 @@ type UserToken struct {
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	UsedAt    pgtype.Timestamptz `json:"used_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type WhatsappOptinChallenge struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	DestinationID  pgtype.UUID        `json:"destination_id"`
+	PhoneHmac      []byte             `json:"phone_hmac"`
+	CodeHash       []byte             `json:"code_hash"`
+	Attempts       int32              `json:"attempts"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }

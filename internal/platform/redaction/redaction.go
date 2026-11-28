@@ -50,6 +50,7 @@ var sensitiveHeaderKeys = map[string]struct{}{
 	"proxy-authorization": {},
 	"cookie":              {},
 	"set-cookie":          {},
+	"apikey":              {},
 	"x-api-key":           {},
 	"x-vigia-key":         {},
 	"x-sentry-auth":       {},
