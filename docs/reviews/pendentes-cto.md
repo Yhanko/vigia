@@ -132,5 +132,5 @@
 > 2. **Anti-ruído:** cooldown de 15 min por defeito (**5–1440**, não 1) também para a regressão, digest de 15 min e 10/h por destino.
 > 3. **Regra por defeito:** destinatários resolvidos **no momento do envio** (não na criação da regra): `owner` activos com email verificado, respeitando as preferências da 2.6. Sem destinatário → `suppressed` com motivo `no_recipient`.
 
-- [ ] **56. Cancelamento do pedido com o enqueuer em lote (menor):** se o `ctx` do pedido terminar enquanto o `InsertMany` está em curso, o handler liberta o dedup e devolve a quota, mas o lote pode ainda fazer commit. O evento fica guardado sem contar para a quota, e o reenvio do SDK só é travado pelo `issue_event_ids`. Aceitável para o beta. Medir com uma métrica (`ingest_enqueue_ctx_cancelled_total`) e documentar no código.
+- [x] **56. Cancelamento do pedido com o enqueuer em lote (menor):** se o `ctx` do pedido terminar enquanto o `InsertMany` está em curso, o handler liberta o dedup e devolve a quota, mas o lote pode ainda fazer commit. O evento fica guardado sem contar para a quota, e o reenvio do SDK só é travado pelo `issue_event_ids`. Aceitável para o beta. Medir com uma métrica (`ingest_enqueue_ctx_cancelled_total`) e documentar no código.
 
