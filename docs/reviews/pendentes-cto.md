@@ -121,3 +121,16 @@
 > - **Antes da porta da Fase 2 (não bloqueiam a 2.5):** #51, #52, #54 e #55. **Antes do go-live:** #53 (teste de carga).
 > - A 2.4 (source maps) fica para depois de 2.2–2.8, como está no `TASKS.md`.
 
+## Verificação de #46–#50 e decisões para a 2.5 — 2026-11-28
+
+> Verificado pelo CTO: `d8a3200..6ea3c71` estão em `origin/development` e o CI está verde em `6ea3c71`. **#46, #47, #48, #49, #50 e #54 aprovados.** Confirmado no código: `v_ref := LEAST(COALESCE(p_now, now()), now())`; FKs compostas nas duas tabelas; `Assign` com `GetMembershipByUser` (`status = 'active'`); estado anterior lido com `FOR UPDATE` antes do upsert.
+>
+> Os commits locais `2ad5d8e` (#51), `b61aeaf` (#55), `1f3d327` (#52) e `b72620e` (#53) **ainda não foram revistos em detalhe**. O push está autorizado, para o CI correr; revejo-os com o relatório da 2.5. Números do #52 aceites (≈ 15,8 GiB e ≈ 28,6 GiB a 5 M eventos/mês, abaixo dos 80 GB do ADR-003 §7.3). O `BatchingRiverEnqueuer` espera pelo commit antes do `200`; a durabilidade mantém-se.
+>
+> **Decisões para a 2.5** (as três propostas do Gemini aceites, com as condições abaixo; valores em `business-defaults.md` §4.1):
+> 1. **Picos:** contagem directa em `issue_events` de minuto a minuto, sem buckets em Redis (o Redis do beta tem 256 MB e `noeviction` e não é durável). O job é transversal às organizações: a lista de regras de pico activas vem de uma função `SECURITY DEFINER` sem parâmetros, que devolve **só** `(organization_id, rule_id)`, e cada regra é avaliada na sua `WithTenantTx`. Tags só por igualdade (`tags @> $1`), no máximo 5 por regra. `statement_timeout` de 2 s por regra; o job periódico não se sobrepõe a si próprio (River `UniqueOpts` por período).
+> 2. **Anti-ruído:** cooldown de 15 min por defeito (**5–1440**, não 1) também para a regressão, digest de 15 min e 10/h por destino.
+> 3. **Regra por defeito:** destinatários resolvidos **no momento do envio** (não na criação da regra): `owner` activos com email verificado, respeitando as preferências da 2.6. Sem destinatário → `suppressed` com motivo `no_recipient`.
+
+- [ ] **56. Cancelamento do pedido com o enqueuer em lote (menor):** se o `ctx` do pedido terminar enquanto o `InsertMany` está em curso, o handler liberta o dedup e devolve a quota, mas o lote pode ainda fazer commit. O evento fica guardado sem contar para a quota, e o reenvio do SDK só é travado pelo `issue_event_ids`. Aceitável para o beta. Medir com uma métrica (`ingest_enqueue_ctx_cancelled_total`) e documentar no código.
+

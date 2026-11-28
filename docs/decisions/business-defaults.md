@@ -60,6 +60,18 @@ Algoritmo: *sliding window* ou *token bucket* em Redis com headers `RateLimit-Li
 | Webhooks de entrada (Telegram / WhatsApp) | Por IP | **120 req / min** por IP | `429` + registo de abuso |
 | Notificações de saída (anti-ruído) | Por destino (email/Telegram/WhatsApp) | **10 notificações / hora** por destino (WhatsApp: também quota mensal da org) | Suprime excedentes com estado `suppressed` + digest |
 
+
+### 4.1 Alertas de erro — anti-ruído e picos (decisão do CTO, 2026-11-28, TASKS 2.5)
+| Parâmetro | Valor por defeito | Limites configuráveis | Notas |
+|---|---|---|---|
+| Cooldown por `(regra, issue)` | **15 min** | 5–1440 min | Vale também para "regressão" (evita *flapping* resolver → regredir → resolver) |
+| Digest de ocorrências suprimidas | **15 min** | — | O que for suprimido por cooldown ou pelo limite por destino sai num único resumo no fim da janela; nada se perde sem registo (`suppressed` + motivo) |
+| Limite por destino | **10 / hora** (§4) | — | Excedentes → `suppressed` (`rate_limited`) e entram no digest |
+| Pico: janela | — | **1–60 min** | Contagem directa em `issue_events` pelos índices `(organization_id, project_id, received_at)` / `(organization_id, issue_id, received_at)` |
+| Pico: limiar | — | **≥ 1** evento | Por projecto, ou por issue (`GROUP BY issue_id HAVING count(*) >= limiar`) |
+| Pico: avaliação | **de minuto a minuto** | — | Um job periódico do River, sem sobreposição; `statement_timeout` de 2 s por regra |
+| Regra por defeito do projecto | "novo issue em `production` → email" | — | Destinatários resolvidos **no envio**: `owner` activos da organização com email verificado; sem destinatário → `suppressed` (`no_recipient`) |
+
 ---
 
 ## 5. Definição de severidades (§7.5, §7.7, §25.3)
