@@ -248,6 +248,20 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 			t.Fatalf("unexpected retention counts: %+v", rep)
 		}
 
+		// CTO #46: calling purge_retention_batch with a future date (now() + 10 years)
+		// MUST be clamped to now() so recent rows are NEVER deleted.
+		var futEIDs, futIss, futUsg, futSess, futTok int64
+		if err := pool.QueryRow(ctx, `
+			SELECT deleted_event_ids, deleted_issues, deleted_usage, deleted_sessions, deleted_user_tokens
+			FROM purge_retention_batch(now() + INTERVAL '10 years', 5000)
+		`).Scan(&futEIDs, &futIss, &futUsg, &futSess, &futTok); err != nil {
+			t.Fatalf("future purge_retention_batch: %v", err)
+		}
+		if futEIDs != 0 || futIss != 0 || futUsg != 0 || futSess != 0 || futTok != 0 {
+			t.Fatalf("SECURITY FAILURE (CTO #46): future p_now deleted recent data: eids=%d iss=%d usg=%d sess=%d tok=%d",
+				futEIDs, futIss, futUsg, futSess, futTok)
+		}
+
 		// Verify fresh Org A issue & events (<30d) were NOT touched!
 		listA, err := svc.ListIssues(ctx, tidA, actorA, issues.ListIssuesFilter{ProjectID: projA.String()})
 		if err != nil || len(listA) != 1 {

@@ -185,7 +185,7 @@ SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
     v_limit int := LEAST(GREATEST(COALESCE(p_batch_limit, 5000), 1), 5000);
-    v_ref   timestamptz := COALESCE(p_now, now());
+    v_ref   timestamptz := LEAST(COALESCE(p_now, now()), now());
     v_eids  bigint;
     v_iss   bigint;
     v_usg   bigint;
