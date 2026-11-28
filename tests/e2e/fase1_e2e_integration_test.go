@@ -176,6 +176,30 @@ func (s e2eAPIServer) GetOrganizationUsage(w http.ResponseWriter, r *http.Reques
 func (s e2eAPIServer) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath) {
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "quotas not mounted in fase1 e2e")
 }
+func (s e2eAPIServer) ListProjectIssues(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.ProjectIDPath, _ api.ListProjectIssuesParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) GetOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.DeleteOrganizationIssueParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) ListIssueEvents(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.ListIssueEventsParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.ResolveOrganizationIssueParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.IgnoreOrganizationIssueParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.UnresolveOrganizationIssueParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.AssignOrganizationIssueParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
 
 func randomHex(t *testing.T, nBytes int) string {
 	t.Helper()

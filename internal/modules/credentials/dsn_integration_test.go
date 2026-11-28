@@ -307,6 +307,7 @@ func TestDSNRejectedOnEveryAPIV1Route(t *testing.T) {
 			"{invitationId}", uuid.NewString(),
 			"{teamId}", uuid.NewString(),
 			"{userId}", uuid.NewString(),
+			"{issueId}", uuid.NewString(),
 		).Replace(route)
 
 		for _, headerCase := range []struct {

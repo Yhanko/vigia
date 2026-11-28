@@ -1,0 +1,275 @@
+package issues
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/Yhanko/vigia/internal/api"
+	"github.com/Yhanko/vigia/internal/modules/organizations"
+	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/httpserver"
+)
+
+// Handler implements /api/v1/organizations/{orgId}/projects/{projectId}/issues
+// and /api/v1/organizations/{orgId}/issues/{issueId}/* HTTP endpoints.
+type Handler struct {
+	svc            *Service
+	trustedProxies []netip.Prefix
+	logger         *slog.Logger
+}
+
+// NewHandler constructs an issues HTTP Handler.
+func NewHandler(svc *Service, trustedProxies []netip.Prefix, logger *slog.Logger) (*Handler, error) {
+	if svc == nil {
+		return nil, errors.New("issues: service is required")
+	}
+	return &Handler{svc: svc, trustedProxies: trustedProxies, logger: logger}, nil
+}
+
+func (h *Handler) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.ListProjectIssuesParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	f := ListIssuesFilter{ProjectID: projectId, Limit: defaultPageLimit}
+	if params.Status != nil {
+		f.Status = string(*params.Status)
+	}
+	if params.Environment != nil {
+		f.Environment = *params.Environment
+	}
+	if params.Release != nil {
+		f.Release = *params.Release
+	}
+	if params.Level != nil {
+		f.Level = string(*params.Level)
+	}
+	if params.Search != nil {
+		f.Search = *params.Search
+	}
+	if params.Limit != nil {
+		f.Limit = *params.Limit
+	}
+	if params.Cursor != nil && *params.Cursor != "" {
+		cur, err := httpserver.DecodeCursor(*params.Cursor)
+		if err != nil {
+			httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_CURSOR", "Invalid pagination cursor.")
+			return
+		}
+		ts := cur.CreatedAt.UTC()
+		f.CursorLastSeen = &ts
+		f.CursorID = cur.ID
+	}
+
+	list, err := h.svc.ListIssues(r.Context(), tid, actor, f)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	items := make([]api.IssueResponse, 0, len(list))
+	for _, iss := range list {
+		items = append(items, toIssueResponse(iss))
+	}
+	var nextCursor *string
+	if len(list) == f.Limit && len(list) > 0 {
+		last := list[len(list)-1]
+		c := httpserver.EncodeCursor(httpserver.Cursor{CreatedAt: last.LastSeen, ID: last.ID})
+		nextCursor = &c
+	}
+	httpserver.WriteJSON(w, http.StatusOK, api.IssueListResponse{Items: items, NextCursor: nextCursor})
+}
+
+func (h *Handler) GetOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	iss, err := h.svc.GetIssue(r.Context(), tid, actor, issueId)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toIssueResponse(iss))
+}
+
+func (h *Handler) DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.DeleteOrganizationIssueParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	if err := h.svc.DeleteIssue(r.Context(), tid, actor, issueId); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.ListIssueEventsParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	limit := defaultPageLimit
+	if params.Limit != nil {
+		limit = *params.Limit
+	}
+	var cursorTime *time.Time
+	var cursorID string
+	if params.Cursor != nil && *params.Cursor != "" {
+		cur, err := httpserver.DecodeCursor(*params.Cursor)
+		if err != nil {
+			httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_CURSOR", "Invalid pagination cursor.")
+			return
+		}
+		ts := cur.CreatedAt.UTC()
+		cursorTime = &ts
+		cursorID = cur.ID
+	}
+
+	events, err := h.svc.ListIssueEvents(r.Context(), tid, actor, issueId, cursorTime, cursorID, limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	items := make([]api.IssueEventResponse, 0, len(events))
+	for _, ev := range events {
+		var payloadMap map[string]any
+		_ = json.Unmarshal(ev.Payload, &payloadMap)
+		if payloadMap == nil {
+			payloadMap = map[string]any{}
+		}
+		tags := ev.Tags
+		if tags == nil {
+			tags = map[string]string{}
+		}
+		items = append(items, api.IssueEventResponse{
+			Id:             ev.ID,
+			OrganizationId: ev.OrganizationID,
+			ProjectId:      ev.ProjectID,
+			IssueId:        ev.IssueID,
+			EventId:        ev.EventID,
+			Environment:    ev.Environment,
+			Release:        ev.Release,
+			Level:          ev.Level,
+			ReceivedAt:     ev.ReceivedAt,
+			OccurredAt:     ev.OccurredAt,
+			Tags:           tags,
+			Payload:        payloadMap,
+		})
+	}
+	var nextCursor *string
+	if len(events) == limit && len(events) > 0 {
+		last := events[len(events)-1]
+		c := httpserver.EncodeCursor(httpserver.Cursor{CreatedAt: last.ReceivedAt, ID: last.ID})
+		nextCursor = &c
+	}
+	httpserver.WriteJSON(w, http.StatusOK, api.IssueEventListResponse{Items: items, NextCursor: nextCursor})
+}
+
+func (h *Handler) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.ResolveOrganizationIssueParams) {
+	h.handleStatusChange(w, r, orgId, issueId, "resolved")
+}
+
+func (h *Handler) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.IgnoreOrganizationIssueParams) {
+	h.handleStatusChange(w, r, orgId, issueId, "ignored")
+}
+
+func (h *Handler) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.UnresolveOrganizationIssueParams) {
+	h.handleStatusChange(w, r, orgId, issueId, "unresolved")
+}
+
+func (h *Handler) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.AssignOrganizationIssueParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	var req api.AssignIssueRequest
+	if !httpserver.DecodeJSON(w, r, &req) {
+		return
+	}
+	userID := ""
+	if req.UserId != nil {
+		userID = *req.UserId
+	}
+	iss, err := h.svc.Assign(r.Context(), tid, actor, issueId, userID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toIssueResponse(iss))
+}
+
+func (h *Handler) handleStatusChange(w http.ResponseWriter, r *http.Request, orgId, issueId, status string) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	iss, err := h.svc.UpdateStatus(r.Context(), tid, actor, issueId, status)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toIssueResponse(iss))
+}
+
+func (h *Handler) actorAndTenant(w http.ResponseWriter, r *http.Request, orgID string) (organizations.Actor, database.TenantID, bool) {
+	actor, ok := organizations.ActorFromRequest(r, h.trustedProxies)
+	if !ok {
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
+		return organizations.Actor{}, database.TenantID{}, false
+	}
+	tid, err := database.ParseTenantID(orgID)
+	if err != nil {
+		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid organization ID.")
+		return organizations.Actor{}, database.TenantID{}, false
+	}
+	return actor, tid, true
+}
+
+func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrInvalidInput):
+		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
+	case errors.Is(err, ErrMFARequired):
+		httpserver.WriteError(w, r, http.StatusForbidden, "MFA_SETUP_REQUIRED", "Multi-factor authentication setup is required for privileged roles.")
+	case errors.Is(err, ErrForbidden):
+		httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "You do not have permission to perform this action.")
+	case errors.Is(err, ErrNotFound):
+		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "The requested resource was not found.")
+	default:
+		if h.logger != nil {
+			h.logger.Error("issues handler internal error",
+				slog.String("request_id", httpserver.RequestIDFromContext(r.Context())),
+				slog.String("error", err.Error()),
+			)
+		}
+		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "An internal error occurred.")
+	}
+}
+
+func toIssueResponse(i Issue) api.IssueResponse {
+	return api.IssueResponse{
+		Id:                    i.ID,
+		OrganizationId:        i.OrganizationID,
+		ProjectId:             i.ProjectID,
+		GroupingVersion:       i.GroupingVersion,
+		Title:                 i.Title,
+		Culprit:               i.Culprit,
+		Level:                 i.Level,
+		Status:                i.Status,
+		AssignedTo:            i.AssignedTo,
+		FirstSeen:             i.FirstSeen,
+		LastSeen:              i.LastSeen,
+		ResolvedAt:            i.ResolvedAt,
+		EventCount:            i.EventCount,
+		AffectedUsersEstimate: i.AffectedUsersEstimate,
+		LastEnvironment:       i.LastEnvironment,
+		LastRelease:           i.LastRelease,
+		CreatedAt:             i.CreatedAt,
+		UpdatedAt:             i.UpdatedAt,
+	}
+}

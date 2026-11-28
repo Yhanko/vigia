@@ -214,6 +214,7 @@ func runAPI() error {
 		projHandler      *projects.Handler
 		credHandler      *credentials.Handler
 		quotaHandler     *quotas.Handler
+		issueHandler     *issues.Handler
 		mountIngestion   func(r chi.Router)
 		apiAuthMW        func(http.Handler) http.Handler
 		apiIdempotencyMW func(http.Handler) http.Handler
@@ -408,6 +409,20 @@ func runAPI() error {
 			return err
 		}
 
+		issueSvc, err := issues.NewService(issues.ServiceConfig{
+			Pool:       pool,
+			Authorizer: orgSvc,
+			Clock:      clk,
+			Logger:     logger,
+		})
+		if err != nil {
+			return err
+		}
+		issueHandler, err = issues.NewHandler(issueSvc, cfg.TrustedProxies, logger)
+		if err != nil {
+			return err
+		}
+
 		if credSvc != nil {
 			riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
 				Pool:   pool,
@@ -446,6 +461,7 @@ func runAPI() error {
 		projects:    projHandler,
 		credentials: credHandler,
 		quotas:      quotaHandler,
+		issues:      issueHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -512,6 +528,7 @@ type compositeAPIServer struct {
 	projects    *projects.Handler
 	credentials *credentials.Handler
 	quotas      *quotas.Handler
+	issues      *issues.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -858,6 +875,70 @@ func (s compositeAPIServer) GetOrganizationQuotas(w http.ResponseWriter, r *http
 		return
 	}
 	s.quotas.GetOrganizationQuotas(w, r, orgId)
+}
+
+func (s compositeAPIServer) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.ListProjectIssuesParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.ListProjectIssues(w, r, orgId, projectId, params)
+}
+
+func (s compositeAPIServer) GetOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.GetOrganizationIssue(w, r, orgId, issueId)
+}
+
+func (s compositeAPIServer) DeleteOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.DeleteOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.DeleteOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.ListIssueEventsParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.ListIssueEvents(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.ResolveOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.ResolveOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.IgnoreOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.IgnoreOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) UnresolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.UnresolveOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.UnresolveOrganizationIssue(w, r, orgId, issueId, params)
+}
+
+func (s compositeAPIServer) AssignOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.AssignOrganizationIssueParams) {
+	if s.issues == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.issues.AssignOrganizationIssue(w, r, orgId, issueId, params)
 }
 
 func writeServiceUnavailable(w http.ResponseWriter, r *http.Request) {
