@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { IssueDetailCard } from "../components/IssuesView";
+import {
+  formatDeliveryStatusLabel,
+  maskPhoneDisplay,
+  NotificationsView,
+} from "../components/NotificationsView";
 import { apiFetch, readCSRFCookie } from "../api/client";
 
 describe("TASKS 2.8 Frontend Security Gates", () => {
@@ -88,5 +93,15 @@ describe("TASKS 2.8 Frontend Security Gates", () => {
     const headers = new Headers(init?.headers);
     expect(headers.get("X-CSRF-Token")).toBe("csrf-live-token");
     fetchSpy.mockRestore();
+  });
+
+  it("enforces ADR-018 UI wording ('Enviado', never 'Entregue') and phone masking", () => {
+    expect(formatDeliveryStatusLabel("sent")).toBe("Enviado");
+    expect(maskPhoneDisplay("+244923456123")).toBe("+2449 ••• ••• 123");
+
+    const { container } = render(<NotificationsView orgId="org-1" />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("Enviado");
+    expect(text.toLowerCase()).not.toContain("entregue");
   });
 });

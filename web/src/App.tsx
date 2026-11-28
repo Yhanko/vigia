@@ -8,8 +8,18 @@ import {
   AlertsView,
   OrgGovernanceView,
 } from "./components/AlertsAndSettingsView";
+import { MembersAndTeamsView } from "./components/MembersAndTeamsView";
+import { CredentialsView } from "./components/CredentialsView";
+import { NotificationsView } from "./components/NotificationsView";
 
-type Tab = "issues" | "projects" | "alerts" | "governance";
+type Tab =
+  | "issues"
+  | "projects"
+  | "alerts"
+  | "notifications"
+  | "credentials"
+  | "members"
+  | "governance";
 
 export function App() {
   const [tab, setTab] = useState<Tab>("issues");
@@ -69,6 +79,9 @@ export function App() {
               ["issues", "Issues"],
               ["projects", "Projectos & SDK"],
               ["alerts", "Alertas"],
+              ["notifications", "Notificações"],
+              ["credentials", "Credenciais"],
+              ["members", "Membros & Equipas"],
               ["governance", "Quotas & Auditoria"],
             ] as const
           ).map(([id, label]) => (
@@ -109,6 +122,11 @@ export function App() {
         {tab === "alerts" && (
           <AlertsView orgId={activeOrgId} projectId={selectedProjectId} />
         )}
+        {tab === "notifications" && <NotificationsView orgId={activeOrgId} />}
+        {tab === "credentials" && (
+          <CredentialsView orgId={activeOrgId} projectId={selectedProjectId} />
+        )}
+        {tab === "members" && <MembersAndTeamsView orgId={activeOrgId} />}
         {tab === "governance" && <OrgGovernanceView orgId={activeOrgId} />}
       </main>
     </div>
