@@ -513,10 +513,18 @@ func TestErrorAlertsEndToEndWithFakeClock(t *testing.T) {
 			t.Fatalf("expected ErrInvalidInput for window=61, got %v", err)
 		}
 
-		// TestRule bypasses cooldown/rate-limit and writes alert_rule.tested audit log.
-		testSum, err := alertSvc.TestRule(ctx, tidA, actorA, rulesA[0].ID)
-		if err != nil || testSum.Queued != 1 {
-			t.Fatalf("TestRule: sum=%+v err=%v", testSum, err)
+		// TestRule (CTO #59): sends ONLY to the requesting verified caller, counts toward
+		// the 10/h destination limit, and enforces max 5 tests/hour per rule.
+		// Advance 2h so caller's 10/h bucket is fresh.
+		fakeClock.Advance(2 * time.Hour)
+		for i := range 5 {
+			testSum, err := alertSvc.TestRule(ctx, tidA, actorA, rulesA[0].ID)
+			if err != nil || testSum.Queued != 1 {
+				t.Fatalf("CTO #59 TestRule #%d: sum=%+v err=%v", i+1, testSum, err)
+			}
+		}
+		if _, err := alertSvc.TestRule(ctx, tidA, actorA, rulesA[0].ID); !errors.Is(err, alerts.ErrRateLimited) {
+			t.Fatalf("CTO #59: expected ErrRateLimited on 6th test within 1h, got %v", err)
 		}
 
 		// Cross-tenant negative: actorB cannot read or delete Org A's rule (404).

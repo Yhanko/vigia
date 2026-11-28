@@ -21,6 +21,7 @@ type Querier interface {
 	CountMembersAndPendingInvitesByOrg(ctx context.Context, arg CountMembersAndPendingInvitesByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)
+	CountTestDispatchesForRuleSince(ctx context.Context, arg CountTestDispatchesForRuleSinceParams) (int64, error)
 	CreateAPICredential(ctx context.Context, arg CreateAPICredentialParams) (CreateAPICredentialRow, error)
 	// Tenant-scoped error alert rules, per-scope cooldown/digest state,
 	// dispatch/suppression log, and spike evaluation queries (TASKS 2.5, business-defaults.md §4.1).
@@ -68,6 +69,7 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetUserSecurityStatus(ctx context.Context, id pgtype.UUID) (GetUserSecurityStatusRow, error)
+	GetVerifiedActiveUserByID(ctx context.Context, id pgtype.UUID) (GetVerifiedActiveUserByIDRow, error)
 	IncrementSessionMFAFailedAttempts(ctx context.Context, arg IncrementSessionMFAFailedAttemptsParams) (IncrementSessionMFAFailedAttemptsRow, error)
 	InsertAlertDispatch(ctx context.Context, arg InsertAlertDispatchParams) (AlertDispatch, error)
 	InsertGlobalAuditLog(ctx context.Context, arg InsertGlobalAuditLogParams) error

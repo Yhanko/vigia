@@ -74,6 +74,29 @@ func (q *Queries) CountQueuedDispatchesForDestinationSince(ctx context.Context, 
 	return column_1, err
 }
 
+const countTestDispatchesForRuleSince = `-- name: CountTestDispatchesForRuleSince :one
+SELECT count(*)::bigint
+FROM alert_dispatches
+WHERE organization_id = $1
+  AND alert_rule_id = $2
+  AND trigger_type = 'test'
+  AND status = 'queued'
+  AND created_at >= $3::timestamptz
+`
+
+type CountTestDispatchesForRuleSinceParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	AlertRuleID    pgtype.UUID        `json:"alert_rule_id"`
+	Since          pgtype.Timestamptz `json:"since"`
+}
+
+func (q *Queries) CountTestDispatchesForRuleSince(ctx context.Context, arg CountTestDispatchesForRuleSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countTestDispatchesForRuleSince, arg.OrganizationID, arg.AlertRuleID, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createAlertRule = `-- name: CreateAlertRule :one
 
 INSERT INTO alert_rules (
@@ -256,6 +279,27 @@ func (q *Queries) GetAlertRuleStateForUpdate(ctx context.Context, arg GetAlertRu
 		&i.LastEvaluatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const getVerifiedActiveUserByID = `-- name: GetVerifiedActiveUserByID :one
+SELECT id, email, name
+FROM users
+WHERE id = $1
+  AND status = 'active'
+  AND email_verified_at IS NOT NULL
+`
+
+type GetVerifiedActiveUserByIDRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Email string      `json:"email"`
+	Name  string      `json:"name"`
+}
+
+func (q *Queries) GetVerifiedActiveUserByID(ctx context.Context, id pgtype.UUID) (GetVerifiedActiveUserByIDRow, error) {
+	row := q.db.QueryRow(ctx, getVerifiedActiveUserByID, id)
+	var i GetVerifiedActiveUserByIDRow
+	err := row.Scan(&i.ID, &i.Email, &i.Name)
 	return i, err
 }
 

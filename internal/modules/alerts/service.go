@@ -33,6 +33,7 @@ const (
 	MaxWindowMinutes                      = 60
 	MaxRuleTags                           = 5
 	MaxNotificationsPerDestinationPerHour = 10
+	MaxTestDispatchesPerRulePerHour       = 5
 	SpikeRuleStatementTimeout             = "2s"
 
 	RuleTypeNewIssue   = "new_issue"
@@ -921,8 +922,9 @@ func (s *Service) DeleteRule(ctx context.Context, tenantID database.TenantID, ac
 	})
 }
 
-// TestRule sends a test notification for an alert rule (bypasses cooldown and
-// hourly rate limit, resolves recipients dynamically, and writes an audit log).
+// TestRule sends a test notification ONLY to the requesting actor (if they have
+// a verified email), enforces a 5 tests/hour per-rule limit AND counts toward
+// the caller's 10/h destination limit, and writes an audit log (CTO #59).
 func (s *Service) TestRule(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, ruleID string) (EvalSummary, error) {
 	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
 		return EvalSummary{}, err
@@ -935,8 +937,13 @@ func (s *Service) TestRule(ctx context.Context, tenantID database.TenantID, acto
 	if err != nil {
 		return EvalSummary{}, ErrInvalidInput
 	}
+	actorUUID, err := parseUUID(actor.UserID)
+	if err != nil {
+		return EvalSummary{}, ErrInvalidInput
+	}
 
 	now := s.clk.Now().UTC()
+	hourAgo := pgtype.Timestamptz{Time: now.Add(-time.Hour), Valid: true}
 	var sum EvalSummary
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		qtx := s.q.WithTx(tx)
@@ -951,15 +958,94 @@ func (s *Service) TestRule(ctx context.Context, tenantID database.TenantID, acto
 			return gErr
 		}
 
+		// Per-rule test rate limit: max 5 tests/hour (CTO #59).
+		testCnt, tErr := qtx.CountTestDispatchesForRuleSince(ctx, sqlcgen.CountTestDispatchesForRuleSinceParams{
+			OrganizationID: orgUUID,
+			AlertRuleID:    rUUID,
+			Since:          hourAgo,
+		})
+		if tErr != nil {
+			return fmt.Errorf("count rule test dispatches: %w", tErr)
+		}
+		if testCnt >= MaxTestDispatchesPerRulePerHour {
+			return ErrRateLimited
+		}
+
 		env := "production"
 		if rRow.Environment != nil && strings.TrimSpace(*rRow.Environment) != "" {
 			env = *rRow.Environment
 		}
-		var dErr error
-		sum, dErr = s.evaluateAndDispatchScopeTx(ctx, tx, qtx, rRow, "test:"+rRow.ID.String(), pgtype.UUID{}, "Test notification for "+rRow.Name, "test", env, rRow.MinLevel, 1, now, true)
+		payload := map[string]any{
+			"issue_title": "Test notification for " + rRow.Name,
+			"environment": env,
+			"level":       rRow.MinLevel,
+		}
+
+		// Recipient is ONLY the requesting actor with a verified email (CTO #59).
+		caller, uErr := qtx.GetVerifiedActiveUserByID(ctx, actorUUID)
+		if uErr != nil {
+			if errors.Is(uErr, pgx.ErrNoRows) {
+				if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, pgtype.UUID{}, "test", "rule:"+rRow.ID.String(), "suppressed", SuppressionNoRecipient, 1, payload, now); dErr != nil {
+					return dErr
+				}
+				sum.Suppressed = 1
+				return insertAlertAuditLog(ctx, qtx, orgUUID, actor, "alert_rule.tested", ruleID, map[string]any{
+					"queued": 0, "suppressed": 1, "reason": SuppressionNoRecipient,
+				})
+			}
+			return fmt.Errorf("get verified caller: %w", uErr)
+		}
+
+		// Counts toward the caller's 10/h destination limit (CTO #59).
+		destKey := "user:" + caller.ID.String() + ":email"
+		destCnt, dCntErr := qtx.CountQueuedDispatchesForDestinationSince(ctx, sqlcgen.CountQueuedDispatchesForDestinationSinceParams{
+			OrganizationID: orgUUID,
+			DestinationKey: destKey,
+			Since:          hourAgo,
+		})
+		if dCntErr != nil {
+			return fmt.Errorf("count caller hourly dispatches: %w", dCntErr)
+		}
+		if destCnt >= MaxNotificationsPerDestinationPerHour {
+			if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, pgtype.UUID{}, "test", destKey, "suppressed", SuppressionRateLimited, 1, payload, now); dErr != nil {
+				return dErr
+			}
+			sum.Suppressed = 1
+			return insertAlertAuditLog(ctx, qtx, orgUUID, actor, "alert_rule.tested", ruleID, map[string]any{
+				"queued": 0, "suppressed": 1, "reason": SuppressionRateLimited,
+			})
+		}
+
+		dispatchRow, dErr := s.recordDispatchTx(ctx, qtx, rRow, pgtype.UUID{}, "test", destKey, "queued", "", 1, payload, now)
 		if dErr != nil {
 			return dErr
 		}
+		if s.enqueuer != nil {
+			var polIDStr string
+			if rRow.NotificationPolicyID.Valid {
+				polIDStr = rRow.NotificationPolicyID.String()
+			}
+			if eErr := s.enqueuer.InsertNotificationTx(ctx, tx, AlertNotificationArgs{
+				DispatchID:           dispatchRow.ID.String(),
+				OrganizationID:       rRow.OrganizationID.String(),
+				ProjectID:            rRow.ProjectID.String(),
+				AlertRuleID:          rRow.ID.String(),
+				AlertRuleName:        rRow.Name,
+				IssueTitle:           "Test notification for " + rRow.Name,
+				TriggerType:          "test",
+				Environment:          env,
+				Level:                rRow.MinLevel,
+				EventCount:           1,
+				TargetKind:           rRow.TargetKind,
+				NotificationPolicyID: polIDStr,
+				RecipientUserID:      caller.ID.String(),
+				DestinationKey:       destKey,
+				TriggeredAt:          now,
+			}); eErr != nil {
+				return fmt.Errorf("enqueue test alert tx: %w", eErr)
+			}
+		}
+		sum.Queued = 1
 		return insertAlertAuditLog(ctx, qtx, orgUUID, actor, "alert_rule.tested", ruleID, map[string]any{
 			"queued":     sum.Queued,
 			"suppressed": sum.Suppressed,

@@ -203,6 +203,9 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "You do not have permission to perform this action.")
 	case errors.Is(err, ErrNotFound):
 		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "The requested resource was not found.")
+	case errors.Is(err, ErrRateLimited):
+		w.Header().Set("Retry-After", "3600")
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Alert rule test rate limit exceeded. Try again later.")
 	default:
 		if h.logger != nil {
 			h.logger.Error("alerts handler internal error",

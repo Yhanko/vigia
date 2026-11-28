@@ -145,6 +145,22 @@ WHERE organization_id = $1
   AND status = 'queued'
   AND created_at >= sqlc.arg(since)::timestamptz;
 
+-- name: CountTestDispatchesForRuleSince :one
+SELECT count(*)::bigint
+FROM alert_dispatches
+WHERE organization_id = $1
+  AND alert_rule_id = $2
+  AND trigger_type = 'test'
+  AND status = 'queued'
+  AND created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: GetVerifiedActiveUserByID :one
+SELECT id, email, name
+FROM users
+WHERE id = $1
+  AND status = 'active'
+  AND email_verified_at IS NOT NULL;
+
 -- name: ListActiveVerifiedOrgOwners :many
 SELECT u.id, u.email, u.name
 FROM memberships m
