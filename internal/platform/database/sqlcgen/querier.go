@@ -160,6 +160,7 @@ type Querier interface {
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error
 	SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) (Project, error)
 	SumOrganizationArtifactBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
+	SumOrganizationPendingChunkBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	TouchAPICredentialLastUsed(ctx context.Context, arg TouchAPICredentialLastUsedParams) error
 	TouchSourceMapArtifactLastUsed(ctx context.Context, arg TouchSourceMapArtifactLastUsedParams) error
 	UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams) (AlertRule, error)
