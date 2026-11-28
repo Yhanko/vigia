@@ -4,3870 +4,3947 @@
  */
 
 export interface paths {
-  "/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** API status and build metadata */
+        get: operations["getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** API status and build metadata */
-    get: operations["getStatus"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/register": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a new user account
+         * @description Creates a user account and triggers email verification. Always returns a generic 202 response on valid input to prevent account enumeration (ADR-005).
+         */
+        post: operations["authRegister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Register a new user account
-     * @description Creates a user account and triggers email verification. Always returns a generic 202 response on valid input to prevent account enumeration (ADR-005).
-     */
-    post: operations["authRegister"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/login": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authenticate with email and password
+         * @description Verifies credentials with Argon2id (after rate limiting), rotates the session, and sets the HttpOnly session cookie. Returns a generic 401 on invalid credentials to prevent account enumeration (ADR-005).
+         */
+        post: operations["authLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Authenticate with email and password
-     * @description Verifies credentials with Argon2id (after rate limiting), rotates the session, and sets the HttpOnly session cookie. Returns a generic 401 on invalid credentials to prevent account enumeration (ADR-005).
-     */
-    post: operations["authLogin"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/logout": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke the active session and clear the session cookie */
+        post: operations["authLogout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Revoke the active session and clear the session cookie */
-    post: operations["authLogout"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/refresh": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate and extend the active sliding session
+         * @description Extends the sliding 7-day session window (up to the 30-day absolute limit), rotates the session token and CSRF token, and updates the HttpOnly cookie.
+         */
+        post: operations["authRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Rotate and extend the active sliding session
-     * @description Extends the sliding 7-day session window (up to the 30-day absolute limit), rotates the session token and CSRF token, and updates the HttpOnly cookie.
-     */
-    post: operations["authRefresh"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/verify-email": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify a user email address using a single-use token */
+        post: operations["authVerifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Verify a user email address using a single-use token */
-    post: operations["authVerifyEmail"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/password/forgot": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a password reset email
+         * @description Always returns a generic 202 response to prevent account enumeration (ADR-005).
+         */
+        post: operations["authPasswordForgot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Request a password reset email
-     * @description Always returns a generic 202 response to prevent account enumeration (ADR-005).
-     */
-    post: operations["authPasswordForgot"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/password/reset": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset password using a single-use reset token and revoke all sessions */
+        post: operations["authPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Reset password using a single-use reset token and revoke all sessions */
-    post: operations["authPasswordReset"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/mfa/setup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/mfa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin TOTP MFA enrollment (requires recent authentication) */
+        post: operations["authMFASetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Begin TOTP MFA enrollment (requires recent authentication) */
-    post: operations["authMFASetup"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/mfa/verify": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify TOTP or recovery code (completes MFA setup or two-step login) */
+        post: operations["authMFAVerify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Verify TOTP or recovery code (completes MFA setup or two-step login) */
-    post: operations["authMFAVerify"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/auth/reauth": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/auth/reauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-authenticate an active session for high-risk operations */
+        post: operations["authReauth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Re-authenticate an active session for high-risk operations */
-    post: operations["authReauth"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List organizations the authenticated user belongs to */
+        get: operations["listOrganizations"];
+        put?: never;
+        /** Create a new organization */
+        post: operations["createOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List organizations the authenticated user belongs to */
-    get: operations["listOrganizations"];
-    put?: never;
-    /** Create a new organization */
-    post: operations["createOrganization"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get organization details */
+        get: operations["getOrganization"];
+        put?: never;
+        post?: never;
+        /** Soft-delete an organization (requires recent auth and slug confirmation) */
+        delete: operations["deleteOrganization"];
+        options?: never;
+        head?: never;
+        /** Update organization name */
+        patch: operations["updateOrganization"];
+        trace?: never;
     };
-    /** Get organization details */
-    get: operations["getOrganization"];
-    put?: never;
-    post?: never;
-    /** Soft-delete an organization (requires recent auth and slug confirmation) */
-    delete: operations["deleteOrganization"];
-    options?: never;
-    head?: never;
-    /** Update organization name */
-    patch: operations["updateOrganization"];
-    trace?: never;
-  };
-  "/organizations/{orgId}/projects/{projectId}/issues": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects/{projectId}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the releases seen in a project's error events, most recent first */
+        get: operations["listProjectReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List grouped error issues in a project with filters and cursor pagination */
-    get: operations["listProjectIssues"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/issues/{issueId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects/{projectId}/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List grouped error issues in a project with filters and cursor pagination */
+        get: operations["listProjectIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get a single grouped issue by ID */
-    get: operations["getOrganizationIssue"];
-    put?: never;
-    post?: never;
-    /** Permanently delete an issue and all its stored events */
-    delete: operations["deleteOrganizationIssue"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/issues/{issueId}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/issues/{issueId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single grouped issue by ID */
+        get: operations["getOrganizationIssue"];
+        put?: never;
+        post?: never;
+        /** Permanently delete an issue and all its stored events */
+        delete: operations["deleteOrganizationIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List stored events for an issue (cursor paginated) */
-    get: operations["listIssueEvents"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/issues/{issueId}/resolve": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/issues/{issueId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List stored events for an issue (cursor paginated) */
+        get: operations["listIssueEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Mark an issue as resolved */
-    post: operations["resolveOrganizationIssue"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/issues/{issueId}/ignore": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/issues/{issueId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an issue as resolved */
+        post: operations["resolveOrganizationIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Mark an issue as ignored (never reopens automatically) */
-    post: operations["ignoreOrganizationIssue"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/issues/{issueId}/unresolve": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/issues/{issueId}/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an issue as ignored (never reopens automatically) */
+        post: operations["ignoreOrganizationIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Reopen an issue as unresolved */
-    post: operations["unresolveOrganizationIssue"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/issues/{issueId}/assign": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/issues/{issueId}/unresolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen an issue as unresolved */
+        post: operations["unresolveOrganizationIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Assign or unassign an issue */
-    post: operations["assignOrganizationIssue"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/projects/{projectId}/alert-rules": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/issues/{issueId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign or unassign an issue */
+        post: operations["assignOrganizationIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List alert rules for a project */
-    get: operations["listProjectAlertRules"];
-    put?: never;
-    /** Create an error alert rule for a project */
-    post: operations["createProjectAlertRule"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/alert-rules/{ruleId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects/{projectId}/alert-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List alert rules for a project */
+        get: operations["listProjectAlertRules"];
+        put?: never;
+        /** Create an error alert rule for a project */
+        post: operations["createProjectAlertRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get an alert rule by ID */
-    get: operations["getOrganizationAlertRule"];
-    put?: never;
-    post?: never;
-    /** Delete an alert rule */
-    delete: operations["deleteOrganizationAlertRule"];
-    options?: never;
-    head?: never;
-    /** Update an alert rule */
-    patch: operations["updateOrganizationAlertRule"];
-    trace?: never;
-  };
-  "/organizations/{orgId}/alert-rules/{ruleId}/test": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/alert-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an alert rule by ID */
+        get: operations["getOrganizationAlertRule"];
+        put?: never;
+        post?: never;
+        /** Delete an alert rule */
+        delete: operations["deleteOrganizationAlertRule"];
+        options?: never;
+        head?: never;
+        /** Update an alert rule */
+        patch: operations["updateOrganizationAlertRule"];
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Trigger a test notification for an alert rule */
-    post: operations["testOrganizationAlertRule"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/usage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/alert-rules/{ruleId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger a test notification for an alert rule */
+        post: operations["testOrganizationAlertRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get current quota usage for the organization (UTC day and month) */
-    get: operations["getOrganizationUsage"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/quotas": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get current quota usage for the organization (UTC day and month) */
+        get: operations["getOrganizationUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get the organization's plan limits and retention configuration */
-    get: operations["getOrganizationQuotas"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/transfer-ownership": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the organization's plan limits and retention configuration */
+        get: operations["getOrganizationQuotas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Transfer organization ownership to another active member */
-    post: operations["transferOrganizationOwnership"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/members": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/transfer-ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer organization ownership to another active member */
+        post: operations["transferOrganizationOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List active organization members */
-    get: operations["listOrganizationMembers"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/members/{memberId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active organization members */
+        get: operations["listOrganizationMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Remove a member from the organization */
-    delete: operations["removeOrganizationMember"];
-    options?: never;
-    head?: never;
-    /** Update a member's role */
-    patch: operations["updateOrganizationMember"];
-    trace?: never;
-  };
-  "/organizations/{orgId}/invitations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member from the organization */
+        delete: operations["removeOrganizationMember"];
+        options?: never;
+        head?: never;
+        /** Update a member's role */
+        patch: operations["updateOrganizationMember"];
+        trace?: never;
     };
-    /** List pending organization invitations */
-    get: operations["listOrganizationInvitations"];
-    put?: never;
-    /** Invite a user to the organization by email */
-    post: operations["createOrganizationInvitation"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/invitations/{invitationId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List pending organization invitations */
+        get: operations["listOrganizationInvitations"];
+        put?: never;
+        /** Invite a user to the organization by email */
+        post: operations["createOrganizationInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Revoke a pending organization invitation */
-    delete: operations["revokeOrganizationInvitation"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/invitations/accept": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a pending organization invitation */
+        delete: operations["revokeOrganizationInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Accept a pending organization invitation using its single-use token */
-    post: operations["acceptOrganizationInvitation"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/teams": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept a pending organization invitation using its single-use token */
+        post: operations["acceptOrganizationInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List teams in the organization */
-    get: operations["listOrganizationTeams"];
-    put?: never;
-    /** Create a team in the organization */
-    post: operations["createOrganizationTeam"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/teams/{teamId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teams in the organization */
+        get: operations["listOrganizationTeams"];
+        put?: never;
+        /** Create a team in the organization */
+        post: operations["createOrganizationTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Delete a team in the organization */
-    delete: operations["deleteOrganizationTeam"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/audit-logs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/teams/{teamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a team in the organization */
+        delete: operations["deleteOrganizationTeam"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List tenant-scoped append-only audit logs with cursor pagination */
-    get: operations["listOrganizationAuditLogs"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/projects": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tenant-scoped append-only audit logs with cursor pagination */
+        get: operations["listOrganizationAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List active projects in the organization */
-    get: operations["listOrganizationProjects"];
-    put?: never;
-    /** Create a new project in the organization */
-    post: operations["createOrganizationProject"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/projects/{projectId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active projects in the organization */
+        get: operations["listOrganizationProjects"];
+        put?: never;
+        /** Create a new project in the organization */
+        post: operations["createOrganizationProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get project details */
-    get: operations["getOrganizationProject"];
-    put?: never;
-    post?: never;
-    /** Soft-delete a project and immediately revoke all its API credentials */
-    delete: operations["deleteOrganizationProject"];
-    options?: never;
-    head?: never;
-    /** Update project name and platform */
-    patch: operations["updateOrganizationProject"];
-    trace?: never;
-  };
-  "/organizations/{orgId}/projects/{projectId}/environments": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get project details */
+        get: operations["getOrganizationProject"];
+        put?: never;
+        post?: never;
+        /** Soft-delete a project and immediately revoke all its API credentials */
+        delete: operations["deleteOrganizationProject"];
+        options?: never;
+        head?: never;
+        /** Update project name and platform */
+        patch: operations["updateOrganizationProject"];
+        trace?: never;
     };
-    /** List environments for a project */
-    get: operations["listProjectEnvironments"];
-    put?: never;
-    /** Create an environment for a project */
-    post: operations["createProjectEnvironment"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/environments/{environmentId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects/{projectId}/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List environments for a project */
+        get: operations["listProjectEnvironments"];
+        put?: never;
+        /** Create an environment for a project */
+        post: operations["createProjectEnvironment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Delete a non-protected environment */
-    delete: operations["deleteProjectEnvironment"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/projects/{projectId}/credentials": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/environments/{environmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a non-protected environment */
+        delete: operations["deleteProjectEnvironment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List API credentials metadata for a project (never returns secrets) */
-    get: operations["listProjectCredentials"];
-    put?: never;
-    /** Create a new API credential (secret shown once) */
-    post: operations["createProjectCredential"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/credentials/{credentialId}/revoke": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/projects/{projectId}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List API credentials metadata for a project (never returns secrets) */
+        get: operations["listProjectCredentials"];
+        put?: never;
+        /** Create a new API credential (secret shown once) */
+        post: operations["createProjectCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Immediately revoke an API credential and evict its cache entry */
-    post: operations["revokeOrganizationCredential"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/credentials/{credentialId}/rotate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/credentials/{credentialId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Immediately revoke an API credential and evict its cache entry */
+        post: operations["revokeOrganizationCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Rotate an API credential with optional overlap window (new secret shown once) */
-    post: operations["rotateOrganizationCredential"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notification-destinations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/credentials/{credentialId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate an API credential with optional overlap window (new secret shown once) */
+        post: operations["rotateOrganizationCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List the authenticated user's notification destinations in an organization */
-    get: operations["listNotificationDestinations"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notification-destinations/email": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notification-destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the authenticated user's notification destinations in an organization */
+        get: operations["listNotificationDestinations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Create an encrypted email notification destination for the current user */
-    post: operations["createEmailNotificationDestination"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notification-destinations/{destinationId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notification-destinations/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an encrypted email notification destination for the current user */
+        post: operations["createEmailNotificationDestination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Delete one of the authenticated user's notification destinations */
-    delete: operations["deleteNotificationDestination"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notifications/telegram/link": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notification-destinations/{destinationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one of the authenticated user's notification destinations */
+        delete: operations["deleteNotificationDestination"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Generate a single-use Telegram link token (10 min TTL) */
-    post: operations["createTelegramNotificationLink"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notifications/whatsapp/opt-in": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notifications/telegram/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a single-use Telegram link token (10 min TTL) */
+        post: operations["createTelegramNotificationLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get the authenticated user's latest WhatsApp opt-in status */
-    get: operations["getWhatsAppOptInStatus"];
-    put?: never;
-    /** Start user-initiated WhatsApp opt-in (returns 6-digit code and wa.me link, max 5/day) */
-    post: operations["startWhatsAppOptIn"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notification-subscriptions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notifications/whatsapp/opt-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the authenticated user's latest WhatsApp opt-in status */
+        get: operations["getWhatsAppOptInStatus"];
+        put?: never;
+        /** Start user-initiated WhatsApp opt-in (returns 6-digit code and wa.me link, max 5/day) */
+        post: operations["startWhatsAppOptIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List the authenticated user's notification preferences in an organization */
-    get: operations["listNotificationSubscriptions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notification-subscriptions/{destinationId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notification-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the authenticated user's notification preferences in an organization */
+        get: operations["listNotificationSubscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    /** Update notification preferences (severity, projects, quiet hours) for a user destination */
-    put: operations["upsertNotificationSubscription"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/organizations/{orgId}/notifications": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/organizations/{orgId}/notification-subscriptions/{destinationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update notification preferences (severity, projects, quiet hours) for a user destination */
+        put: operations["upsertNotificationSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List redacted notification delivery history with cursor pagination */
-    get: operations["listOrganizationNotifications"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/organizations/{orgId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List redacted notification delivery history with cursor pagination */
+        get: operations["listOrganizationNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    StatusResponse: {
-      /** @example vigia */
-      service: string;
-      /** @example ok */
-      status: string;
-      /** @example dev */
-      version: string;
-      /** @example none */
-      commit: string;
-    };
-    ErrorDetail: {
-      field?: string;
-      message: string;
-    };
-    ErrorBody: {
-      /** @example RESOURCE_NOT_FOUND */
-      code: string;
-      /** @example The requested resource was not found. */
-      message: string;
-      /** @example req_019a2f7d8b4c9e1023456789 */
-      requestId: string;
-      details: components["schemas"]["ErrorDetail"][];
-    };
-    ErrorResponse: {
-      error: components["schemas"]["ErrorBody"];
-    };
-    RegisterRequest: {
-      /** Format: email */
-      email: string;
-      name: string;
-      /** Format: password */
-      password: string;
-    };
-    LoginRequest: {
-      /** Format: email */
-      email: string;
-      /** Format: password */
-      password: string;
-    };
-    AcceptedMessageResponse: {
-      /** @example If your request is eligible, check your email for further instructions. */
-      message: string;
-    };
-    AuthUser: {
-      /** Format: uuid */
-      id: string;
-      /** Format: email */
-      email: string;
-      name: string;
-      mfaEnabled: boolean;
-    };
-    AuthSessionResponse: {
-      user: components["schemas"]["AuthUser"];
-      /** @description CSRF token to send in the X-CSRF-Token header on subsequent state-changing requests. */
-      csrfToken: string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    VerifyEmailRequest: {
-      token: string;
-    };
-    PasswordForgotRequest: {
-      /** Format: email */
-      email: string;
-    };
-    PasswordResetRequest: {
-      token: string;
-      /** Format: password */
-      password: string;
-    };
-    MFAChallengeResponse: {
-      mfaRequired: boolean;
-      csrfToken: string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    MFASetupResponse: {
-      secret: string;
-      otpauthUri: string;
-    };
-    MFAVerifyRequest: {
-      code?: string;
-      recoveryCode?: string;
-    };
-    MFAVerifyResponse: {
-      user: components["schemas"]["AuthUser"];
-      csrfToken: string;
-      /** Format: date-time */
-      expiresAt: string;
-      recoveryCodes?: string[];
-    };
-    ReauthRequest: {
-      /** Format: password */
-      password: string;
-      code?: string;
-    };
-    CreateOrganizationRequest: {
-      name: string;
-      slug: string;
-    };
-    UpdateOrganizationRequest: {
-      name: string;
-    };
-    ConfirmSlugRequest: {
-      confirmSlug: string;
-    };
-    TransferOwnershipRequest: {
-      /** Format: uuid */
-      newOwnerUserId: string;
-      confirmSlug: string;
-    };
-    OrganizationResponse: {
-      id: string;
-      name: string;
-      slug: string;
-      status: string;
-      /** Format: date-time */
-      purgeAfter?: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    OrganizationSummary: {
-      organizationId: string;
-      name: string;
-      slug: string;
-      orgStatus: string;
-      role: string;
-      membershipStatus: string;
-    };
-    OrganizationSummaryListResponse: {
-      items: components["schemas"]["OrganizationSummary"][];
-    };
-    MemberResponse: {
-      id: string;
-      organizationId: string;
-      userId: string;
-      email: string;
-      name: string;
-      role: string;
-      status: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    MemberListResponse: {
-      items: components["schemas"]["MemberResponse"][];
-    };
-    UpdateMemberRoleRequest: {
-      /** @enum {string} */
-      role: "admin" | "member" | "viewer";
-    };
-    CreateInvitationRequest: {
-      /** Format: email */
-      email: string;
-      /** @enum {string} */
-      role: "admin" | "member" | "viewer";
-    };
-    InvitationResponse: {
-      id: string;
-      organizationId: string;
-      email: string;
-      role: string;
-      invitedBy: string;
-      /** Format: date-time */
-      expiresAt: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    InvitationListResponse: {
-      items: components["schemas"]["InvitationResponse"][];
-    };
-    AcceptInvitationRequest: {
-      token: string;
-    };
-    AcceptInvitationResponse: {
-      organizationId: string;
-    };
-    CreateTeamRequest: {
-      name: string;
-      slug: string;
-    };
-    TeamResponse: {
-      id: string;
-      organizationId: string;
-      name: string;
-      slug: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    TeamListResponse: {
-      items: components["schemas"]["TeamResponse"][];
-    };
-    AuditLogEntryResponse: {
-      id: string;
-      organizationId: string;
-      actorType: string;
-      actorId?: string;
-      action: string;
-      resourceType: string;
-      resourceId?: string;
-      result: string;
-      ipPrefix?: string;
-      userAgent?: string;
-      requestId: string;
-      changes?: {
-        [key: string]: unknown;
-      };
-      /** Format: date-time */
-      createdAt: string;
-    };
-    AuditLogPageResponse: {
-      items: components["schemas"]["AuditLogEntryResponse"][];
-      nextCursor?: string;
-    };
-    CreateProjectRequest: {
-      name: string;
-      slug: string;
-      platform?: string;
-    };
-    UpdateProjectRequest: {
-      name: string;
-      platform: string;
-    };
-    ProjectResponse: {
-      id: string;
-      organizationId: string;
-      /** Format: int64 */
-      publicId: number;
-      name: string;
-      slug: string;
-      platform: string;
-      status: string;
-      /** Format: date-time */
-      deletedAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    ProjectListResponse: {
-      items: components["schemas"]["ProjectResponse"][];
-    };
-    CreateEnvironmentRequest: {
-      name: string;
-      isProtected?: boolean;
-    };
-    EnvironmentResponse: {
-      id: string;
-      organizationId: string;
-      projectId: string;
-      name: string;
-      isProtected: boolean;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    EnvironmentListResponse: {
-      items: components["schemas"]["EnvironmentResponse"][];
-    };
-    CreateCredentialRequest: {
-      /** @enum {string} */
-      kind: "ingest" | "client" | "dsn";
-      name: string;
-      /** Format: uuid */
-      environmentId?: string;
-      scopes?: string[];
-      allowedOrigins?: string[];
-      /** Format: date-time */
-      expiresAt?: string;
-    };
-    RotateCredentialRequest: {
-      overlapSeconds?: number;
-    };
-    CredentialResponse: {
-      id: string;
-      organizationId: string;
-      projectId: string;
-      environmentId?: string;
-      kind: string;
-      name: string;
-      prefix: string;
-      publicKey?: string;
-      dsn?: string;
-      scopes?: string[];
-      allowedOrigins?: string[];
-      /** Format: date-time */
-      expiresAt?: string;
-      /** Format: date-time */
-      lastUsedAt?: string;
-      /** Format: date-time */
-      revokedAt?: string;
-      createdBy: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    CreatedCredentialResponse: {
-      credential: components["schemas"]["CredentialResponse"];
-      /** @description Raw secret key returned ONCE at creation or rotation (omitted for DSN keys). */
-      secret?: string;
-    };
-    CredentialListResponse: {
-      items: components["schemas"]["CredentialResponse"][];
-    };
-    OrganizationQuotasResponse: {
-      planId: string;
-      planName: string;
-      /** Format: int64 */
-      maxEventsPerMonth: number;
-      /** Format: int64 */
-      maxEventsPerDay: number;
-      rateLimitOrgPerMin: number;
-      rateLimitKeyPerMin: number;
-      maxWhatsappPerMonth: number;
-      maxProjects: number;
-      maxMembers: number;
-      maxAlertRulesPerProject: number;
-      maxNotificationTargets: number;
-      /** Format: int64 */
-      maxArtifactBytes: number;
-      eventRetentionDays: number;
-    };
-    OrganizationUsageResponse: {
-      planId: string;
-      /** @description Current UTC day (YYYY-MM-DD) */
-      dayStart: string;
-      /** @description Current UTC month (YYYY-MM) */
-      monthStart: string;
-      /** Format: int64 */
-      eventsUsedToday: number;
-      /** Format: int64 */
-      eventsLimitDay: number;
-      /** Format: int64 */
-      eventsUsedMonth: number;
-      /** Format: int64 */
-      eventsLimitMonth: number;
-      /** Format: int64 */
-      whatsappUsedMonth: number;
-      whatsappLimitMonth: number;
-      activeProjects: number;
-      maxProjects: number;
-      activeMembersAndInvites: number;
-      maxMembers: number;
-    };
-    AssignIssueRequest: {
-      /** @description Assignee user UUID (empty string unassigns). */
-      userId?: string;
-    };
-    IssueResponse: {
-      id: string;
-      organizationId: string;
-      projectId: string;
-      groupingVersion: string;
-      title: string;
-      culprit: string;
-      level: string;
-      status: string;
-      assignedTo?: string;
-      /** Format: date-time */
-      firstSeen: string;
-      /** Format: date-time */
-      lastSeen: string;
-      /** Format: date-time */
-      resolvedAt?: string;
-      /** Format: int64 */
-      eventCount: number;
-      /**
-       * Format: int64
-       * @description Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
-       */
-      affectedUsersEstimate: number;
-      lastEnvironment: string;
-      lastRelease: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    IssueListResponse: {
-      items: components["schemas"]["IssueResponse"][];
-      nextCursor?: string;
-    };
-    IssueEventResponse: {
-      id: string;
-      organizationId: string;
-      projectId: string;
-      issueId: string;
-      eventId: string;
-      environment: string;
-      release: string;
-      level: string;
-      platform: string;
-      payloadSize: number;
-      /** Format: date-time */
-      receivedAt: string;
-      /** Format: date-time */
-      occurredAt: string;
-      tags: {
-        [key: string]: string;
-      };
-      payload: {
-        [key: string]: unknown;
-      };
-    };
-    IssueEventListResponse: {
-      items: components["schemas"]["IssueEventResponse"][];
-      nextCursor?: string;
-    };
-    AlertRuleResponse: {
-      id: string;
-      organizationId: string;
-      projectId: string;
-      name: string;
-      /** @enum {string} */
-      ruleType: "new_issue" | "regression" | "spike";
-      /** @enum {string} */
-      spikeScope: "project" | "issue";
-      environment?: string;
-      /** @enum {string} */
-      minLevel: "debug" | "info" | "warning" | "error" | "fatal";
-      tags: {
-        [key: string]: string;
-      };
-      threshold: number;
-      windowMinutes: number;
-      cooldownMinutes: number;
-      digestMinutes: number;
-      /**
-       * @description Who receives the alert, resolved when it fires. `team` notifies the
-       *     active, verified members of `teamId`; if that team is deleted the
-       *     rule falls back to the organization owners.
-       * @enum {string}
-       */
-      targetKind: "org_owners_email" | "policy" | "team";
-      notificationPolicyId?: string;
-      teamId?: string;
-      enabled: boolean;
-      createdBy?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    AlertRuleListResponse: {
-      items: components["schemas"]["AlertRuleResponse"][];
-    };
-    CreateAlertRuleRequest: {
-      name: string;
-      /** @enum {string} */
-      ruleType: "new_issue" | "regression" | "spike";
-      /** @enum {string} */
-      spikeScope?: "project" | "issue";
-      environment?: string;
-      /** @enum {string} */
-      minLevel?: "debug" | "info" | "warning" | "error" | "fatal";
-      tags?: {
-        [key: string]: string;
-      };
-      threshold?: number;
-      windowMinutes?: number;
-      cooldownMinutes?: number;
-      digestMinutes?: number;
-      enabled?: boolean;
-      /** @description Notify this team instead of the organization owners. */
-      teamId?: string;
-    };
-    UpdateAlertRuleRequest: {
-      name?: string;
-      environment?: string;
-      /** @enum {string} */
-      minLevel?: "debug" | "info" | "warning" | "error" | "fatal";
-      tags?: {
-        [key: string]: string;
-      };
-      threshold?: number;
-      windowMinutes?: number;
-      cooldownMinutes?: number;
-      digestMinutes?: number;
-      enabled?: boolean;
-      /** @description A team id switches the rule to notify that team; an empty string switches it back to the organization owners. */
-      teamId?: string;
-    };
-    TestAlertRuleResponse: {
-      queued: number;
-      suppressed: number;
-    };
-    NotificationDestinationResponse: {
-      id: string;
-      organizationId: string;
-      /** @enum {string} */
-      channel: "email" | "telegram" | "whatsapp";
-      name: string;
-      /** @enum {string} */
-      status: "active" | "disabled" | "pending_verification";
-      disabledReason?: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    NotificationDestinationListResponse: {
-      items: components["schemas"]["NotificationDestinationResponse"][];
-    };
-    CreateEmailDestinationRequest: {
-      /** Format: email */
-      email: string;
-      name?: string;
-    };
-    CreateTelegramLinkRequest: {
-      /** @enum {string} */
-      purpose: "user_chat" | "group_project";
-      /** Format: uuid */
-      projectId?: string;
-    };
-    CreateTelegramLinkResponse: {
-      linkUrl: string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    StartWhatsAppOptInRequest: {
-      phone: string;
-    };
-    StartWhatsAppOptInResponse: {
-      destinationId: string;
-      code: string;
-      waLink: string;
-      maskedPhone: string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    WhatsAppOptInStatusResponse: {
-      /** @enum {string} */
-      status: "none" | "pending_verification" | "active" | "expired";
-      destinationId?: string;
-      destinationName?: string;
-      attempts?: number;
-      /** Format: date-time */
-      expiresAt?: string;
-    };
-    NotificationSubscriptionResponse: {
-      id: string;
-      destinationId: string;
-      severityFilter: string[];
-      projectFilter: string[];
-      quietHoursStart?: number;
-      quietHoursEnd?: number;
-      quietHoursTz: string;
-      enabled: boolean;
-    };
-    NotificationSubscriptionListResponse: {
-      items: components["schemas"]["NotificationSubscriptionResponse"][];
-    };
-    UpsertNotificationSubscriptionRequest: {
-      severityFilter?: string[];
-      projectFilter?: string[];
-      quietHoursStart?: number;
-      quietHoursEnd?: number;
-      quietHoursTz?: string;
-      enabled: boolean;
-    };
-    NotificationHistoryItemResponse: {
-      id: string;
-      /** @enum {string} */
-      channel: "email" | "telegram" | "whatsapp";
-      provider: string;
-      destinationLabel: string;
-      triggerType: string;
-      /** @enum {string} */
-      status: "pending" | "sent" | "failed" | "suppressed";
-      /** @description User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Telegram/SMTP). */
-      displayStatus: string;
-      deliveryReceiptsSupported: boolean;
-      suppressionReason?: string;
-      lastErrorCode?: string;
-      attemptCount: number;
-      /** Format: date-time */
-      sentAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    NotificationHistoryPageResponse: {
-      items: components["schemas"]["NotificationHistoryItemResponse"][];
-      nextCursor?: string;
-    };
-  };
-  responses: {
-    /** @description Invalid JSON or validation error */
-    BadRequest: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Authentication or recent reauthentication required */
-    Unauthorized: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Forbidden, CSRF invalid, email not verified (`EMAIL_NOT_VERIFIED`), MFA setup required (`MFA_SETUP_REQUIRED`), or protected resource (`PROTECTED_RESOURCE`) */
-    Forbidden: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Resource not found */
-    NotFound: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Resource conflict (e.g. duplicate slug or member) */
-    Conflict: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Error response */
-    DefaultError: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Rate limit exceeded (`RATE_LIMIT_EXCEEDED`) */
-    RateLimited: {
-      headers: {
-        /** @description Seconds to wait before retrying. */
-        "Retry-After"?: number;
-        /** @description Request limit for the active window. */
-        "RateLimit-Limit"?: number;
-        /** @description Remaining requests in the active window. */
-        "RateLimit-Remaining"?: number;
-        /** @description Seconds until the rate limit window resets. */
-        "RateLimit-Reset"?: number;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-    /** @description Service temporarily unavailable due to backpressure, such as Argon2id concurrency saturation (`SERVICE_UNAVAILABLE`) */
-    ServiceUnavailable: {
-      headers: {
-        /** @description Seconds to wait before retrying. */
-        "Retry-After"?: number;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorResponse"];
-      };
-    };
-  };
-  parameters: {
-    /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-    CSRFTokenHeader: string;
-    /** @description Organization UUID. */
-    OrgIDPath: string;
-    /** @description Membership UUID. */
-    MemberIDPath: string;
-    /** @description Invitation UUID. */
-    InvitationIDPath: string;
-    /** @description Team UUID. */
-    TeamIDPath: string;
-    /** @description Project UUID. */
-    ProjectIDPath: string;
-    /** @description Environment UUID. */
-    EnvironmentIDPath: string;
-    /** @description API credential UUID. */
-    CredentialIDPath: string;
-    /** @description Issue UUID. */
-    IssueIDPath: string;
-    /** @description Alert rule UUID. */
-    AlertRuleIDPath: string;
-    /** @description Notification destination UUID. */
-    DestinationIDPath: string;
-  };
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    schemas: {
+        StatusResponse: {
+            /** @example vigia */
+            service: string;
+            /** @example ok */
+            status: string;
+            /** @example dev */
+            version: string;
+            /** @example none */
+            commit: string;
+        };
+        ErrorDetail: {
+            field?: string;
+            message: string;
+        };
+        ErrorBody: {
+            /** @example RESOURCE_NOT_FOUND */
+            code: string;
+            /** @example The requested resource was not found. */
+            message: string;
+            /** @example req_019a2f7d8b4c9e1023456789 */
+            requestId: string;
+            details: components["schemas"]["ErrorDetail"][];
+        };
+        ErrorResponse: {
+            error: components["schemas"]["ErrorBody"];
+        };
+        RegisterRequest: {
+            /** Format: email */
+            email: string;
+            name: string;
+            /** Format: password */
+            password: string;
+        };
+        LoginRequest: {
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        AcceptedMessageResponse: {
+            /** @example If your request is eligible, check your email for further instructions. */
+            message: string;
+        };
+        AuthUser: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            name: string;
+            mfaEnabled: boolean;
+        };
+        AuthSessionResponse: {
+            user: components["schemas"]["AuthUser"];
+            /** @description CSRF token to send in the X-CSRF-Token header on subsequent state-changing requests. */
+            csrfToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        VerifyEmailRequest: {
+            token: string;
+        };
+        PasswordForgotRequest: {
+            /** Format: email */
+            email: string;
+        };
+        PasswordResetRequest: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        MFAChallengeResponse: {
+            mfaRequired: boolean;
+            csrfToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        MFASetupResponse: {
+            secret: string;
+            otpauthUri: string;
+        };
+        MFAVerifyRequest: {
+            code?: string;
+            recoveryCode?: string;
+        };
+        MFAVerifyResponse: {
+            user: components["schemas"]["AuthUser"];
+            csrfToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+            recoveryCodes?: string[];
+        };
+        ReauthRequest: {
+            /** Format: password */
+            password: string;
+            code?: string;
+        };
+        CreateOrganizationRequest: {
+            name: string;
+            slug: string;
+        };
+        UpdateOrganizationRequest: {
+            name: string;
+        };
+        ConfirmSlugRequest: {
+            confirmSlug: string;
+        };
+        TransferOwnershipRequest: {
+            /** Format: uuid */
+            newOwnerUserId: string;
+            confirmSlug: string;
+        };
+        OrganizationResponse: {
+            id: string;
+            name: string;
+            slug: string;
+            status: string;
+            /** Format: date-time */
+            purgeAfter?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OrganizationSummary: {
+            organizationId: string;
+            name: string;
+            slug: string;
+            orgStatus: string;
+            role: string;
+            membershipStatus: string;
+        };
+        OrganizationSummaryListResponse: {
+            items: components["schemas"]["OrganizationSummary"][];
+        };
+        MemberResponse: {
+            id: string;
+            organizationId: string;
+            userId: string;
+            email: string;
+            name: string;
+            role: string;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MemberListResponse: {
+            items: components["schemas"]["MemberResponse"][];
+        };
+        UpdateMemberRoleRequest: {
+            /** @enum {string} */
+            role: "admin" | "member" | "viewer";
+        };
+        CreateInvitationRequest: {
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "admin" | "member" | "viewer";
+        };
+        InvitationResponse: {
+            id: string;
+            organizationId: string;
+            email: string;
+            role: string;
+            invitedBy: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InvitationListResponse: {
+            items: components["schemas"]["InvitationResponse"][];
+        };
+        AcceptInvitationRequest: {
+            token: string;
+        };
+        AcceptInvitationResponse: {
+            organizationId: string;
+        };
+        CreateTeamRequest: {
+            name: string;
+            slug: string;
+        };
+        TeamResponse: {
+            id: string;
+            organizationId: string;
+            name: string;
+            slug: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TeamListResponse: {
+            items: components["schemas"]["TeamResponse"][];
+        };
+        AuditLogEntryResponse: {
+            id: string;
+            organizationId: string;
+            actorType: string;
+            actorId?: string;
+            action: string;
+            resourceType: string;
+            resourceId?: string;
+            result: string;
+            ipPrefix?: string;
+            userAgent?: string;
+            requestId: string;
+            changes?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AuditLogPageResponse: {
+            items: components["schemas"]["AuditLogEntryResponse"][];
+            nextCursor?: string;
+        };
+        CreateProjectRequest: {
+            name: string;
+            slug: string;
+            platform?: string;
+        };
+        UpdateProjectRequest: {
+            name: string;
+            platform: string;
+        };
+        ProjectResponse: {
+            id: string;
+            organizationId: string;
+            /** Format: int64 */
+            publicId: number;
+            name: string;
+            slug: string;
+            platform: string;
+            status: string;
+            /** Format: date-time */
+            deletedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProjectListResponse: {
+            items: components["schemas"]["ProjectResponse"][];
+        };
+        CreateEnvironmentRequest: {
+            name: string;
+            isProtected?: boolean;
+        };
+        EnvironmentResponse: {
+            id: string;
+            organizationId: string;
+            projectId: string;
+            name: string;
+            isProtected: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EnvironmentListResponse: {
+            items: components["schemas"]["EnvironmentResponse"][];
+        };
+        CreateCredentialRequest: {
+            /** @enum {string} */
+            kind: "ingest" | "client" | "dsn";
+            name: string;
+            /** Format: uuid */
+            environmentId?: string;
+            scopes?: string[];
+            allowedOrigins?: string[];
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        RotateCredentialRequest: {
+            overlapSeconds?: number;
+        };
+        CredentialResponse: {
+            id: string;
+            organizationId: string;
+            projectId: string;
+            environmentId?: string;
+            kind: string;
+            name: string;
+            prefix: string;
+            publicKey?: string;
+            dsn?: string;
+            scopes?: string[];
+            allowedOrigins?: string[];
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            /** Format: date-time */
+            revokedAt?: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreatedCredentialResponse: {
+            credential: components["schemas"]["CredentialResponse"];
+            /** @description Raw secret key returned ONCE at creation or rotation (omitted for DSN keys). */
+            secret?: string;
+        };
+        CredentialListResponse: {
+            items: components["schemas"]["CredentialResponse"][];
+        };
+        OrganizationQuotasResponse: {
+            planId: string;
+            planName: string;
+            /** Format: int64 */
+            maxEventsPerMonth: number;
+            /** Format: int64 */
+            maxEventsPerDay: number;
+            rateLimitOrgPerMin: number;
+            rateLimitKeyPerMin: number;
+            maxWhatsappPerMonth: number;
+            maxProjects: number;
+            maxMembers: number;
+            maxAlertRulesPerProject: number;
+            maxNotificationTargets: number;
+            /** Format: int64 */
+            maxArtifactBytes: number;
+            eventRetentionDays: number;
+        };
+        OrganizationUsageResponse: {
+            planId: string;
+            /** @description Current UTC day (YYYY-MM-DD) */
+            dayStart: string;
+            /** @description Current UTC month (YYYY-MM) */
+            monthStart: string;
+            /** Format: int64 */
+            eventsUsedToday: number;
+            /** Format: int64 */
+            eventsLimitDay: number;
+            /** Format: int64 */
+            eventsUsedMonth: number;
+            /** Format: int64 */
+            eventsLimitMonth: number;
+            /** Format: int64 */
+            whatsappUsedMonth: number;
+            whatsappLimitMonth: number;
+            activeProjects: number;
+            maxProjects: number;
+            activeMembersAndInvites: number;
+            maxMembers: number;
+        };
+        AssignIssueRequest: {
+            /** @description Assignee user UUID (empty string unassigns). */
+            userId?: string;
+        };
+        IssueResponse: {
+            id: string;
+            organizationId: string;
+            projectId: string;
+            groupingVersion: string;
+            title: string;
+            culprit: string;
+            level: string;
+            status: string;
+            assignedTo?: string;
+            /** Format: date-time */
+            firstSeen: string;
+            /** Format: date-time */
+            lastSeen: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            /** @description Release the issue was resolved in, if any. */
+            resolvedInRelease?: string;
+            /** Format: int64 */
+            eventCount: number;
+            /**
+             * Format: int64
+             * @description Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
+             */
+            affectedUsersEstimate: number;
+            lastEnvironment: string;
+            lastRelease: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ResolveIssueRequest: {
+            inRelease?: string;
+        };
+        ReleaseResponse: {
+            version: string;
+            /** Format: date-time */
+            firstSeen: string;
+            /** Format: date-time */
+            lastSeen: string;
+            /** Format: int64 */
+            eventCount: number;
+        };
+        ReleaseListResponse: {
+            items: components["schemas"]["ReleaseResponse"][];
+            nextCursor?: string;
+        };
+        IssueListResponse: {
+            items: components["schemas"]["IssueResponse"][];
+            nextCursor?: string;
+        };
+        IssueEventResponse: {
+            id: string;
+            organizationId: string;
+            projectId: string;
+            issueId: string;
+            eventId: string;
+            environment: string;
+            release: string;
+            level: string;
+            platform: string;
+            payloadSize: number;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            occurredAt: string;
+            tags: {
+                [key: string]: string;
+            };
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        IssueEventListResponse: {
+            items: components["schemas"]["IssueEventResponse"][];
+            nextCursor?: string;
+        };
+        AlertRuleResponse: {
+            id: string;
+            organizationId: string;
+            projectId: string;
+            name: string;
+            /** @enum {string} */
+            ruleType: "new_issue" | "regression" | "spike";
+            /** @enum {string} */
+            spikeScope: "project" | "issue";
+            environment?: string;
+            /** @enum {string} */
+            minLevel: "debug" | "info" | "warning" | "error" | "fatal";
+            tags: {
+                [key: string]: string;
+            };
+            threshold: number;
+            windowMinutes: number;
+            cooldownMinutes: number;
+            digestMinutes: number;
+            /**
+             * @description Who receives the alert, resolved when it fires. `team` notifies the
+             *     active, verified members of `teamId`; if that team is deleted the
+             *     rule falls back to the organization owners.
+             * @enum {string}
+             */
+            targetKind: "org_owners_email" | "policy" | "team";
+            notificationPolicyId?: string;
+            teamId?: string;
+            enabled: boolean;
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AlertRuleListResponse: {
+            items: components["schemas"]["AlertRuleResponse"][];
+        };
+        CreateAlertRuleRequest: {
+            name: string;
+            /** @enum {string} */
+            ruleType: "new_issue" | "regression" | "spike";
+            /** @enum {string} */
+            spikeScope?: "project" | "issue";
+            environment?: string;
+            /** @enum {string} */
+            minLevel?: "debug" | "info" | "warning" | "error" | "fatal";
+            tags?: {
+                [key: string]: string;
+            };
+            threshold?: number;
+            windowMinutes?: number;
+            cooldownMinutes?: number;
+            digestMinutes?: number;
+            enabled?: boolean;
+            /** @description Notify this team instead of the organization owners. */
+            teamId?: string;
+        };
+        UpdateAlertRuleRequest: {
+            name?: string;
+            environment?: string;
+            /** @enum {string} */
+            minLevel?: "debug" | "info" | "warning" | "error" | "fatal";
+            tags?: {
+                [key: string]: string;
+            };
+            threshold?: number;
+            windowMinutes?: number;
+            cooldownMinutes?: number;
+            digestMinutes?: number;
+            enabled?: boolean;
+            /** @description A team id switches the rule to notify that team; an empty string switches it back to the organization owners. */
+            teamId?: string;
+        };
+        TestAlertRuleResponse: {
+            queued: number;
+            suppressed: number;
+        };
+        NotificationDestinationResponse: {
+            id: string;
+            organizationId: string;
+            /** @enum {string} */
+            channel: "email" | "telegram" | "whatsapp";
+            name: string;
+            /** @enum {string} */
+            status: "active" | "disabled" | "pending_verification";
+            disabledReason?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        NotificationDestinationListResponse: {
+            items: components["schemas"]["NotificationDestinationResponse"][];
+        };
+        CreateEmailDestinationRequest: {
+            /** Format: email */
+            email: string;
+            name?: string;
+        };
+        CreateTelegramLinkRequest: {
+            /** @enum {string} */
+            purpose: "user_chat" | "group_project";
+            /** Format: uuid */
+            projectId?: string;
+        };
+        CreateTelegramLinkResponse: {
+            linkUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        StartWhatsAppOptInRequest: {
+            phone: string;
+        };
+        StartWhatsAppOptInResponse: {
+            destinationId: string;
+            code: string;
+            waLink: string;
+            maskedPhone: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        WhatsAppOptInStatusResponse: {
+            /** @enum {string} */
+            status: "none" | "pending_verification" | "active" | "expired";
+            destinationId?: string;
+            destinationName?: string;
+            attempts?: number;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        NotificationSubscriptionResponse: {
+            id: string;
+            destinationId: string;
+            severityFilter: string[];
+            projectFilter: string[];
+            quietHoursStart?: number;
+            quietHoursEnd?: number;
+            quietHoursTz: string;
+            enabled: boolean;
+        };
+        NotificationSubscriptionListResponse: {
+            items: components["schemas"]["NotificationSubscriptionResponse"][];
+        };
+        UpsertNotificationSubscriptionRequest: {
+            severityFilter?: string[];
+            projectFilter?: string[];
+            quietHoursStart?: number;
+            quietHoursEnd?: number;
+            quietHoursTz?: string;
+            enabled: boolean;
+        };
+        NotificationHistoryItemResponse: {
+            id: string;
+            /** @enum {string} */
+            channel: "email" | "telegram" | "whatsapp";
+            provider: string;
+            destinationLabel: string;
+            triggerType: string;
+            /** @enum {string} */
+            status: "pending" | "sent" | "failed" | "suppressed";
+            /** @description User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Telegram/SMTP). */
+            displayStatus: string;
+            deliveryReceiptsSupported: boolean;
+            suppressionReason?: string;
+            lastErrorCode?: string;
+            attemptCount: number;
+            /** Format: date-time */
+            sentAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        NotificationHistoryPageResponse: {
+            items: components["schemas"]["NotificationHistoryItemResponse"][];
+            nextCursor?: string;
+        };
+    };
+    responses: {
+        /** @description Invalid JSON or validation error */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Authentication or recent reauthentication required */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Forbidden, CSRF invalid, email not verified (`EMAIL_NOT_VERIFIED`), MFA setup required (`MFA_SETUP_REQUIRED`), or protected resource (`PROTECTED_RESOURCE`) */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Resource not found */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Resource conflict (e.g. duplicate slug or member) */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Error response */
+        DefaultError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Rate limit exceeded (`RATE_LIMIT_EXCEEDED`) */
+        RateLimited: {
+            headers: {
+                /** @description Seconds to wait before retrying. */
+                "Retry-After"?: number;
+                /** @description Request limit for the active window. */
+                "RateLimit-Limit"?: number;
+                /** @description Remaining requests in the active window. */
+                "RateLimit-Remaining"?: number;
+                /** @description Seconds until the rate limit window resets. */
+                "RateLimit-Reset"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Service temporarily unavailable due to backpressure, such as Argon2id concurrency saturation (`SERVICE_UNAVAILABLE`) */
+        ServiceUnavailable: {
+            headers: {
+                /** @description Seconds to wait before retrying. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+    };
+    parameters: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        CSRFTokenHeader: string;
+        /** @description Organization UUID. */
+        OrgIDPath: string;
+        /** @description Membership UUID. */
+        MemberIDPath: string;
+        /** @description Invitation UUID. */
+        InvitationIDPath: string;
+        /** @description Team UUID. */
+        TeamIDPath: string;
+        /** @description Project UUID. */
+        ProjectIDPath: string;
+        /** @description Environment UUID. */
+        EnvironmentIDPath: string;
+        /** @description API credential UUID. */
+        CredentialIDPath: string;
+        /** @description Issue UUID. */
+        IssueIDPath: string;
+        /** @description Alert rule UUID. */
+        AlertRuleIDPath: string;
+        /** @description Notification destination UUID. */
+        DestinationIDPath: string;
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  getStatus: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Service is running */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StatusResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authRegister: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RegisterRequest"];
-      };
-    };
-    responses: {
-      /** @description Registration request accepted (generic anti-enumeration response) */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcceptedMessageResponse"];
-        };
-      };
-      /** @description Invalid JSON or domain validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      503: components["responses"]["ServiceUnavailable"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authLogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["LoginRequest"];
-      };
-    };
-    responses: {
-      /** @description Authenticated session established via HttpOnly Set-Cookie header */
-      200: {
-        headers: {
-          /** @description HttpOnly session cookie (`vigia_session` in development, `__Host-vigia_session` in staging/production). */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthSessionResponse"];
-        };
-      };
-      /** @description Password verified; MFA verification required to complete login (sets short-lived pending session cookie) */
-      202: {
-        headers: {
-          /** @description HttpOnly MFA-pending session cookie (10-minute TTL). */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MFAChallengeResponse"];
-        };
-      };
-      /** @description Invalid JSON or validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid credentials or MFA required (`INVALID_CREDENTIALS`, `MFA_REQUIRED`) */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      503: components["responses"]["ServiceUnavailable"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authLogout: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Session revoked and cookie cleared */
-      204: {
-        headers: {
-          /** @description Expired session cookie clearing browser storage. */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Missing, expired, or revoked session (`UNAUTHENTICATED`, `SESSION_EXPIRED`) */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Missing or invalid Origin or CSRF token (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authRefresh: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Session refreshed and rotated via Set-Cookie header */
-      200: {
-        headers: {
-          /** @description Rotated HttpOnly session cookie. */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthSessionResponse"];
-        };
-      };
-      /** @description Missing, expired, or revoked session (`UNAUTHENTICATED`, `SESSION_EXPIRED`) */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Missing or invalid Origin or CSRF token (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authVerifyEmail: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["VerifyEmailRequest"];
-      };
-    };
-    responses: {
-      /** @description Email verified */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcceptedMessageResponse"];
-        };
-      };
-      /** @description Invalid, expired, or already-used verification token (`VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid or missing Origin (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authPasswordForgot: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PasswordForgotRequest"];
-      };
-    };
-    responses: {
-      /** @description Password reset request accepted (generic anti-enumeration response) */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcceptedMessageResponse"];
-        };
-      };
-      /** @description Invalid JSON or email (`INVALID_JSON`, `VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid or missing Origin (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      503: components["responses"]["ServiceUnavailable"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authPasswordReset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PasswordResetRequest"];
-      };
-    };
-    responses: {
-      /** @description Password updated and all active sessions revoked */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcceptedMessageResponse"];
-        };
-      };
-      /** @description Invalid token or password policy failure (`VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid or missing Origin (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      503: components["responses"]["ServiceUnavailable"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authMFASetup: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description TOTP provisioning secret and otpauth URI */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MFASetupResponse"];
-        };
-      };
-      /** @description Unauthenticated, expired session, or re-authentication required (`UNAUTHENTICATED`, `SESSION_EXPIRED`, `REAUTH_REQUIRED`) */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid Origin or CSRF token (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authMFAVerify: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["MFAVerifyRequest"];
-      };
-    };
-    responses: {
-      /** @description MFA verified and session rotated (includes one-time recoveryCodes on initial activation) */
-      200: {
-        headers: {
-          /** @description Rotated full HttpOnly session cookie. */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MFAVerifyResponse"];
-        };
-      };
-      /** @description Validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid MFA code or expired/locked pending session (`INVALID_MFA_CODE`, `SESSION_EXPIRED`, `UNAUTHENTICATED`) */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid Origin or CSRF token (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  authReauth: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ReauthRequest"];
-      };
-    };
-    responses: {
-      /** @description Re-authenticated and session rotated with fresh last_auth_at */
-      200: {
-        headers: {
-          /** @description Rotated HttpOnly session cookie. */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthSessionResponse"];
-        };
-      };
-      /** @description Validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid credentials, invalid MFA code, or expired session (`INVALID_CREDENTIALS`, `INVALID_MFA_CODE`, `SESSION_EXPIRED`) */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Invalid Origin or CSRF token (`CSRF_INVALID`) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      429: components["responses"]["RateLimited"];
-      503: components["responses"]["ServiceUnavailable"];
-      /** @description Error response */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  listOrganizations: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Organizations list */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OrganizationSummaryListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createOrganization: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateOrganizationRequest"];
-      };
-    };
-    responses: {
-      /** @description Organization created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OrganizationResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getOrganization: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Organization details */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OrganizationResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteOrganization: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ConfirmSlugRequest"];
-      };
-    };
-    responses: {
-      /** @description Organization marked as deleting */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  updateOrganization: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateOrganizationRequest"];
-      };
-    };
-    responses: {
-      /** @description Organization updated */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OrganizationResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listProjectIssues: {
-    parameters: {
-      query?: {
-        status?: "unresolved" | "resolved" | "ignored" | "regressed";
-        environment?: string;
-        release?: string;
-        level?: "fatal" | "error" | "warning" | "info" | "debug";
-        search?: string;
-        cursor?: string;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Paginated project issues */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueListResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getOrganizationIssue: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Issue details */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteOrganizationIssue: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Issue and events deleted */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listIssueEvents: {
-    parameters: {
-      query?: {
-        cursor?: string;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Paginated issue events */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueEventListResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  resolveOrganizationIssue: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Issue resolved */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  ignoreOrganizationIssue: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Issue ignored */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  unresolveOrganizationIssue: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Issue unresolved */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  assignOrganizationIssue: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Issue UUID. */
-        issueId: components["parameters"]["IssueIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AssignIssueRequest"];
-      };
-    };
-    responses: {
-      /** @description Issue assignment updated */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IssueResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      /** @description Assignee is not an active member of the organization */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listProjectAlertRules: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Project alert rules */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AlertRuleListResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createProjectAlertRule: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateAlertRuleRequest"];
-      };
-    };
-    responses: {
-      /** @description Alert rule created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AlertRuleResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getOrganizationAlertRule: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Alert rule UUID. */
-        ruleId: components["parameters"]["AlertRuleIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Alert rule details */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AlertRuleResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteOrganizationAlertRule: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Alert rule UUID. */
-        ruleId: components["parameters"]["AlertRuleIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Alert rule deleted */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  updateOrganizationAlertRule: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Alert rule UUID. */
-        ruleId: components["parameters"]["AlertRuleIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateAlertRuleRequest"];
-      };
-    };
-    responses: {
-      /** @description Alert rule updated */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AlertRuleResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  testOrganizationAlertRule: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Alert rule UUID. */
-        ruleId: components["parameters"]["AlertRuleIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Test alert dispatched */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TestAlertRuleResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getOrganizationUsage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current usage summary */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OrganizationUsageResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getOrganizationQuotas: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Plan limits and quotas */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OrganizationQuotasResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  transferOrganizationOwnership: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TransferOwnershipRequest"];
-      };
-    };
-    responses: {
-      /** @description Ownership transferred */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listOrganizationMembers: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Organization members */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MemberListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  removeOrganizationMember: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Membership UUID. */
-        memberId: components["parameters"]["MemberIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Member removed */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  updateOrganizationMember: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Membership UUID. */
-        memberId: components["parameters"]["MemberIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateMemberRoleRequest"];
-      };
-    };
-    responses: {
-      /** @description Member role updated */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listOrganizationInvitations: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Pending invitations */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InvitationListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createOrganizationInvitation: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateInvitationRequest"];
-      };
-    };
-    responses: {
-      /** @description Invitation created and dispatched */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InvitationResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  revokeOrganizationInvitation: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Invitation UUID. */
-        invitationId: components["parameters"]["InvitationIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Invitation revoked */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  acceptOrganizationInvitation: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AcceptInvitationRequest"];
-      };
-    };
-    responses: {
-      /** @description Invitation accepted */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcceptInvitationResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listOrganizationTeams: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Teams list */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeamListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createOrganizationTeam: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateTeamRequest"];
-      };
-    };
-    responses: {
-      /** @description Team created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeamResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteOrganizationTeam: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Team UUID. */
-        teamId: components["parameters"]["TeamIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Team deleted */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listOrganizationAuditLogs: {
-    parameters: {
-      query?: {
-        /** @description Maximum number of records to return (default 50, max 100). */
-        limit?: number;
-        /** @description Opaque keyset pagination cursor from a previous response. */
-        cursor?: string;
-      };
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Audit logs page */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuditLogPageResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listOrganizationProjects: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Projects list */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ProjectListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createOrganizationProject: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateProjectRequest"];
-      };
-    };
-    responses: {
-      /** @description Project created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ProjectResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getOrganizationProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Project details */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ProjectResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteOrganizationProject: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ConfirmSlugRequest"];
-      };
-    };
-    responses: {
-      /** @description Project marked as deleting */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  updateOrganizationProject: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateProjectRequest"];
-      };
-    };
-    responses: {
-      /** @description Project updated */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ProjectResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listProjectEnvironments: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Environments list */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EnvironmentListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createProjectEnvironment: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateEnvironmentRequest"];
-      };
-    };
-    responses: {
-      /** @description Environment created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EnvironmentResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteProjectEnvironment: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Environment UUID. */
-        environmentId: components["parameters"]["EnvironmentIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Environment deleted */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listProjectCredentials: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description API credentials list */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CredentialListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createProjectCredential: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Project UUID. */
-        projectId: components["parameters"]["ProjectIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateCredentialRequest"];
-      };
-    };
-    responses: {
-      /** @description API credential created (secret returned once) */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CreatedCredentialResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  revokeOrganizationCredential: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description API credential UUID. */
-        credentialId: components["parameters"]["CredentialIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Credential revoked */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  rotateOrganizationCredential: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description API credential UUID. */
-        credentialId: components["parameters"]["CredentialIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["RotateCredentialRequest"];
-      };
-    };
-    responses: {
-      /** @description Replacement API credential created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CreatedCredentialResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listNotificationDestinations: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description User's notification destinations (redacted; never returns raw addresses) */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotificationDestinationListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createEmailNotificationDestination: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateEmailDestinationRequest"];
-      };
-    };
-    responses: {
-      /** @description Email notification destination created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotificationDestinationResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  deleteNotificationDestination: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Notification destination UUID. */
-        destinationId: components["parameters"]["DestinationIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Destination deleted */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  createTelegramNotificationLink: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateTelegramLinkRequest"];
-      };
-    };
-    responses: {
-      /** @description Single-use Telegram link generated */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CreateTelegramLinkResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  getWhatsAppOptInStatus: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current WhatsApp opt-in status */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WhatsAppOptInStatusResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  startWhatsAppOptIn: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["StartWhatsAppOptInRequest"];
-      };
-    };
-    responses: {
-      /** @description WhatsApp opt-in challenge created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StartWhatsAppOptInResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["RateLimited"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listNotificationSubscriptions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description User notification preferences */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotificationSubscriptionListResponse"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  upsertNotificationSubscription: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
-        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
-      };
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-        /** @description Notification destination UUID. */
-        destinationId: components["parameters"]["DestinationIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpsertNotificationSubscriptionRequest"];
-      };
-    };
-    responses: {
-      /** @description Notification subscription updated */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotificationSubscriptionResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
-  listOrganizationNotifications: {
-    parameters: {
-      query?: {
-        /** @description Opaque pagination cursor from previous response. */
-        cursor?: string;
-        /** @description Maximum items to return (1-100, default 25). */
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description Organization UUID. */
-        orgId: components["parameters"]["OrgIDPath"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redacted notification delivery history page */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotificationHistoryPageResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      default: components["responses"]["DefaultError"];
-    };
-  };
+    getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Service is running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authRegister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Registration request accepted (generic anti-enumeration response) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedMessageResponse"];
+                };
+            };
+            /** @description Invalid JSON or domain validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Authenticated session established via HttpOnly Set-Cookie header */
+            200: {
+                headers: {
+                    /** @description HttpOnly session cookie (`vigia_session` in development, `__Host-vigia_session` in staging/production). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Password verified; MFA verification required to complete login (sets short-lived pending session cookie) */
+            202: {
+                headers: {
+                    /** @description HttpOnly MFA-pending session cookie (10-minute TTL). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFAChallengeResponse"];
+                };
+            };
+            /** @description Invalid JSON or validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid credentials or MFA required (`INVALID_CREDENTIALS`, `MFA_REQUIRED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authLogout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked and cookie cleared */
+            204: {
+                headers: {
+                    /** @description Expired session cookie clearing browser storage. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, expired, or revoked session (`UNAUTHENTICATED`, `SESSION_EXPIRED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid Origin or CSRF token (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authRefresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session refreshed and rotated via Set-Cookie header */
+            200: {
+                headers: {
+                    /** @description Rotated HttpOnly session cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Missing, expired, or revoked session (`UNAUTHENTICATED`, `SESSION_EXPIRED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid Origin or CSRF token (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authVerifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Email verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedMessageResponse"];
+                };
+            };
+            /** @description Invalid, expired, or already-used verification token (`VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid or missing Origin (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authPasswordForgot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordForgotRequest"];
+            };
+        };
+        responses: {
+            /** @description Password reset request accepted (generic anti-enumeration response) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedMessageResponse"];
+                };
+            };
+            /** @description Invalid JSON or email (`INVALID_JSON`, `VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid or missing Origin (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Password updated and all active sessions revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedMessageResponse"];
+                };
+            };
+            /** @description Invalid token or password policy failure (`VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid or missing Origin (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authMFASetup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description TOTP provisioning secret and otpauth URI */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFASetupResponse"];
+                };
+            };
+            /** @description Unauthenticated, expired session, or re-authentication required (`UNAUTHENTICATED`, `SESSION_EXPIRED`, `REAUTH_REQUIRED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid Origin or CSRF token (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authMFAVerify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MFAVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description MFA verified and session rotated (includes one-time recoveryCodes on initial activation) */
+            200: {
+                headers: {
+                    /** @description Rotated full HttpOnly session cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFAVerifyResponse"];
+                };
+            };
+            /** @description Validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid MFA code or expired/locked pending session (`INVALID_MFA_CODE`, `SESSION_EXPIRED`, `UNAUTHENTICATED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid Origin or CSRF token (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    authReauth: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReauthRequest"];
+            };
+        };
+        responses: {
+            /** @description Re-authenticated and session rotated with fresh last_auth_at */
+            200: {
+                headers: {
+                    /** @description Rotated HttpOnly session cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation error (`INVALID_JSON`, `VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid credentials, invalid MFA code, or expired session (`INVALID_CREDENTIALS`, `INVALID_MFA_CODE`, `SESSION_EXPIRED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid Origin or CSRF token (`CSRF_INVALID`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listOrganizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organizations list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSummaryListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Organization created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organization details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmSlugRequest"];
+            };
+        };
+        responses: {
+            /** @description Organization marked as deleting */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Organization updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listProjectReleases: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated project releases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listProjectIssues: {
+        parameters: {
+            query?: {
+                status?: "unresolved" | "resolved" | "ignored" | "regressed";
+                environment?: string;
+                release?: string;
+                level?: "fatal" | "error" | "warning" | "info" | "debug";
+                search?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated project issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getOrganizationIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteOrganizationIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue and events deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listIssueEvents: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated issue events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueEventListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    resolveOrganizationIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Optional. With `inRelease`, the issue is resolved in that release: it
+         *     regresses only when an event arrives from a release first seen after
+         *     it. Without a body, any new event after the resolution regresses it.
+         */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResolveIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Issue resolved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    ignoreOrganizationIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue ignored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    unresolveOrganizationIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue unresolved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    assignOrganizationIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Issue UUID. */
+                issueId: components["parameters"]["IssueIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Issue assignment updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Assignee is not an active member of the organization */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listProjectAlertRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project alert rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createProjectAlertRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAlertRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Alert rule created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getOrganizationAlertRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Alert rule UUID. */
+                ruleId: components["parameters"]["AlertRuleIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alert rule details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteOrganizationAlertRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Alert rule UUID. */
+                ruleId: components["parameters"]["AlertRuleIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alert rule deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    updateOrganizationAlertRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Alert rule UUID. */
+                ruleId: components["parameters"]["AlertRuleIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAlertRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Alert rule updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    testOrganizationAlertRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Alert rule UUID. */
+                ruleId: components["parameters"]["AlertRuleIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test alert dispatched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestAlertRuleResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getOrganizationUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current usage summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationUsageResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getOrganizationQuotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan limits and quotas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationQuotasResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    transferOrganizationOwnership: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferOwnershipRequest"];
+            };
+        };
+        responses: {
+            /** @description Ownership transferred */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listOrganizationMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organization members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    removeOrganizationMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Membership UUID. */
+                memberId: components["parameters"]["MemberIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    updateOrganizationMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Membership UUID. */
+                memberId: components["parameters"]["MemberIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Member role updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listOrganizationInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createOrganizationInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation created and dispatched */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    revokeOrganizationInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Invitation UUID. */
+                invitationId: components["parameters"]["InvitationIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    acceptOrganizationInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptInvitationResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listOrganizationTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Teams list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createOrganizationTeam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTeamRequest"];
+            };
+        };
+        responses: {
+            /** @description Team created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteOrganizationTeam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Team UUID. */
+                teamId: components["parameters"]["TeamIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Team deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listOrganizationAuditLogs: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of records to return (default 50, max 100). */
+                limit?: number;
+                /** @description Opaque keyset pagination cursor from a previous response. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit logs page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listOrganizationProjects: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createOrganizationProject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Project created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getOrganizationProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteOrganizationProject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmSlugRequest"];
+            };
+        };
+        responses: {
+            /** @description Project marked as deleting */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    updateOrganizationProject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Project updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listProjectEnvironments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environments list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createProjectEnvironment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEnvironmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Environment created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteProjectEnvironment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Environment UUID. */
+                environmentId: components["parameters"]["EnvironmentIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environment deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listProjectCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description API credentials list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createProjectCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Project UUID. */
+                projectId: components["parameters"]["ProjectIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description API credential created (secret returned once) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedCredentialResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    revokeOrganizationCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description API credential UUID. */
+                credentialId: components["parameters"]["CredentialIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credential revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    rotateOrganizationCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description API credential UUID. */
+                credentialId: components["parameters"]["CredentialIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Replacement API credential created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedCredentialResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listNotificationDestinations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User's notification destinations (redacted; never returns raw addresses) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationDestinationListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createEmailNotificationDestination: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmailDestinationRequest"];
+            };
+        };
+        responses: {
+            /** @description Email notification destination created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationDestinationResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteNotificationDestination: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Notification destination UUID. */
+                destinationId: components["parameters"]["DestinationIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Destination deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createTelegramNotificationLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTelegramLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Single-use Telegram link generated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateTelegramLinkResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getWhatsAppOptInStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current WhatsApp opt-in status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppOptInStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    startWhatsAppOptIn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartWhatsAppOptInRequest"];
+            };
+        };
+        responses: {
+            /** @description WhatsApp opt-in challenge created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartWhatsAppOptInResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listNotificationSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User notification preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSubscriptionListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    upsertNotificationSubscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+                "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+            };
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+                /** @description Notification destination UUID. */
+                destinationId: components["parameters"]["DestinationIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertNotificationSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Notification subscription updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSubscriptionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listOrganizationNotifications: {
+        parameters: {
+            query?: {
+                /** @description Opaque pagination cursor from previous response. */
+                cursor?: string;
+                /** @description Maximum items to return (1-100, default 25). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization UUID. */
+                orgId: components["parameters"]["OrgIDPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redacted notification delivery history page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationHistoryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
 }

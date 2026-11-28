@@ -36,6 +36,28 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
     last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
     level = EXCLUDED.level,
     status = CASE
+        -- Resolved in a release: only an event from a release first seen after
+        -- that release regresses the issue (CTO #73). Events without a release,
+        -- from the same release or from older ones keep it resolved.
+        WHEN issues.status = 'resolved' AND issues.resolved_in_release IS NOT NULL THEN
+            CASE
+                WHEN EXCLUDED.last_release <> ''
+                 AND EXCLUDED.last_release <> issues.resolved_in_release
+                 AND COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = EXCLUDED.last_release),
+                        'infinity'::timestamptz)
+                   > COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = issues.resolved_in_release),
+                        '-infinity'::timestamptz)
+                THEN 'regressed'
+                ELSE 'resolved'
+            END
         WHEN issues.status = 'resolved'
          AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
         THEN 'regressed'
@@ -45,7 +67,7 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at,
+          last_environment, last_release, created_at, updated_at, resolved_in_release,
           (xmax = 0)::boolean AS is_new;
 
 -- name: UpsertIssueBatch :one
@@ -69,6 +91,28 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
     last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
     level = EXCLUDED.level,
     status = CASE
+        -- Resolved in a release: only an event from a release first seen after
+        -- that release regresses the issue (CTO #73). Events without a release,
+        -- from the same release or from older ones keep it resolved.
+        WHEN issues.status = 'resolved' AND issues.resolved_in_release IS NOT NULL THEN
+            CASE
+                WHEN EXCLUDED.last_release <> ''
+                 AND EXCLUDED.last_release <> issues.resolved_in_release
+                 AND COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = EXCLUDED.last_release),
+                        'infinity'::timestamptz)
+                   > COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = issues.resolved_in_release),
+                        '-infinity'::timestamptz)
+                THEN 'regressed'
+                ELSE 'resolved'
+            END
         WHEN issues.status = 'resolved'
          AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
         THEN 'regressed'
@@ -78,7 +122,7 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at,
+          last_environment, last_release, created_at, updated_at, resolved_in_release,
           (xmax = 0)::boolean AS is_new;
 
 -- name: InsertIssueEvent :exec
@@ -96,7 +140,7 @@ INSERT INTO issue_events (
 SELECT id, organization_id, project_id, fingerprint, grouping_version,
        title, culprit, level, status, assigned_to, first_seen, last_seen,
        resolved_at, event_count, affected_users_estimate,
-       last_environment, last_release, created_at, updated_at
+       last_environment, last_release, created_at, updated_at, resolved_in_release
 FROM issues
 WHERE organization_id = $1
   AND id = $2;
@@ -105,7 +149,7 @@ WHERE organization_id = $1
 SELECT id, organization_id, project_id, fingerprint, grouping_version,
        title, culprit, level, status, assigned_to, first_seen, last_seen,
        resolved_at, event_count, affected_users_estimate,
-       last_environment, last_release, created_at, updated_at
+       last_environment, last_release, created_at, updated_at, resolved_in_release
 FROM issues
 WHERE organization_id = $1
   AND project_id = $2
@@ -139,13 +183,14 @@ LIMIT sqlc.arg(page_limit);
 UPDATE issues
 SET status = $3,
     resolved_at = $4,
-    updated_at = $5
+    updated_at = $5,
+    resolved_in_release = sqlc.narg(resolved_in_release)
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at;
+          last_environment, last_release, created_at, updated_at, resolved_in_release;
 
 -- name: AssignIssue :one
 UPDATE issues
@@ -156,7 +201,7 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at;
+          last_environment, last_release, created_at, updated_at, resolved_in_release;
 
 -- name: DeleteIssueEventsByIssue :execrows
 DELETE FROM issue_events
@@ -188,3 +233,28 @@ SELECT
     (r).deleted_sourcemaps::bigint       AS deleted_sourcemaps,
     (r).deleted_artifact_chunks::bigint  AS deleted_artifact_chunks
 FROM purge_retention_batch(sqlc.arg(ref_now)::timestamptz, sqlc.arg(batch_limit)::int) AS r;
+
+-- name: GetProjectRelease :one
+SELECT version
+FROM releases
+WHERE organization_id = $1
+  AND project_id = $2
+  AND version = $3;
+
+-- name: GetIssueProject :one
+SELECT project_id
+FROM issues
+WHERE organization_id = $1
+  AND id = $2;
+
+-- name: ListProjectReleasesPage :many
+SELECT version, first_seen, last_seen, event_count
+FROM releases
+WHERE organization_id = $1
+  AND project_id = $2
+  AND (
+      sqlc.narg(cursor_last_seen)::timestamptz IS NULL
+      OR (last_seen, version) < (sqlc.narg(cursor_last_seen)::timestamptz, sqlc.narg(cursor_version)::text)
+  )
+ORDER BY last_seen DESC, version DESC
+LIMIT sqlc.arg(page_limit);

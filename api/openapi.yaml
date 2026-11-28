@@ -638,6 +638,46 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/releases:
+    get:
+      operationId: listProjectReleases
+      summary: List the releases seen in a project's error events, most recent first
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated project releases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/projects/{projectId}/issues:
     get:
       operationId: listProjectIssues
@@ -799,6 +839,16 @@ paths:
         - $ref: "#/components/parameters/OrgIDPath"
         - $ref: "#/components/parameters/IssueIDPath"
         - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: false
+        description: |
+          Optional. With `inRelease`, the issue is resolved in that release: it
+          regresses only when an event arrives from a release first seen after
+          it. Without a body, any new event after the resolution regresses it.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveIssueRequest"
       responses:
         "200":
           description: Issue resolved
@@ -3325,6 +3375,9 @@ components:
         resolvedAt:
           type: string
           format: date-time
+        resolvedInRelease:
+          type: string
+          description: Release the issue was resolved in, if any.
         eventCount:
           type: integer
           format: int64
@@ -3342,6 +3395,46 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    ResolveIssueRequest:
+      type: object
+      properties:
+        inRelease:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    ReleaseResponse:
+      type: object
+      required:
+        - version
+        - firstSeen
+        - lastSeen
+        - eventCount
+      properties:
+        version:
+          type: string
+        firstSeen:
+          type: string
+          format: date-time
+        lastSeen:
+          type: string
+          format: date-time
+        eventCount:
+          type: integer
+          format: int64
+
+    ReleaseListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseResponse"
+        nextCursor:
+          type: string
 
     IssueListResponse:
       type: object

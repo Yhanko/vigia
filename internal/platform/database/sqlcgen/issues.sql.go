@@ -20,7 +20,7 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at
+          last_environment, last_release, created_at, updated_at, resolved_in_release
 `
 
 type AssignIssueParams struct {
@@ -58,6 +58,7 @@ func (q *Queries) AssignIssue(ctx context.Context, arg AssignIssueParams) (Issue
 		&i.LastRelease,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ResolvedInRelease,
 	)
 	return i, err
 }
@@ -115,7 +116,7 @@ const getIssueByID = `-- name: GetIssueByID :one
 SELECT id, organization_id, project_id, fingerprint, grouping_version,
        title, culprit, level, status, assigned_to, first_seen, last_seen,
        resolved_at, event_count, affected_users_estimate,
-       last_environment, last_release, created_at, updated_at
+       last_environment, last_release, created_at, updated_at, resolved_in_release
 FROM issues
 WHERE organization_id = $1
   AND id = $2
@@ -149,8 +150,28 @@ func (q *Queries) GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Iss
 		&i.LastRelease,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ResolvedInRelease,
 	)
 	return i, err
+}
+
+const getIssueProject = `-- name: GetIssueProject :one
+SELECT project_id
+FROM issues
+WHERE organization_id = $1
+  AND id = $2
+`
+
+type GetIssueProjectParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ID             pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) GetIssueProject(ctx context.Context, arg GetIssueProjectParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getIssueProject, arg.OrganizationID, arg.ID)
+	var project_id pgtype.UUID
+	err := row.Scan(&project_id)
+	return project_id, err
 }
 
 const getIssueStatusForUpdate = `-- name: GetIssueStatusForUpdate :one
@@ -173,6 +194,27 @@ func (q *Queries) GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatu
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const getProjectRelease = `-- name: GetProjectRelease :one
+SELECT version
+FROM releases
+WHERE organization_id = $1
+  AND project_id = $2
+  AND version = $3
+`
+
+type GetProjectReleaseParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ProjectID      pgtype.UUID `json:"project_id"`
+	Version        string      `json:"version"`
+}
+
+func (q *Queries) GetProjectRelease(ctx context.Context, arg GetProjectReleaseParams) (string, error) {
+	row := q.db.QueryRow(ctx, getProjectRelease, arg.OrganizationID, arg.ProjectID, arg.Version)
+	var version string
+	err := row.Scan(&version)
+	return version, err
 }
 
 const insertIssueEvent = `-- name: InsertIssueEvent :exec
@@ -322,7 +364,7 @@ const listProjectIssues = `-- name: ListProjectIssues :many
 SELECT id, organization_id, project_id, fingerprint, grouping_version,
        title, culprit, level, status, assigned_to, first_seen, last_seen,
        resolved_at, event_count, affected_users_estimate,
-       last_environment, last_release, created_at, updated_at
+       last_environment, last_release, created_at, updated_at, resolved_in_release
 FROM issues
 WHERE organization_id = $1
   AND project_id = $2
@@ -392,6 +434,66 @@ func (q *Queries) ListProjectIssues(ctx context.Context, arg ListProjectIssuesPa
 			&i.LastRelease,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ResolvedInRelease,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectReleasesPage = `-- name: ListProjectReleasesPage :many
+SELECT version, first_seen, last_seen, event_count
+FROM releases
+WHERE organization_id = $1
+  AND project_id = $2
+  AND (
+      $3::timestamptz IS NULL
+      OR (last_seen, version) < ($3::timestamptz, $4::text)
+  )
+ORDER BY last_seen DESC, version DESC
+LIMIT $5
+`
+
+type ListProjectReleasesPageParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	CursorLastSeen pgtype.Timestamptz `json:"cursor_last_seen"`
+	CursorVersion  *string            `json:"cursor_version"`
+	PageLimit      int32              `json:"page_limit"`
+}
+
+type ListProjectReleasesPageRow struct {
+	Version    string             `json:"version"`
+	FirstSeen  pgtype.Timestamptz `json:"first_seen"`
+	LastSeen   pgtype.Timestamptz `json:"last_seen"`
+	EventCount int64              `json:"event_count"`
+}
+
+func (q *Queries) ListProjectReleasesPage(ctx context.Context, arg ListProjectReleasesPageParams) ([]ListProjectReleasesPageRow, error) {
+	rows, err := q.db.Query(ctx, listProjectReleasesPage,
+		arg.OrganizationID,
+		arg.ProjectID,
+		arg.CursorLastSeen,
+		arg.CursorVersion,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectReleasesPageRow{}
+	for rows.Next() {
+		var i ListProjectReleasesPageRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.FirstSeen,
+			&i.LastSeen,
+			&i.EventCount,
 		); err != nil {
 			return nil, err
 		}
@@ -469,21 +571,23 @@ const updateIssueStatus = `-- name: UpdateIssueStatus :one
 UPDATE issues
 SET status = $3,
     resolved_at = $4,
-    updated_at = $5
+    updated_at = $5,
+    resolved_in_release = $6
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at
+          last_environment, last_release, created_at, updated_at, resolved_in_release
 `
 
 type UpdateIssueStatusParams struct {
-	OrganizationID pgtype.UUID        `json:"organization_id"`
-	ID             pgtype.UUID        `json:"id"`
-	Status         string             `json:"status"`
-	ResolvedAt     pgtype.Timestamptz `json:"resolved_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ID                pgtype.UUID        `json:"id"`
+	Status            string             `json:"status"`
+	ResolvedAt        pgtype.Timestamptz `json:"resolved_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	ResolvedInRelease *string            `json:"resolved_in_release"`
 }
 
 func (q *Queries) UpdateIssueStatus(ctx context.Context, arg UpdateIssueStatusParams) (Issue, error) {
@@ -493,6 +597,7 @@ func (q *Queries) UpdateIssueStatus(ctx context.Context, arg UpdateIssueStatusPa
 		arg.Status,
 		arg.ResolvedAt,
 		arg.UpdatedAt,
+		arg.ResolvedInRelease,
 	)
 	var i Issue
 	err := row.Scan(
@@ -515,6 +620,7 @@ func (q *Queries) UpdateIssueStatus(ctx context.Context, arg UpdateIssueStatusPa
 		&i.LastRelease,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ResolvedInRelease,
 	)
 	return i, err
 }
@@ -539,6 +645,28 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
     last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
     level = EXCLUDED.level,
     status = CASE
+        -- Resolved in a release: only an event from a release first seen after
+        -- that release regresses the issue (CTO #73). Events without a release,
+        -- from the same release or from older ones keep it resolved.
+        WHEN issues.status = 'resolved' AND issues.resolved_in_release IS NOT NULL THEN
+            CASE
+                WHEN EXCLUDED.last_release <> ''
+                 AND EXCLUDED.last_release <> issues.resolved_in_release
+                 AND COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = EXCLUDED.last_release),
+                        'infinity'::timestamptz)
+                   > COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = issues.resolved_in_release),
+                        '-infinity'::timestamptz)
+                THEN 'regressed'
+                ELSE 'resolved'
+            END
         WHEN issues.status = 'resolved'
          AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
         THEN 'regressed'
@@ -548,7 +676,7 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at,
+          last_environment, last_release, created_at, updated_at, resolved_in_release,
           (xmax = 0)::boolean AS is_new
 `
 
@@ -588,6 +716,7 @@ type UpsertIssueRow struct {
 	LastRelease           string             `json:"last_release"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	ResolvedInRelease     *string            `json:"resolved_in_release"`
 	IsNew                 bool               `json:"is_new"`
 }
 
@@ -628,6 +757,7 @@ func (q *Queries) UpsertIssue(ctx context.Context, arg UpsertIssueParams) (Upser
 		&i.LastRelease,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ResolvedInRelease,
 		&i.IsNew,
 	)
 	return i, err
@@ -654,6 +784,28 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
     last_release = CASE WHEN EXCLUDED.last_release <> '' THEN EXCLUDED.last_release ELSE issues.last_release END,
     level = EXCLUDED.level,
     status = CASE
+        -- Resolved in a release: only an event from a release first seen after
+        -- that release regresses the issue (CTO #73). Events without a release,
+        -- from the same release or from older ones keep it resolved.
+        WHEN issues.status = 'resolved' AND issues.resolved_in_release IS NOT NULL THEN
+            CASE
+                WHEN EXCLUDED.last_release <> ''
+                 AND EXCLUDED.last_release <> issues.resolved_in_release
+                 AND COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = EXCLUDED.last_release),
+                        'infinity'::timestamptz)
+                   > COALESCE(
+                        (SELECT r.first_seen FROM releases r
+                          WHERE r.organization_id = issues.organization_id
+                            AND r.project_id = issues.project_id
+                            AND r.version = issues.resolved_in_release),
+                        '-infinity'::timestamptz)
+                THEN 'regressed'
+                ELSE 'resolved'
+            END
         WHEN issues.status = 'resolved'
          AND (issues.resolved_at IS NULL OR EXCLUDED.last_seen > issues.resolved_at)
         THEN 'regressed'
@@ -663,7 +815,7 @@ ON CONFLICT (organization_id, project_id, fingerprint) DO UPDATE SET
 RETURNING id, organization_id, project_id, fingerprint, grouping_version,
           title, culprit, level, status, assigned_to, first_seen, last_seen,
           resolved_at, event_count, affected_users_estimate,
-          last_environment, last_release, created_at, updated_at,
+          last_environment, last_release, created_at, updated_at, resolved_in_release,
           (xmax = 0)::boolean AS is_new
 `
 
@@ -704,6 +856,7 @@ type UpsertIssueBatchRow struct {
 	LastRelease           string             `json:"last_release"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	ResolvedInRelease     *string            `json:"resolved_in_release"`
 	IsNew                 bool               `json:"is_new"`
 }
 
@@ -745,6 +898,7 @@ func (q *Queries) UpsertIssueBatch(ctx context.Context, arg UpsertIssueBatchPara
 		&i.LastRelease,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ResolvedInRelease,
 		&i.IsNew,
 	)
 	return i, err

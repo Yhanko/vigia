@@ -782,9 +782,12 @@ type IssueResponse struct {
 	OrganizationId        string     `json:"organizationId"`
 	ProjectId             string     `json:"projectId"`
 	ResolvedAt            *time.Time `json:"resolvedAt,omitempty"`
-	Status                string     `json:"status"`
-	Title                 string     `json:"title"`
-	UpdatedAt             time.Time  `json:"updatedAt"`
+
+	// ResolvedInRelease Release the issue was resolved in, if any.
+	ResolvedInRelease *string   `json:"resolvedInRelease,omitempty"`
+	Status            string    `json:"status"`
+	Title             string    `json:"title"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
 // LoginRequest defines model for LoginRequest.
@@ -1011,6 +1014,25 @@ type RegisterRequest struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
+}
+
+// ReleaseListResponse defines model for ReleaseListResponse.
+type ReleaseListResponse struct {
+	Items      []ReleaseResponse `json:"items"`
+	NextCursor *string           `json:"nextCursor,omitempty"`
+}
+
+// ReleaseResponse defines model for ReleaseResponse.
+type ReleaseResponse struct {
+	EventCount int64     `json:"eventCount"`
+	FirstSeen  time.Time `json:"firstSeen"`
+	LastSeen   time.Time `json:"lastSeen"`
+	Version    string    `json:"version"`
+}
+
+// ResolveIssueRequest defines model for ResolveIssueRequest.
+type ResolveIssueRequest struct {
+	InRelease *string `json:"inRelease,omitempty"`
 }
 
 // RotateCredentialRequest defines model for RotateCredentialRequest.
@@ -1451,6 +1473,12 @@ type ListProjectIssuesParamsStatus string
 // ListProjectIssuesParamsLevel defines parameters for ListProjectIssues.
 type ListProjectIssuesParamsLevel string
 
+// ListProjectReleasesParams defines parameters for ListProjectReleases.
+type ListProjectReleasesParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateOrganizationTeamParams defines parameters for CreateOrganizationTeam.
 type CreateOrganizationTeamParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1513,6 +1541,9 @@ type CreateOrganizationInvitationJSONRequestBody = CreateInvitationRequest
 
 // AssignOrganizationIssueJSONRequestBody defines body for AssignOrganizationIssue for application/json ContentType.
 type AssignOrganizationIssueJSONRequestBody = AssignIssueRequest
+
+// ResolveOrganizationIssueJSONRequestBody defines body for ResolveOrganizationIssue for application/json ContentType.
+type ResolveOrganizationIssueJSONRequestBody = ResolveIssueRequest
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = UpdateMemberRoleRequest
@@ -1729,6 +1760,9 @@ type ServerInterface interface {
 	// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 	// (GET /organizations/{orgId}/projects/{projectId}/issues)
 	ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams)
+	// ListProjectReleases List the releases seen in a project's error events, most recent first
+	// (GET /organizations/{orgId}/projects/{projectId}/releases)
+	ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams)
 	// GetOrganizationQuotas Get the organization's plan limits and retention configuration
 	// (GET /organizations/{orgId}/quotas)
 	GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -2100,6 +2134,12 @@ func (_ Unimplemented) CreateProjectEnvironment(w http.ResponseWriter, r *http.R
 // ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 // (GET /organizations/{orgId}/projects/{projectId}/issues)
 func (_ Unimplemented) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectReleases List the releases seen in a project's error events, most recent first
+// (GET /organizations/{orgId}/projects/{projectId}/releases)
+func (_ Unimplemented) ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4965,6 +5005,70 @@ func (siw *ServerInterfaceWrapper) ListProjectIssues(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListProjectReleases operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectReleasesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectReleases(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOrganizationQuotas operation middleware
 func (siw *ServerInterfaceWrapper) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request) {
 
@@ -5389,6 +5493,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/organizations/{orgId}", wrapper.UpdateOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/releases", wrapper.ListProjectReleases)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/issues", wrapper.ListProjectIssues)
