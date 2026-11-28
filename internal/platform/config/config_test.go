@@ -89,7 +89,6 @@ func TestLoadFromValidationErrors(t *testing.T) {
 		{"cors origin with path", map[string]string{"CORS_ORIGINS": "https://app.example.com/login"}},
 		{"cors origin with trailing slash", map[string]string{"CORS_ORIGINS": "https://app.example.com/"}},
 		{"cors origin bad scheme", map[string]string{"CORS_ORIGINS": "ftp://app.example.com"}},
-		{"invalid smtp url", map[string]string{"SMTP_URL": "http://mailpit:1025"}},
 		{"invalid api body limit", map[string]string{"API_MAX_BODY_BYTES": "0"}},
 		{"db max conns too low", map[string]string{"DATABASE_MAX_CONNS": "0"}},
 		{"db max conns too high", map[string]string{"DATABASE_MAX_CONNS": "101"}},

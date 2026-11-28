@@ -28,11 +28,37 @@ const (
 	telegramMaxBodyRunes    = 4096
 )
 
-// Config configures the Telegram Bot API Sender adapter.
+// Config configures the Telegram Bot API Sender and InboundHandler adapters.
 type Config struct {
-	BotToken string
-	BaseURL  string
-	Timeout  time.Duration
+	BotToken      string
+	WebhookSecret string
+	BaseURL       string
+	Timeout       time.Duration
+}
+
+// LoadConfig reads and validates TELEGRAM_* environment variables and secrets
+// directly inside the adapter package (CTO #64, ADR-020 §3.5).
+func LoadConfig(getenv func(string) string, readSecret func(string) (string, error)) (Config, error) {
+	var (
+		botToken      string
+		webhookSecret string
+		err           error
+	)
+	if readSecret != nil {
+		if botToken, err = readSecret("TELEGRAM_BOT_TOKEN_FILE"); err != nil {
+			return Config{}, fmt.Errorf("botapi: %w", err)
+		}
+		if webhookSecret, err = readSecret("TELEGRAM_WEBHOOK_SECRET_FILE"); err != nil {
+			return Config{}, fmt.Errorf("botapi: %w", err)
+		}
+	}
+	baseURL := strings.TrimSpace(getenv("TELEGRAM_API_BASE_URL"))
+	return Config{
+		BotToken:      botToken,
+		WebhookSecret: webhookSecret,
+		BaseURL:       baseURL,
+		Timeout:       10 * time.Second,
+	}, nil
 }
 
 // Sender delivers HTML-escaped alert messages via the fixed api.telegram.org

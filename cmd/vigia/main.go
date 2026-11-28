@@ -230,9 +230,17 @@ func runAPI() error {
 	)
 	allowedOrigins := buildAllowedOrigins(cfg)
 
+	providerEnv := OSProviderEnv()
 	var mailSender *mailer.SMTPMailer
-	if cfg.SMTPURL != "" {
-		mailSender, err = mailer.NewSMTPMailer(cfg.SMTPURL, "no-reply@vigia.ao")
+	if smtpURL := os.Getenv("SMTP_URL"); smtpURL != "" || cfg.IsDevelopment() {
+		if smtpURL == "" {
+			smtpURL = "smtp://mailpit:1025"
+		}
+		fromAddr := os.Getenv("SMTP_FROM")
+		if fromAddr == "" {
+			fromAddr = "no-reply@vigia.ao"
+		}
+		mailSender, err = mailer.NewSMTPMailer(smtpURL, fromAddr)
 		if err != nil {
 			return err
 		}
@@ -475,7 +483,7 @@ func runAPI() error {
 			mountIngestion = ingestHandler.Mount
 		}
 
-		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg)
+		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
 		if err != nil {
 			return err
 		}
@@ -1268,7 +1276,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 	case jobs.RoleDispatcher:
 		workers = river.NewWorkers()
-		senders, sErr := defaultProviderRegistry().BuildSenders(cfg)
+		senders, sErr := defaultProviderRegistry().BuildSenders(cfg, OSProviderEnv())
 		if sErr != nil {
 			return sErr
 		}

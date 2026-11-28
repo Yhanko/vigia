@@ -2,12 +2,25 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/platform/config"
 )
+
+func mapEnv(m map[string]string, secrets map[string]string) ProviderEnv {
+	return ProviderEnv{
+		Getenv: func(k string) string { return m[k] },
+		ReadSecret: func(k string) (string, error) {
+			if secrets == nil {
+				return "", nil
+			}
+			return secrets[k], nil
+		},
+	}
+}
 
 func TestProviderRegistryRejectsUnknownProvider(t *testing.T) {
 	reg := defaultProviderRegistry()
@@ -45,10 +58,11 @@ func TestProviderRegistryRejectsUnknownProvider(t *testing.T) {
 			if err != nil {
 				t.Fatalf("config.LoadFrom: %v", err)
 			}
-			if _, err := reg.BuildSenders(cfg); err == nil || !strings.Contains(err.Error(), tc.expect) {
+			pEnv := mapEnv(tc.env, nil)
+			if _, err := reg.BuildSenders(cfg, pEnv); err == nil || !strings.Contains(err.Error(), tc.expect) {
 				t.Fatalf("BuildSenders: expected error containing %q, got %v", tc.expect, err)
 			}
-			if _, err := reg.BuildInboundHandlers(cfg); err == nil || !strings.Contains(err.Error(), tc.expect) {
+			if _, err := reg.BuildInboundHandlers(cfg, pEnv); err == nil || !strings.Contains(err.Error(), tc.expect) {
 				t.Fatalf("BuildInboundHandlers: expected error containing %q, got %v", tc.expect, err)
 			}
 		})
@@ -63,7 +77,7 @@ func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T)
 	if err != nil {
 		t.Fatalf("config.LoadFrom: %v", err)
 	}
-	senders, err := reg.BuildSenders(cfg)
+	senders, err := reg.BuildSenders(cfg, mapEnv(nil, nil))
 	if err != nil {
 		t.Fatalf("BuildSenders(default): %v", err)
 	}
@@ -71,52 +85,73 @@ func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T)
 		t.Fatalf("expected 1 email/smtp sender, got %d", len(senders))
 	}
 
-	// Enabling TELEGRAM_PROVIDER=botapi without bot token must fail fast.
-	cfgNoToken, err := config.LoadFrom(func(k string) string {
-		if k == "TELEGRAM_PROVIDER" {
-			return "botapi"
-		}
-		return ""
-	})
+	// Enabling TELEGRAM_PROVIDER=botapi without bot token must fail fast via botapi.LoadConfig.
+	tgEnv := map[string]string{"TELEGRAM_PROVIDER": "botapi"}
+	cfgNoToken, err := config.LoadFrom(func(k string) string { return tgEnv[k] })
 	if err != nil {
 		t.Fatalf("config.LoadFrom: %v", err)
 	}
-	if _, err := reg.BuildSenders(cfgNoToken); err == nil {
+	if _, err := reg.BuildSenders(cfgNoToken, mapEnv(tgEnv, nil)); err == nil {
 		t.Fatal("expected BuildSenders to fail when TELEGRAM_PROVIDER=botapi has no token")
 	}
 }
 
-type testFakeEmailSender struct {
+type customConfigFakeSender struct {
 	provider string
+	endpoint string
+	apiKey   string
 }
 
-func (f *testFakeEmailSender) Channel() port.Channel           { return port.ChannelEmail }
-func (f *testFakeEmailSender) Provider() string                { return f.provider }
-func (f *testFakeEmailSender) Capabilities() port.Capabilities { return port.Capabilities{} }
-func (f *testFakeEmailSender) Send(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
-	return port.SendResult{ProviderMessageID: "fake-msg-1"}, nil
+func (f *customConfigFakeSender) Channel() port.Channel           { return port.ChannelEmail }
+func (f *customConfigFakeSender) Provider() string                { return f.provider }
+func (f *customConfigFakeSender) Capabilities() port.Capabilities { return port.Capabilities{} }
+func (f *customConfigFakeSender) Send(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
+	return port.SendResult{ProviderMessageID: "acme-msg-1"}, nil
 }
 
-func TestProviderRegistrySwapWithoutTouchingDomain(t *testing.T) {
-	reg := defaultProviderRegistry()
-	reg.RegisterEmailSender("fake-swap", func(_ config.Config) (port.Sender, error) {
-		return &testFakeEmailSender{provider: "fake-swap"}, nil
-	})
-
-	cfg, err := config.LoadFrom(func(k string) string {
-		if k == "EMAIL_PROVIDER" {
-			return "fake-swap"
+// TestProviderRegistryCustomAdapterOwnConfigWithoutTouchingPlatformConfig proves CTO #64:
+// a new provider adapter defines its own LoadConfig (ACME_ENDPOINT + ACME_API_KEY_FILE)
+// and registers in ProviderRegistry with ZERO changes to internal/platform/config.
+func TestProviderRegistryCustomAdapterOwnConfigWithoutTouchingPlatformConfig(t *testing.T) {
+	loadAcmeConfig := func(getenv func(string) string, readSecret func(string) (string, error)) (string, string, error) {
+		endpoint := strings.TrimSpace(getenv("ACME_ENDPOINT"))
+		if endpoint == "" {
+			return "", "", errors.New("acme: ACME_ENDPOINT is required")
 		}
-		return ""
+		key, err := readSecret("ACME_API_KEY_FILE")
+		if err != nil || strings.TrimSpace(key) == "" {
+			return "", "", errors.New("acme: ACME_API_KEY_FILE is required")
+		}
+		return endpoint, key, nil
+	}
+
+	reg := defaultProviderRegistry()
+	reg.RegisterEmailSender("acme", func(env ProviderEnv) (port.Sender, error) {
+		ep, key, err := loadAcmeConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		return &customConfigFakeSender{provider: "acme", endpoint: ep, apiKey: key}, nil
 	})
+
+	envMap := map[string]string{"EMAIL_PROVIDER": "acme"}
+	cfg, err := config.LoadFrom(func(k string) string { return envMap[k] })
 	if err != nil {
 		t.Fatalf("config.LoadFrom: %v", err)
 	}
-	senders, err := reg.BuildSenders(cfg)
-	if err != nil {
-		t.Fatalf("BuildSenders(fake-swap): %v", err)
+
+	// Missing ACME_ENDPOINT must fail fast.
+	if _, err := reg.BuildSenders(cfg, mapEnv(envMap, nil)); err == nil || !strings.Contains(err.Error(), "ACME_ENDPOINT") {
+		t.Fatalf("expected ACME_ENDPOINT validation error, got %v", err)
 	}
-	if len(senders) != 1 || senders[0].Provider() != "fake-swap" {
-		t.Fatalf("expected fake-swap sender, got %+v", senders)
+
+	// With ACME_ENDPOINT + ACME_API_KEY_FILE, adapter initializes without touching platform/config.
+	envMap["ACME_ENDPOINT"] = "https://api.acme-mail.example"
+	senders, err := reg.BuildSenders(cfg, mapEnv(envMap, map[string]string{"ACME_API_KEY_FILE": "acme-secret-key"}))
+	if err != nil {
+		t.Fatalf("BuildSenders(acme): %v", err)
+	}
+	if len(senders) != 1 || senders[0].Provider() != "acme" {
+		t.Fatalf("expected acme sender, got %+v", senders)
 	}
 }

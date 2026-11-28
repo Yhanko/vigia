@@ -60,11 +60,9 @@ type Config struct {
 	RedisAddr     string
 	RedisPassword Secret
 
-	SessionSecret         Secret
-	APIKeyPepper          Secret
-	EncryptionKey         Secret
-	TelegramBotToken      Secret
-	TelegramWebhookSecret Secret
+	SessionSecret Secret
+	APIKeyPepper  Secret
+	EncryptionKey Secret
 
 	CORSOrigins    []string
 	TrustedProxies []netip.Prefix
@@ -76,10 +74,8 @@ type Config struct {
 	IngestMaxBatchItems   int
 	QueryMaxRangeDays     int
 
-	SMTPURL                    string
 	EmailProvider              string
 	EmailEventsProvider        string
-	EmailFrom                  string
 	TelegramProvider           string
 	WhatsAppProvider           string
 	MFARequiredForPrivileged   bool
@@ -112,11 +108,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		IngestMaxPayloadBytes:      1 << 20,   // 1 MiB
 		IngestMaxBatchItems:        500,
 		QueryMaxRangeDays:          31,
-		SMTPURL:                    "smtp://mailpit:1025",
 		EmailProvider:              "smtp",
 		EmailEventsProvider:        "none",
-		EmailFrom:                  "no-reply@vigia.ao",
-		TelegramProvider:           "",
+		TelegramProvider:           "none",
 		WhatsAppProvider:           "none",
 		WorkerShutdownTimeout:      30 * time.Second,
 		IngestAdvertiseUnsupported: true,
@@ -210,13 +204,7 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	if cfg.APIKeyPepper, err = readSecretFile(getenv, "API_KEY_PEPPER_FILE"); err != nil {
 		return Config{}, err
 	}
-	if cfg.EncryptionKey, err = readSecretFile(getenv, "ENCRYPTION_KEY_FILE"); err != nil {
-		return Config{}, err
-	}
-	if cfg.TelegramBotToken, err = readSecretFile(getenv, "TELEGRAM_BOT_TOKEN_FILE"); err != nil {
-		return Config{}, err
-	}
-	if cfg.TelegramWebhookSecret, err = readSecretFile(getenv, "TELEGRAM_WEBHOOK_SECRET_FILE"); err != nil {
+	if cfg.EncryptionKey, err = ReadSecretFile(getenv, "ENCRYPTION_KEY_FILE"); err != nil {
 		return Config{}, err
 	}
 
@@ -286,28 +274,14 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		cfg.QueryMaxRangeDays = n
 	}
 
-	if v := strings.TrimSpace(getenv("SMTP_URL")); v != "" {
-		u, err := url.Parse(v)
-		if err != nil || (u.Scheme != "smtp" && u.Scheme != "smtps") || u.Host == "" {
-			return Config{}, fmt.Errorf("invalid SMTP_URL: must be a valid smtp:// or smtps:// URL")
-		}
-		cfg.SMTPURL = v
-	}
 	if v := strings.ToLower(strings.TrimSpace(getenv("EMAIL_PROVIDER"))); v != "" {
 		cfg.EmailProvider = v
 	}
 	if v := strings.ToLower(strings.TrimSpace(getenv("EMAIL_EVENTS_PROVIDER"))); v != "" {
 		cfg.EmailEventsProvider = v
 	}
-	if v := strings.TrimSpace(getenv("EMAIL_FROM")); v != "" {
-		cfg.EmailFrom = v
-	}
 	if v := strings.ToLower(strings.TrimSpace(getenv("TELEGRAM_PROVIDER"))); v != "" {
 		cfg.TelegramProvider = v
-	} else if !cfg.TelegramBotToken.IsEmpty() {
-		cfg.TelegramProvider = "botapi"
-	} else {
-		cfg.TelegramProvider = "none"
 	}
 	if v := strings.ToLower(strings.TrimSpace(getenv("WHATSAPP_PROVIDER"))); v != "" {
 		cfg.WhatsAppProvider = v
@@ -446,7 +420,10 @@ func (c Config) DatabaseDSN() (string, error) {
 	return u.String(), nil
 }
 
-func readSecretFile(getenv func(string) string, envKey string) (Secret, error) {
+// ReadSecretFile reads a trimmed secret from the file path pointed to by envKey.
+// Exported so provider registries can pass a standard secret reader to adapter
+// LoadConfig functions without centralizing adapter secrets in Config (CTO #64).
+func ReadSecretFile(getenv func(string) string, envKey string) (Secret, error) {
 	path := strings.TrimSpace(getenv(envKey))
 	if path == "" {
 		return "", nil
@@ -461,4 +438,8 @@ func readSecretFile(getenv func(string) string, envKey string) (Secret, error) {
 		return "", fmt.Errorf("%s (%q) is empty", envKey, path)
 	}
 	return Secret(val), nil
+}
+
+func readSecretFile(getenv func(string) string, envKey string) (Secret, error) {
+	return ReadSecretFile(getenv, envKey)
 }

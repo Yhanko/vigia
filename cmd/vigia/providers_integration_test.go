@@ -178,26 +178,21 @@ func TestADR020ProviderSwapProof(t *testing.T) {
 
 	reg := defaultProviderRegistry()
 	fakeAdapter := &recordingEmailSender{provider: "fake-swap"}
-	reg.RegisterEmailSender("fake-swap", func(_ config.Config) (port.Sender, error) {
+	reg.RegisterEmailSender("fake-swap", func(_ ProviderEnv) (port.Sender, error) {
 		return fakeAdapter, nil
 	})
 
 	// 1. Run with EMAIL_PROVIDER=smtp (real Mailpit).
 	t.Run("EMAIL_PROVIDER=smtp", func(t *testing.T) {
-		cfg, err := config.LoadFrom(func(k string) string {
-			switch k {
-			case "EMAIL_PROVIDER":
-				return "smtp"
-			case "SMTP_URL":
-				return smtpURL
-			default:
-				return ""
-			}
-		})
+		envMap := map[string]string{
+			"EMAIL_PROVIDER": "smtp",
+			"SMTP_URL":       smtpURL,
+		}
+		cfg, err := config.LoadFrom(func(k string) string { return envMap[k] })
 		if err != nil {
 			t.Fatalf("LoadFrom: %v", err)
 		}
-		senders, err := reg.BuildSenders(cfg)
+		senders, err := reg.BuildSenders(cfg, mapEnv(envMap, nil))
 		if err != nil {
 			t.Fatalf("BuildSenders(smtp): %v", err)
 		}
@@ -220,16 +215,12 @@ func TestADR020ProviderSwapProof(t *testing.T) {
 
 	// 2. Swap ONLY config to EMAIL_PROVIDER=fake-swap — zero domain changes!
 	t.Run("EMAIL_PROVIDER=fake-swap", func(t *testing.T) {
-		cfg, err := config.LoadFrom(func(k string) string {
-			if k == "EMAIL_PROVIDER" {
-				return "fake-swap"
-			}
-			return ""
-		})
+		envMap := map[string]string{"EMAIL_PROVIDER": "fake-swap"}
+		cfg, err := config.LoadFrom(func(k string) string { return envMap[k] })
 		if err != nil {
 			t.Fatalf("LoadFrom: %v", err)
 		}
-		senders, err := reg.BuildSenders(cfg)
+		senders, err := reg.BuildSenders(cfg, mapEnv(envMap, nil))
 		if err != nil {
 			t.Fatalf("BuildSenders(fake-swap): %v", err)
 		}
@@ -242,13 +233,14 @@ func TestADR020ProviderSwapProof(t *testing.T) {
 	// 3. Telegram botapi InboundHandler wired via ProviderRegistry on /integrations/telegram/botapi/webhook.
 	t.Run("TELEGRAM_PROVIDER=botapi inbound webhook via registry", func(t *testing.T) {
 		cfg := config.Config{
-			EmailProvider:         "none",
-			EmailEventsProvider:   "none",
-			TelegramProvider:      "botapi",
-			WhatsAppProvider:      "none",
-			TelegramWebhookSecret: config.Secret("test-tg-secret"),
+			EmailProvider:       "none",
+			EmailEventsProvider: "none",
+			TelegramProvider:    "botapi",
+			WhatsAppProvider:    "none",
 		}
-		handlers, err := reg.BuildInboundHandlers(cfg)
+		handlers, err := reg.BuildInboundHandlers(cfg, mapEnv(nil, map[string]string{
+			"TELEGRAM_WEBHOOK_SECRET_FILE": "test-tg-secret",
+		}))
 		if err != nil || len(handlers) != 1 {
 			t.Fatalf("BuildInboundHandlers: len=%d err=%v", len(handlers), err)
 		}

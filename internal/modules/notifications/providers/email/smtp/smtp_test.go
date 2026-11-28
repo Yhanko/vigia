@@ -114,3 +114,40 @@ func TestSMTPContract(t *testing.T) {
 		},
 	})
 }
+
+func TestSMTPLoadConfigValidation(t *testing.T) {
+	if _, err := smtp.LoadConfig(func(k string) string {
+		if k == "SMTP_URL" {
+			return "http://mailpit:1025"
+		}
+		return ""
+	}, nil); err == nil {
+		t.Fatal("expected error for invalid SMTP_URL scheme")
+	}
+
+	cfg, err := smtp.LoadConfig(func(k string) string {
+		switch k {
+		case "SMTP_URL":
+			return "smtp://smtp-relay.brevo.com:587"
+		case "SMTP_USER":
+			return "user@example.com"
+		case "SMTP_FROM":
+			return "alertas@vigia.ao"
+		case "SMTP_REQUIRE_STARTTLS":
+			return "true"
+		default:
+			return ""
+		}
+	}, func(k string) (string, error) {
+		if k == "SMTP_PASSWORD_FILE" {
+			return "smtp-pass-secret", nil
+		}
+		return "", nil
+	})
+	if err != nil {
+		t.Fatalf("LoadConfig valid: %v", err)
+	}
+	if cfg.From != "alertas@vigia.ao" || !cfg.RequireSTARTTLS || !strings.Contains(cfg.URL, "user%40example.com:smtp-pass-secret@") {
+		t.Fatalf("unexpected smtp config: %+v", cfg)
+	}
+}

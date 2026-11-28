@@ -26,9 +26,68 @@ const (
 
 // Config configures the SMTP Sender adapter.
 type Config struct {
-	URL         string
-	From        string
-	DialTimeout time.Duration
+	URL             string
+	From            string
+	DialTimeout     time.Duration
+	RequireSTARTTLS bool
+}
+
+// LoadConfig reads and validates SMTP_* environment variables and secrets
+// directly inside the adapter package (CTO #64, ADR-020 §3.5).
+func LoadConfig(getenv func(string) string, readSecret func(string) (string, error)) (Config, error) {
+	rawURL := strings.TrimSpace(getenv("SMTP_URL"))
+	if rawURL == "" {
+		rawURL = "smtp://mailpit:1025"
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "smtp" && u.Scheme != "smtps") || u.Hostname() == "" {
+		return Config{}, fmt.Errorf("smtp: invalid SMTP_URL: must be a valid smtp:// or smtps:// URL")
+	}
+
+	if readSecret != nil {
+		pass, sErr := readSecret("SMTP_PASSWORD_FILE")
+		if sErr != nil {
+			return Config{}, fmt.Errorf("smtp: %w", sErr)
+		}
+		if pass != "" {
+			user := strings.TrimSpace(getenv("SMTP_USER"))
+			if user == "" && u.User != nil {
+				user = u.User.Username()
+			}
+			if user == "" {
+				return Config{}, errors.New("smtp: SMTP_USER (or user in SMTP_URL) is required when SMTP_PASSWORD_FILE is set")
+			}
+			u.User = url.UserPassword(user, pass)
+			rawURL = u.String()
+		}
+	}
+
+	from := strings.TrimSpace(getenv("SMTP_FROM"))
+	if from == "" {
+		from = strings.TrimSpace(getenv("EMAIL_FROM"))
+	}
+	if from == "" {
+		from = "no-reply@vigia.ao"
+	}
+
+	reqTLS := false
+	if v := strings.ToLower(strings.TrimSpace(getenv("SMTP_REQUIRE_STARTTLS"))); v != "" {
+		switch v {
+		case "true", "1", "yes":
+			reqTLS = true
+		case "false", "0", "no":
+			reqTLS = false
+		default:
+			return Config{}, fmt.Errorf("smtp: invalid SMTP_REQUIRE_STARTTLS %q: must be boolean", v)
+		}
+	}
+
+	return Config{
+		URL:             rawURL,
+		From:            from,
+		DialTimeout:     defaultDialTime,
+		RequireSTARTTLS: reqTLS,
+	}, nil
 }
 
 // Sender sends multipart/alternative (text/plain + text/html) emails over SMTP

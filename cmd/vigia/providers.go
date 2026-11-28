@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -11,11 +12,31 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/config"
 )
 
-// SenderConstructor constructs a port.Sender from runtime Config.
-type SenderConstructor func(cfg config.Config) (port.Sender, error)
+// ProviderEnv supplies environment and *_FILE secret lookup functions to each
+// adapter's own LoadConfig so adding a new provider never touches
+// internal/platform/config (CTO #64, ADR-020 §3.5).
+type ProviderEnv struct {
+	Getenv     func(string) string
+	ReadSecret func(envKey string) (string, error)
+}
 
-// InboundConstructor constructs a port.InboundHandler from runtime Config.
-type InboundConstructor func(cfg config.Config) (port.InboundHandler, error)
+// OSProviderEnv returns a ProviderEnv backed by os.Getenv and config.ReadSecretFile.
+func OSProviderEnv() ProviderEnv {
+	return ProviderEnv{
+		Getenv: os.Getenv,
+		ReadSecret: func(envKey string) (string, error) {
+			s, err := config.ReadSecretFile(os.Getenv, envKey)
+			return s.Value(), err
+		},
+	}
+}
+
+// SenderConstructor constructs a port.Sender using the adapter's own LoadConfig.
+type SenderConstructor func(env ProviderEnv) (port.Sender, error)
+
+// InboundConstructor constructs a port.InboundHandler using the adapter's own LoadConfig.
+// Returning (nil, nil) signals that the adapter's optional inbound webhook is not configured.
+type InboundConstructor func(env ProviderEnv) (port.InboundHandler, error)
 
 // ProviderRegistry is the single wiring point (ADR-020 §3.5) that maps
 // provider names from configuration (EMAIL_PROVIDER, EMAIL_EVENTS_PROVIDER,
@@ -32,9 +53,9 @@ type ProviderRegistry struct {
 }
 
 // defaultProviderRegistry registers all built-in notification provider adapters.
-// Adding a new provider (e.g. brevo, resend, electrosoftware, metacloud) requires
-// ONLY creating its package under notifications/providers/ and registering one
-// line here (ADR-020 §3.5).
+// Adding a new provider requires ONLY creating its package under
+// notifications/providers/ (with its own LoadConfig) and registering one line
+// here — zero changes to internal/platform/config or domain code (ADR-020 §3.5, CTO #64).
 func defaultProviderRegistry() *ProviderRegistry {
 	r := &ProviderRegistry{
 		emailSenders:    make(map[string]SenderConstructor),
@@ -45,20 +66,30 @@ func defaultProviderRegistry() *ProviderRegistry {
 		whatsappInbound: make(map[string]InboundConstructor),
 	}
 
-	r.RegisterEmailSender("smtp", func(cfg config.Config) (port.Sender, error) {
-		return smtp.New(smtp.Config{
-			URL:  cfg.SMTPURL,
-			From: cfg.EmailFrom,
-		})
+	r.RegisterEmailSender("smtp", func(env ProviderEnv) (port.Sender, error) {
+		c, err := smtp.LoadConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		return smtp.New(c)
 	})
 
-	r.RegisterTelegramSender("botapi", func(cfg config.Config) (port.Sender, error) {
-		return botapi.New(botapi.Config{
-			BotToken: cfg.TelegramBotToken.Value(),
-		})
+	r.RegisterTelegramSender("botapi", func(env ProviderEnv) (port.Sender, error) {
+		c, err := botapi.LoadConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		return botapi.New(c)
 	})
-	r.RegisterTelegramInbound("botapi", func(cfg config.Config) (port.InboundHandler, error) {
-		return botapi.NewInbound(cfg.TelegramWebhookSecret.Value())
+	r.RegisterTelegramInbound("botapi", func(env ProviderEnv) (port.InboundHandler, error) {
+		c, err := botapi.LoadConfig(env.Getenv, env.ReadSecret)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(c.WebhookSecret) == "" {
+			return nil, nil
+		}
+		return botapi.NewInbound(c.WebhookSecret)
 	})
 
 	return r
@@ -112,29 +143,30 @@ func (r *ProviderRegistry) ValidateConfig(cfg config.Config) error {
 }
 
 // BuildSenders validates all provider names and constructs every active outbound
-// port.Sender. Fails fast on unknown provider names or invalid adapter config.
-func (r *ProviderRegistry) BuildSenders(cfg config.Config) ([]port.Sender, error) {
+// port.Sender via each adapter's own LoadConfig.
+func (r *ProviderRegistry) BuildSenders(cfg config.Config, env ProviderEnv) ([]port.Sender, error) {
 	if err := r.ValidateConfig(cfg); err != nil {
 		return nil, err
 	}
+	env = normalizeProviderEnv(env)
 	var senders []port.Sender
 
 	if !isDisabledProvider(cfg.EmailProvider) {
-		s, err := r.emailSenders[cfg.EmailProvider](cfg)
+		s, err := r.emailSenders[cfg.EmailProvider](env)
 		if err != nil {
 			return nil, fmt.Errorf("init EMAIL_PROVIDER=%q: %w", cfg.EmailProvider, err)
 		}
 		senders = append(senders, s)
 	}
 	if !isDisabledProvider(cfg.TelegramProvider) {
-		s, err := r.telegramSenders[cfg.TelegramProvider](cfg)
+		s, err := r.telegramSenders[cfg.TelegramProvider](env)
 		if err != nil {
 			return nil, fmt.Errorf("init TELEGRAM_PROVIDER=%q: %w", cfg.TelegramProvider, err)
 		}
 		senders = append(senders, s)
 	}
 	if !isDisabledProvider(cfg.WhatsAppProvider) {
-		s, err := r.whatsappSenders[cfg.WhatsAppProvider](cfg)
+		s, err := r.whatsappSenders[cfg.WhatsAppProvider](env)
 		if err != nil {
 			return nil, fmt.Errorf("init WHATSAPP_PROVIDER=%q: %w", cfg.WhatsAppProvider, err)
 		}
@@ -145,40 +177,60 @@ func (r *ProviderRegistry) BuildSenders(cfg config.Config) ([]port.Sender, error
 }
 
 // BuildInboundHandlers validates provider names and constructs every active
-// port.InboundHandler whose webhook credentials are configured.
-func (r *ProviderRegistry) BuildInboundHandlers(cfg config.Config) ([]port.InboundHandler, error) {
+// port.InboundHandler via each adapter's own LoadConfig.
+func (r *ProviderRegistry) BuildInboundHandlers(cfg config.Config, env ProviderEnv) ([]port.InboundHandler, error) {
 	if err := r.ValidateConfig(cfg); err != nil {
 		return nil, err
 	}
+	env = normalizeProviderEnv(env)
 	var handlers []port.InboundHandler
 
 	if !isDisabledProvider(cfg.EmailEventsProvider) {
-		h, err := r.emailEvents[cfg.EmailEventsProvider](cfg)
+		h, err := r.emailEvents[cfg.EmailEventsProvider](env)
 		if err != nil {
 			return nil, fmt.Errorf("init EMAIL_EVENTS_PROVIDER=%q: %w", cfg.EmailEventsProvider, err)
 		}
-		handlers = append(handlers, h)
+		if h != nil {
+			handlers = append(handlers, h)
+		}
 	}
-	if !isDisabledProvider(cfg.TelegramProvider) && !cfg.TelegramWebhookSecret.IsEmpty() {
+	if !isDisabledProvider(cfg.TelegramProvider) {
 		if fn, ok := r.telegramInbound[cfg.TelegramProvider]; ok {
-			h, err := fn(cfg)
+			h, err := fn(env)
 			if err != nil {
 				return nil, fmt.Errorf("init TELEGRAM_PROVIDER=%q inbound: %w", cfg.TelegramProvider, err)
 			}
-			handlers = append(handlers, h)
+			if h != nil {
+				handlers = append(handlers, h)
+			}
 		}
 	}
 	if !isDisabledProvider(cfg.WhatsAppProvider) {
 		if fn, ok := r.whatsappInbound[cfg.WhatsAppProvider]; ok {
-			h, err := fn(cfg)
+			h, err := fn(env)
 			if err != nil {
 				return nil, fmt.Errorf("init WHATSAPP_PROVIDER=%q inbound: %w", cfg.WhatsAppProvider, err)
 			}
-			handlers = append(handlers, h)
+			if h != nil {
+				handlers = append(handlers, h)
+			}
 		}
 	}
 
 	return handlers, nil
+}
+
+func normalizeProviderEnv(env ProviderEnv) ProviderEnv {
+	if env.Getenv == nil {
+		env.Getenv = func(string) string { return "" }
+	}
+	if env.ReadSecret == nil {
+		env.ReadSecret = func(envKey string) (string, error) {
+			s, err := config.ReadSecretFile(env.Getenv, envKey)
+			return s.Value(), err
+		}
+	}
+	return env
 }
 
 func isDisabledProvider(name string) bool {
