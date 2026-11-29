@@ -84,6 +84,7 @@ func (e AlertRuleResponseSpikeScope) Valid() bool {
 const (
 	OrgOwnersEmail AlertRuleResponseTargetKind = "org_owners_email"
 	Policy         AlertRuleResponseTargetKind = "policy"
+	Team           AlertRuleResponseTargetKind = "team"
 )
 
 // Valid indicates whether the value is a known member of the AlertRuleResponseTargetKind enum.
@@ -92,6 +93,8 @@ func (e AlertRuleResponseTargetKind) Valid() bool {
 	case OrgOwnersEmail:
 		return true
 	case Policy:
+		return true
+	case Team:
 		return true
 	default:
 		return false
@@ -218,6 +221,24 @@ func (e CreateTelegramLinkRequestPurpose) Valid() bool {
 	case GroupProject:
 		return true
 	case UserChat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueOccurrencesResponseRange.
+const (
+	IssueOccurrencesResponseRangeN14d IssueOccurrencesResponseRange = "14d"
+	IssueOccurrencesResponseRangeN24h IssueOccurrencesResponseRange = "24h"
+)
+
+// Valid indicates whether the value is a known member of the IssueOccurrencesResponseRange enum.
+func (e IssueOccurrencesResponseRange) Valid() bool {
+	switch e {
+	case IssueOccurrencesResponseRangeN14d:
+		return true
+	case IssueOccurrencesResponseRangeN24h:
 		return true
 	default:
 		return false
@@ -383,6 +404,24 @@ func (e WhatsAppOptInStatusResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for GetIssueOccurrencesParamsRange.
+const (
+	GetIssueOccurrencesParamsRangeN14d GetIssueOccurrencesParamsRange = "14d"
+	GetIssueOccurrencesParamsRangeN24h GetIssueOccurrencesParamsRange = "24h"
+)
+
+// Valid indicates whether the value is a known member of the GetIssueOccurrencesParamsRange enum.
+func (e GetIssueOccurrencesParamsRange) Valid() bool {
+	switch e {
+	case GetIssueOccurrencesParamsRangeN14d:
+		return true
+	case GetIssueOccurrencesParamsRangeN24h:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListProjectIssuesParamsStatus.
 const (
 	Ignored    ListProjectIssuesParamsStatus = "ignored"
@@ -472,10 +511,15 @@ type AlertRuleResponse struct {
 	RuleType             AlertRuleResponseRuleType   `json:"ruleType"`
 	SpikeScope           AlertRuleResponseSpikeScope `json:"spikeScope"`
 	Tags                 map[string]string           `json:"tags"`
-	TargetKind           AlertRuleResponseTargetKind `json:"targetKind"`
-	Threshold            int                         `json:"threshold"`
-	UpdatedAt            time.Time                   `json:"updatedAt"`
-	WindowMinutes        int                         `json:"windowMinutes"`
+
+	// TargetKind Who receives the alert, resolved when it fires. `team` notifies the
+	// active, verified members of `teamId`; if that team is deleted the
+	// rule falls back to the organization owners.
+	TargetKind    AlertRuleResponseTargetKind `json:"targetKind"`
+	TeamId        *string                     `json:"teamId,omitempty"`
+	Threshold     int                         `json:"threshold"`
+	UpdatedAt     time.Time                   `json:"updatedAt"`
+	WindowMinutes int                         `json:"windowMinutes"`
 }
 
 // AlertRuleResponseMinLevel defines model for AlertRuleResponse.MinLevel.
@@ -487,7 +531,9 @@ type AlertRuleResponseRuleType string
 // AlertRuleResponseSpikeScope defines model for AlertRuleResponse.SpikeScope.
 type AlertRuleResponseSpikeScope string
 
-// AlertRuleResponseTargetKind defines model for AlertRuleResponse.TargetKind.
+// AlertRuleResponseTargetKind Who receives the alert, resolved when it fires. `team` notifies the
+// active, verified members of `teamId`; if that team is deleted the
+// rule falls back to the organization owners.
 type AlertRuleResponseTargetKind string
 
 // AssignIssueRequest defines model for AssignIssueRequest.
@@ -551,8 +597,11 @@ type CreateAlertRuleRequest struct {
 	RuleType        CreateAlertRuleRequestRuleType    `json:"ruleType"`
 	SpikeScope      *CreateAlertRuleRequestSpikeScope `json:"spikeScope,omitempty"`
 	Tags            *map[string]string                `json:"tags,omitempty"`
-	Threshold       *int                              `json:"threshold,omitempty"`
-	WindowMinutes   *int                              `json:"windowMinutes,omitempty"`
+
+	// TeamId Notify this team instead of the organization owners.
+	TeamId        *string `json:"teamId,omitempty"`
+	Threshold     *int    `json:"threshold,omitempty"`
+	WindowMinutes *int    `json:"windowMinutes,omitempty"`
 }
 
 // CreateAlertRuleRequestMinLevel defines model for CreateAlertRuleRequest.MinLevel.
@@ -751,6 +800,21 @@ type IssueListResponse struct {
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
 
+// IssueOccurrenceBucket defines model for IssueOccurrenceBucket.
+type IssueOccurrenceBucket struct {
+	Count int64     `json:"count"`
+	Start time.Time `json:"start"`
+}
+
+// IssueOccurrencesResponse defines model for IssueOccurrencesResponse.
+type IssueOccurrencesResponse struct {
+	Buckets []IssueOccurrenceBucket       `json:"buckets"`
+	Range   IssueOccurrencesResponseRange `json:"range"`
+}
+
+// IssueOccurrencesResponseRange defines model for IssueOccurrencesResponse.Range.
+type IssueOccurrencesResponseRange string
+
 // IssueResponse defines model for IssueResponse.
 type IssueResponse struct {
 	// AffectedUsersEstimate Upper-bound estimate of affected users (counts events carrying user context until HyperLogLog distinct counting is added).
@@ -769,9 +833,12 @@ type IssueResponse struct {
 	OrganizationId        string     `json:"organizationId"`
 	ProjectId             string     `json:"projectId"`
 	ResolvedAt            *time.Time `json:"resolvedAt,omitempty"`
-	Status                string     `json:"status"`
-	Title                 string     `json:"title"`
-	UpdatedAt             time.Time  `json:"updatedAt"`
+
+	// ResolvedInRelease Release the issue was resolved in, if any.
+	ResolvedInRelease *string   `json:"resolvedInRelease,omitempty"`
+	Status            string    `json:"status"`
+	Title             string    `json:"title"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
 // LoginRequest defines model for LoginRequest.
@@ -1000,6 +1067,25 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
+// ReleaseListResponse defines model for ReleaseListResponse.
+type ReleaseListResponse struct {
+	Items      []ReleaseResponse `json:"items"`
+	NextCursor *string           `json:"nextCursor,omitempty"`
+}
+
+// ReleaseResponse defines model for ReleaseResponse.
+type ReleaseResponse struct {
+	EventCount int64     `json:"eventCount"`
+	FirstSeen  time.Time `json:"firstSeen"`
+	LastSeen   time.Time `json:"lastSeen"`
+	Version    string    `json:"version"`
+}
+
+// ResolveIssueRequest defines model for ResolveIssueRequest.
+type ResolveIssueRequest struct {
+	InRelease *string `json:"inRelease,omitempty"`
+}
+
 // RotateCredentialRequest defines model for RotateCredentialRequest.
 type RotateCredentialRequest struct {
 	OverlapSeconds *int `json:"overlapSeconds,omitempty"`
@@ -1069,8 +1155,11 @@ type UpdateAlertRuleRequest struct {
 	MinLevel        *UpdateAlertRuleRequestMinLevel `json:"minLevel,omitempty"`
 	Name            *string                         `json:"name,omitempty"`
 	Tags            *map[string]string              `json:"tags,omitempty"`
-	Threshold       *int                            `json:"threshold,omitempty"`
-	WindowMinutes   *int                            `json:"windowMinutes,omitempty"`
+
+	// TeamId A team id switches the rule to notify that team; an empty string switches it back to the organization owners.
+	TeamId        *string `json:"teamId,omitempty"`
+	Threshold     *int    `json:"threshold,omitempty"`
+	WindowMinutes *int    `json:"windowMinutes,omitempty"`
 }
 
 // UpdateAlertRuleRequestMinLevel defines model for UpdateAlertRuleRequest.MinLevel.
@@ -1314,6 +1403,14 @@ type IgnoreOrganizationIssueParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// GetIssueOccurrencesParams defines parameters for GetIssueOccurrences.
+type GetIssueOccurrencesParams struct {
+	Range *GetIssueOccurrencesParamsRange `form:"range,omitempty" json:"range,omitempty"`
+}
+
+// GetIssueOccurrencesParamsRange defines parameters for GetIssueOccurrences.
+type GetIssueOccurrencesParamsRange string
+
 // ResolveOrganizationIssueParams defines parameters for ResolveOrganizationIssue.
 type ResolveOrganizationIssueParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1435,6 +1532,12 @@ type ListProjectIssuesParamsStatus string
 // ListProjectIssuesParamsLevel defines parameters for ListProjectIssues.
 type ListProjectIssuesParamsLevel string
 
+// ListProjectReleasesParams defines parameters for ListProjectReleases.
+type ListProjectReleasesParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateOrganizationTeamParams defines parameters for CreateOrganizationTeam.
 type CreateOrganizationTeamParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1497,6 +1600,9 @@ type CreateOrganizationInvitationJSONRequestBody = CreateInvitationRequest
 
 // AssignOrganizationIssueJSONRequestBody defines body for AssignOrganizationIssue for application/json ContentType.
 type AssignOrganizationIssueJSONRequestBody = AssignIssueRequest
+
+// ResolveOrganizationIssueJSONRequestBody defines body for ResolveOrganizationIssue for application/json ContentType.
+type ResolveOrganizationIssueJSONRequestBody = ResolveIssueRequest
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = UpdateMemberRoleRequest
@@ -1635,6 +1741,9 @@ type ServerInterface interface {
 	// IgnoreOrganizationIssue Mark an issue as ignored (never reopens automatically)
 	// (POST /organizations/{orgId}/issues/{issueId}/ignore)
 	IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params IgnoreOrganizationIssueParams)
+	// GetIssueOccurrences Count an issue's events per hour (last 24 h) or per day (last 14 days)
+	// (GET /organizations/{orgId}/issues/{issueId}/occurrences)
+	GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params GetIssueOccurrencesParams)
 	// ResolveOrganizationIssue Mark an issue as resolved
 	// (POST /organizations/{orgId}/issues/{issueId}/resolve)
 	ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ResolveOrganizationIssueParams)
@@ -1713,6 +1822,9 @@ type ServerInterface interface {
 	// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 	// (GET /organizations/{orgId}/projects/{projectId}/issues)
 	ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams)
+	// ListProjectReleases List the releases seen in a project's error events, most recent first
+	// (GET /organizations/{orgId}/projects/{projectId}/releases)
+	ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams)
 	// GetOrganizationQuotas Get the organization's plan limits and retention configuration
 	// (GET /organizations/{orgId}/quotas)
 	GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -1931,6 +2043,12 @@ func (_ Unimplemented) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Re
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetIssueOccurrences Count an issue's events per hour (last 24 h) or per day (last 14 days)
+// (GET /organizations/{orgId}/issues/{issueId}/occurrences)
+func (_ Unimplemented) GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params GetIssueOccurrencesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ResolveOrganizationIssue Mark an issue as resolved
 // (POST /organizations/{orgId}/issues/{issueId}/resolve)
 func (_ Unimplemented) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, issueId IssueIDPath, params ResolveOrganizationIssueParams) {
@@ -2084,6 +2202,12 @@ func (_ Unimplemented) CreateProjectEnvironment(w http.ResponseWriter, r *http.R
 // ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 // (GET /organizations/{orgId}/projects/{projectId}/issues)
 func (_ Unimplemented) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectReleases List the releases seen in a project's error events, most recent first
+// (GET /organizations/{orgId}/projects/{projectId}/releases)
+func (_ Unimplemented) ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3570,6 +3694,57 @@ func (siw *ServerInterfaceWrapper) IgnoreOrganizationIssue(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// GetIssueOccurrences operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueOccurrences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issueId" -------------
+	var issueId IssueIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issueId", chi.URLParam(r, "issueId"), &issueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIssueOccurrencesParams
+
+	// ------------- Optional query parameter "range" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range", r.URL.Query(), &params.Range, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueOccurrences(w, r, orgId, issueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResolveOrganizationIssue operation middleware
 func (siw *ServerInterfaceWrapper) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request) {
 
@@ -4949,6 +5124,70 @@ func (siw *ServerInterfaceWrapper) ListProjectIssues(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListProjectReleases operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectReleasesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectReleases(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOrganizationQuotas operation middleware
 func (siw *ServerInterfaceWrapper) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request) {
 
@@ -5375,6 +5614,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/organizations/{orgId}", wrapper.UpdateOrganization)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/releases", wrapper.ListProjectReleases)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/issues", wrapper.ListProjectIssues)
 	})
 	r.Group(func(r chi.Router) {
@@ -5382,6 +5624,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}", wrapper.GetOrganizationIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/occurrences", wrapper.GetIssueOccurrences)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/issues/{issueId}/events", wrapper.ListIssueEvents)

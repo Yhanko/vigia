@@ -1512,6 +1512,83 @@ func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotification
 	return i, err
 }
 
+const markNotificationSuppressed = `-- name: MarkNotificationSuppressed :one
+UPDATE notifications
+SET status = 'suppressed',
+    provider = $3,
+    suppression_reason = $4,
+    updated_at = $5
+WHERE organization_id = $1
+  AND id = $2
+RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
+          idempotency_key, channel, provider, destination_id, destination_label,
+          trigger_type, status, suppression_reason, provider_message_id,
+          attempt_count, last_error_code, sent_at, created_at, updated_at
+`
+
+type MarkNotificationSuppressedParams struct {
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ID                pgtype.UUID        `json:"id"`
+	Provider          string             `json:"provider"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MarkNotificationSuppressedRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	AlertRuleID       pgtype.UUID        `json:"alert_rule_id"`
+	IssueID           pgtype.UUID        `json:"issue_id"`
+	IdempotencyKey    string             `json:"idempotency_key"`
+	Channel           string             `json:"channel"`
+	Provider          string             `json:"provider"`
+	DestinationID     pgtype.UUID        `json:"destination_id"`
+	DestinationLabel  string             `json:"destination_label"`
+	TriggerType       string             `json:"trigger_type"`
+	Status            string             `json:"status"`
+	SuppressionReason *string            `json:"suppression_reason"`
+	ProviderMessageID *string            `json:"provider_message_id"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LastErrorCode     *string            `json:"last_error_code"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) MarkNotificationSuppressed(ctx context.Context, arg MarkNotificationSuppressedParams) (MarkNotificationSuppressedRow, error) {
+	row := q.db.QueryRow(ctx, markNotificationSuppressed,
+		arg.OrganizationID,
+		arg.ID,
+		arg.Provider,
+		arg.SuppressionReason,
+		arg.UpdatedAt,
+	)
+	var i MarkNotificationSuppressedRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.ProjectID,
+		&i.AlertRuleID,
+		&i.IssueID,
+		&i.IdempotencyKey,
+		&i.Channel,
+		&i.Provider,
+		&i.DestinationID,
+		&i.DestinationLabel,
+		&i.TriggerType,
+		&i.Status,
+		&i.SuppressionReason,
+		&i.ProviderMessageID,
+		&i.AttemptCount,
+		&i.LastErrorCode,
+		&i.SentAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const recordSoftBounce = `-- name: RecordSoftBounce :one
 UPDATE notification_destinations
 SET soft_bounce_count = CASE

@@ -638,6 +638,46 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/releases:
+    get:
+      operationId: listProjectReleases
+      summary: List the releases seen in a project's error events, most recent first
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated project releases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/projects/{projectId}/issues:
     get:
       operationId: listProjectIssues
@@ -748,6 +788,39 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/issues/{issueId}/occurrences:
+    get:
+      operationId: getIssueOccurrences
+      summary: Count an issue's events per hour (last 24 h) or per day (last 14 days)
+      security:
+        - sessionCookie: []
+      tags:
+        - issues
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IssueIDPath"
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: [24h, 14d]
+            default: 24h
+      responses:
+        "200":
+          description: Occurrences per bucket, oldest first, with empty buckets filled with 0
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueOccurrencesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/issues/{issueId}/events:
     get:
       operationId: listIssueEvents
@@ -799,6 +872,16 @@ paths:
         - $ref: "#/components/parameters/OrgIDPath"
         - $ref: "#/components/parameters/IssueIDPath"
         - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: false
+        description: |
+          Optional. With `inRelease`, the issue is resolved in that release: it
+          regresses only when an event arrives from a release first seen after
+          it. Without a body, any new event after the resolution regresses it.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveIssueRequest"
       responses:
         "200":
           description: Issue resolved
@@ -3325,6 +3408,9 @@ components:
         resolvedAt:
           type: string
           format: date-time
+        resolvedInRelease:
+          type: string
+          description: Release the issue was resolved in, if any.
         eventCount:
           type: integer
           format: int64
@@ -3342,6 +3428,46 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    ResolveIssueRequest:
+      type: object
+      properties:
+        inRelease:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    ReleaseResponse:
+      type: object
+      required:
+        - version
+        - firstSeen
+        - lastSeen
+        - eventCount
+      properties:
+        version:
+          type: string
+        firstSeen:
+          type: string
+          format: date-time
+        lastSeen:
+          type: string
+          format: date-time
+        eventCount:
+          type: integer
+          format: int64
+
+    ReleaseListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseResponse"
+        nextCursor:
+          type: string
 
     IssueListResponse:
       type: object
@@ -3406,6 +3532,33 @@ components:
         payload:
           type: object
           additionalProperties: true
+
+    IssueOccurrencesResponse:
+      type: object
+      required:
+        - range
+        - buckets
+      properties:
+        range:
+          type: string
+          enum: [24h, 14d]
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueOccurrenceBucket"
+
+    IssueOccurrenceBucket:
+      type: object
+      required:
+        - start
+        - count
+      properties:
+        start:
+          type: string
+          format: date-time
+        count:
+          type: integer
+          format: int64
 
     IssueEventListResponse:
       type: object
@@ -3472,8 +3625,14 @@ components:
           type: integer
         targetKind:
           type: string
-          enum: [org_owners_email, policy]
+          enum: [org_owners_email, policy, team]
+          description: |
+            Who receives the alert, resolved when it fires. `team` notifies the
+            active, verified members of `teamId`; if that team is deleted the
+            rule falls back to the organization owners.
         notificationPolicyId:
+          type: string
+        teamId:
           type: string
         enabled:
           type: boolean
@@ -3539,6 +3698,9 @@ components:
           maximum: 1440
         enabled:
           type: boolean
+        teamId:
+          type: string
+          description: Notify this team instead of the organization owners.
 
     UpdateAlertRuleRequest:
       type: object
@@ -3574,6 +3736,9 @@ components:
           maximum: 1440
         enabled:
           type: boolean
+        teamId:
+          type: string
+          description: A team id switches the rule to notify that team; an empty string switches it back to the organization owners.
 
     TestAlertRuleResponse:
       type: object

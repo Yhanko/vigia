@@ -156,3 +156,28 @@ jobs:
         run: pnpm run build
       - name: pnpm audit
         run: pnpm audit --audit-level=high
+
+  sourcemaps-contract:
+    name: sourcemaps-contract (@sentry/cli + @sentry/vite-plugin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: tests/contract/sourcemaps/pnpm-lock.yaml
+      - name: install pinned @sentry/cli and @sentry/vite-plugin
+        working-directory: tests/contract/sourcemaps
+        run: pnpm install --frozen-lockfile
+      - name: run Sentry CLI + Vite plugin end-to-end contract test
+        run: go test -race -count=1 -tags=contract -v ./tests/contract/sourcemaps/...

@@ -14,7 +14,21 @@ export function AlertsView({
   const [ruleType, setRuleType] = useState<
     "new_issue" | "regression" | "spike"
   >("new_issue");
+  const [teamId, setTeamId] = useState("");
   const [testMsg, setTestMsg] = useState<string | null>(null);
+
+  const teamsQ = useQuery({
+    queryKey: ["teams", orgId],
+    queryFn: () =>
+      apiFetch<{
+        items: Array<{ id: string; name: string; slug: string }>;
+      }>(`/api/v1/organizations/${orgId}/teams`),
+    enabled: Boolean(orgId),
+  });
+  const teams = teamsQ.data?.items ?? [];
+  const teamName = (id?: string) =>
+    teams.find((t) => t.id === id)?.name ??
+    "equipa removida (vai para os owners)";
 
   const rulesQ = useQuery({
     queryKey: ["alert-rules", orgId, projectId],
@@ -28,6 +42,8 @@ export function AlertsView({
           minLevel: string;
           cooldownMinutes: number;
           enabled: boolean;
+          targetKind: string;
+          teamId?: string;
         }>;
       }>(`/api/v1/organizations/${orgId}/projects/${projectId}/alert-rules`),
     enabled: Boolean(orgId && projectId),
@@ -45,11 +61,13 @@ export function AlertsView({
             environment: "production",
             minLevel: "error",
             cooldownMinutes: 15,
+            ...(teamId ? { teamId } : {}),
           }),
         },
       ),
     onSuccess: () => {
       setName("");
+      setTeamId("");
       void qc.invalidateQueries({
         queryKey: ["alert-rules", orgId, projectId],
       });
@@ -97,6 +115,22 @@ export function AlertsView({
           <option value="regression">Regressão</option>
           <option value="spike">Pico</option>
         </select>
+        <label className="sr-only" htmlFor="alert-rule-target">
+          Quem recebe o alerta
+        </label>
+        <select
+          id="alert-rule-target"
+          value={teamId}
+          onChange={(e) => setTeamId(e.target.value)}
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+        >
+          <option value="">Owners da organização</option>
+          {teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              Equipa: {t.name}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           disabled={!name.trim() || createMut.isPending}
@@ -117,7 +151,10 @@ export function AlertsView({
               <div className="font-medium text-white">{r.name}</div>
               <div className="text-xs text-slate-400">
                 {r.ruleType} · {r.environment || "todos"} · nível ≥ {r.minLevel}{" "}
-                · cooldown {r.cooldownMinutes} min
+                · cooldown {r.cooldownMinutes} min ·{" "}
+                {r.targetKind === "team"
+                  ? `equipa ${teamName(r.teamId)}`
+                  : "owners"}
               </div>
             </div>
             <button

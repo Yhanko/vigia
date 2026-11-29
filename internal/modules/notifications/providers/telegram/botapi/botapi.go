@@ -52,13 +52,31 @@ func LoadConfig(getenv func(string) string, readSecret func(string) (string, err
 			return Config{}, fmt.Errorf("botapi: %w", err)
 		}
 	}
-	baseURL := strings.TrimSpace(getenv("TELEGRAM_API_BASE_URL"))
+	baseURL := strings.TrimRight(strings.TrimSpace(getenv("TELEGRAM_API_BASE_URL")), "/")
+	if err := validateBaseURL(baseURL, getenv("APP_ENV")); err != nil {
+		return Config{}, err
+	}
 	return Config{
 		BotToken:      botToken,
 		WebhookSecret: webhookSecret,
 		BaseURL:       baseURL,
 		Timeout:       10 * time.Second,
 	}, nil
+}
+
+// validateBaseURL keeps the bot token from being sent anywhere but the real
+// Bot API (CTO #71): in staging and production the only accepted value is the
+// official host (or empty, which means the official host). Overrides exist only
+// so development and tests can point at a fake server.
+func validateBaseURL(baseURL, appEnv string) error {
+	env := strings.ToLower(strings.TrimSpace(appEnv))
+	if env != "staging" && env != "production" {
+		return nil
+	}
+	if baseURL == "" || baseURL == defaultTelegramBaseURL {
+		return nil
+	}
+	return fmt.Errorf("botapi: TELEGRAM_API_BASE_URL must be %s in %s (CTO #71)", defaultTelegramBaseURL, env)
 }
 
 // Sender delivers HTML-escaped alert messages via the fixed api.telegram.org
@@ -91,6 +109,10 @@ func New(cfg Config) (*Sender, error) {
 		baseURL:  u,
 		httpClient: &http.Client{
 			Timeout: timeout,
+			// Never follow redirects: the request path carries the bot token.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}, nil
 }

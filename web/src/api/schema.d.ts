@@ -240,6 +240,23 @@ export interface paths {
     patch: operations["updateOrganization"];
     trace?: never;
   };
+  "/organizations/{orgId}/projects/{projectId}/releases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the releases seen in a project's error events, most recent first */
+    get: operations["listProjectReleases"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/projects/{projectId}/issues": {
     parameters: {
       query?: never;
@@ -1232,6 +1249,8 @@ export interface components {
       lastSeen: string;
       /** Format: date-time */
       resolvedAt?: string;
+      /** @description Release the issue was resolved in, if any. */
+      resolvedInRelease?: string;
       /** Format: int64 */
       eventCount: number;
       /**
@@ -1245,6 +1264,22 @@ export interface components {
       createdAt: string;
       /** Format: date-time */
       updatedAt: string;
+    };
+    ResolveIssueRequest: {
+      inRelease?: string;
+    };
+    ReleaseResponse: {
+      version: string;
+      /** Format: date-time */
+      firstSeen: string;
+      /** Format: date-time */
+      lastSeen: string;
+      /** Format: int64 */
+      eventCount: number;
+    };
+    ReleaseListResponse: {
+      items: components["schemas"]["ReleaseResponse"][];
+      nextCursor?: string;
     };
     IssueListResponse: {
       items: components["schemas"]["IssueResponse"][];
@@ -1295,9 +1330,15 @@ export interface components {
       windowMinutes: number;
       cooldownMinutes: number;
       digestMinutes: number;
-      /** @enum {string} */
-      targetKind: "org_owners_email" | "policy";
+      /**
+       * @description Who receives the alert, resolved when it fires. `team` notifies the
+       *     active, verified members of `teamId`; if that team is deleted the
+       *     rule falls back to the organization owners.
+       * @enum {string}
+       */
+      targetKind: "org_owners_email" | "policy" | "team";
       notificationPolicyId?: string;
+      teamId?: string;
       enabled: boolean;
       createdBy?: string;
       /** Format: date-time */
@@ -1325,6 +1366,8 @@ export interface components {
       cooldownMinutes?: number;
       digestMinutes?: number;
       enabled?: boolean;
+      /** @description Notify this team instead of the organization owners. */
+      teamId?: string;
     };
     UpdateAlertRuleRequest: {
       name?: string;
@@ -1339,6 +1382,8 @@ export interface components {
       cooldownMinutes?: number;
       digestMinutes?: number;
       enabled?: boolean;
+      /** @description A team id switches the rule to notify that team; an empty string switches it back to the organization owners. */
+      teamId?: string;
     };
     TestAlertRuleResponse: {
       queued: number;
@@ -2288,6 +2333,39 @@ export interface operations {
       default: components["responses"]["DefaultError"];
     };
   };
+  listProjectReleases: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Paginated project releases */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
   listProjectIssues: {
     parameters: {
       query?: {
@@ -2433,7 +2511,16 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    /**
+     * @description Optional. With `inRelease`, the issue is resolved in that release: it
+     *     regresses only when an event arrives from a release first seen after
+     *     it. Without a body, any new event after the resolution regresses it.
+     */
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["ResolveIssueRequest"];
+      };
+    };
     responses: {
       /** @description Issue resolved */
       200: {

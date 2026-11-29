@@ -285,6 +285,64 @@ func TestQuotasIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("WhatsApp monthly quota: reserve, warn at 80% and 100%, deny, release, survive restart (CTO #70)", func(t *testing.T) {
+		// tiny_test allows 5 WhatsApp messages per month.
+		fakeClock.Set(time.Date(2027, 2, 1, 9, 0, 0, 0, time.UTC))
+		before := mailer.count()
+
+		for i := 1; i <= 3; i++ {
+			dec, err := svc.ReserveWhatsAppMessage(ctx, tidA)
+			if err != nil || !dec.Allowed || dec.MonthUsed != int64(i) {
+				t.Fatalf("reserve #%d: dec=%+v err=%v", i, dec, err)
+			}
+		}
+		if got := mailer.count() - before; got != 0 {
+			t.Fatalf("expected no warning below 80%%, got %d emails", got)
+		}
+		if dec, err := svc.ReserveWhatsAppMessage(ctx, tidA); err != nil || !dec.Allowed || dec.MonthUsed != 4 {
+			t.Fatalf("reserve #4: dec=%+v err=%v", dec, err)
+		}
+		if got := mailer.count() - before; got != 1 {
+			t.Fatalf("expected one 80%% warning at 4/5, got %d emails", got)
+		}
+
+		// Flush, then simulate a Redis restart: the counter must come back from usage_aggregates.
+		if _, err := svc.FlushDirtyUsage(ctx); err != nil {
+			t.Fatalf("FlushDirtyUsage: %v", err)
+		}
+		if err := rdb.FlushDB(ctx).Err(); err != nil {
+			t.Fatalf("FlushDB: %v", err)
+		}
+		if dec, err := svc.ReserveWhatsAppMessage(ctx, tidA); err != nil || !dec.Allowed || dec.MonthUsed != 5 {
+			t.Fatalf("reserve #5 after restart: expected 5/5, got dec=%+v err=%v", dec, err)
+		}
+		if got := mailer.count() - before; got != 2 {
+			t.Fatalf("expected the 100%% warning at 5/5, got %d emails", got)
+		}
+
+		dec, err := svc.ReserveWhatsAppMessage(ctx, tidA)
+		if err != nil {
+			t.Fatalf("reserve #6: %v", err)
+		}
+		if dec.Allowed || dec.RetryAfter <= 0 {
+			t.Fatalf("expected the 6th message to be denied until next month, got %+v", dec)
+		}
+		if got := mailer.count() - before; got != 2 {
+			t.Fatalf("expected no duplicate 100%% warning, got %d emails", got)
+		}
+
+		// A message the provider refused gives its unit back.
+		svc.ReleaseWhatsAppMessage(ctx, tidA)
+		if dec, err := svc.ReserveWhatsAppMessage(ctx, tidA); err != nil || !dec.Allowed {
+			t.Fatalf("expected a reservation after release, got dec=%+v err=%v", dec, err)
+		}
+
+		// Org B (beta plan) is not affected by Org A's usage.
+		if dec, err := svc.ReserveWhatsAppMessage(ctx, tidB); err != nil || !dec.Allowed || dec.MonthUsed != 1 {
+			t.Fatalf("org B reserve: dec=%+v err=%v", dec, err)
+		}
+	})
+
 	t.Run("Redis unavailable fails closed with ErrServiceUnavailable", func(t *testing.T) {
 		badRedis := redis.NewClient(&redis.Options{
 			Addr:        "127.0.0.1:1",

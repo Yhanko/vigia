@@ -200,6 +200,7 @@ func (s *Sender) Capabilities() port.Capabilities {
 		OptInMode:                 port.OptInUserInitiated,
 		MaxPerMinute:              defaultMaxPerMinute,
 		MaxBodyRunes:              defaultMaxBodyRunes,
+		MeteredMessages:           true,
 	}
 }
 

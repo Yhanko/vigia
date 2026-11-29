@@ -268,6 +268,9 @@ func (h *Handler) handleAssemble(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
 		return
 	}
+	if res.MissingChunks == nil {
+		res.MissingChunks = []string{}
+	}
 	httpserver.WriteJSON(w, http.StatusOK, res)
 }
 

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -792,6 +793,160 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 			t.Fatalf("owner delete destination: expected 204, got %d (%s)", rec.Code, rec.Body.String())
 		}
 	})
+
+	// 7. CTO #70: metered channels (WhatsApp) consume the monthly message quota.
+	t.Run("7. CTO #70 metered WhatsApp quota: reserve, release on refusal, suppress and email fallback", func(t *testing.T) {
+		// A verified WhatsApp destination owned by userA, encrypted like the API does.
+		waDest := uuid.New()
+		waCfg, err := enc.Encrypt(crypto.Scope{
+			OwnerType: "org",
+			OwnerID:   orgA.String(),
+			Table:     "notification_destinations",
+			Column:    "config_encrypted",
+			RecordID:  waDest.String(),
+		}, []byte(`{"address":"+244923000123"}`))
+		if err != nil {
+			t.Fatalf("encrypt destination: %v", err)
+		}
+		if _, err := adminPool.Exec(ctx, `INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, status)
+			VALUES ($1, $2, $3, 'whatsapp', 'WhatsApp +244 9•• ••• 123', $4, 'active')`, waDest, orgA, userA, waCfg); err != nil {
+			t.Fatalf("seed whatsapp destination: %v", err)
+		}
+
+		waMode := atomic.Int32{} // 0=accepted, 1=provider refuses
+		fakeWA := &fakeSender{
+			channel:  port.ChannelWhatsApp,
+			provider: "fake-wa",
+			caps:     port.Capabilities{MaxBodyRunes: 1000, MeteredMessages: true},
+			fn: func(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
+				if waMode.Load() == 1 {
+					return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "http_500"}
+				}
+				return port.SendResult{ProviderMessageID: "wa-1"}, nil
+			},
+		}
+		fallbackEmails := atomic.Int32{}
+		fakeMail := &fakeSender{
+			channel:  port.ChannelEmail,
+			provider: "fake-mail",
+			fn: func(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
+				fallbackEmails.Add(1)
+				return port.SendResult{ProviderMessageID: "mail-1"}, nil
+			},
+		}
+		quota := &fakeQuota{remaining: 1}
+		disp, err := notifications.NewDispatcher(notifications.DispatcherConfig{
+			Pool: pool, Senders: []port.Sender{fakeWA, fakeMail}, Quota: quota, Cipher: enc, Clock: clock.System{},
+		})
+		if err != nil {
+			t.Fatalf("NewDispatcher: %v", err)
+		}
+		newArgs := func() alerts.AlertNotificationArgs {
+			return alerts.AlertNotificationArgs{
+				DispatchID:     uuid.NewString(),
+				OrganizationID: orgA.String(),
+				ProjectID:      projA.String(),
+				IssueTitle:     "TimeoutError",
+				TriggerType:    "new_issue",
+				Environment:    "production",
+				Level:          "error",
+				EventCount:     1,
+				DestinationKey: "dest:" + waDest.String() + ":whatsapp",
+				TriggeredAt:    time.Now().UTC(),
+			}
+		}
+		statusOf := func(dispatchID string) (string, string) {
+			var st string
+			var reason *string
+			if err := adminPool.QueryRow(ctx, `SELECT status, suppression_reason FROM notifications WHERE idempotency_key = $1`, "alert:"+dispatchID).Scan(&st, &reason); err != nil {
+				t.Fatalf("query notification: %v", err)
+			}
+			if reason == nil {
+				return st, ""
+			}
+			return st, *reason
+		}
+
+		// 7a. The provider refuses: the reserved unit is given back.
+		waMode.Store(1)
+		refused := newArgs()
+		_ = disp.DeliverAlert(ctx, refused, 1, 3)
+		if quota.reserved.Load() != 1 || quota.released.Load() != 1 || quota.remaining != 1 {
+			t.Fatalf("expected reserve+release on refusal, got reserved=%d released=%d remaining=%d", quota.reserved.Load(), quota.released.Load(), quota.remaining)
+		}
+
+		// 7b. Accepted: consumes the last unit.
+		waMode.Store(0)
+		ok := newArgs()
+		if err := disp.DeliverAlert(ctx, ok, 1, 3); err != nil {
+			t.Fatalf("accepted send: %v", err)
+		}
+		if st, _ := statusOf(ok.DispatchID); st != "sent" || quota.remaining != 0 {
+			t.Fatalf("expected sent with quota consumed, got status=%q remaining=%d", st, quota.remaining)
+		}
+
+		// 7c. Quota exhausted: no WhatsApp call, suppressed with reason, email fallback to the owner.
+		callsBefore := fakeWA.calls.Load()
+		over := newArgs()
+		if err := disp.DeliverAlert(ctx, over, 1, 3); err != nil {
+			t.Fatalf("over-quota delivery should not error: %v", err)
+		}
+		if fakeWA.calls.Load() != callsBefore {
+			t.Fatalf("WhatsApp must not be called once the monthly quota is exhausted")
+		}
+		if st, reason := statusOf(over.DispatchID); st != "suppressed" || reason != "quota_exceeded" {
+			t.Fatalf("expected suppressed/quota_exceeded, got %q/%q", st, reason)
+		}
+		if fallbackEmails.Load() != 1 {
+			t.Fatalf("expected one email fallback to the owner, got %d", fallbackEmails.Load())
+		}
+
+		// 7d. Quota backend down: fail-closed (no WhatsApp), suppressed as quota_unavailable, email fallback.
+		quota.fail = true
+		down := newArgs()
+		if err := disp.DeliverAlert(ctx, down, 1, 3); err != nil {
+			t.Fatalf("quota-down delivery should not error: %v", err)
+		}
+		if fakeWA.calls.Load() != callsBefore {
+			t.Fatalf("WhatsApp must not be called when the quota cannot be checked")
+		}
+		if st, reason := statusOf(down.DispatchID); st != "suppressed" || reason != "quota_unavailable" {
+			t.Fatalf("expected suppressed/quota_unavailable, got %q/%q", st, reason)
+		}
+		if fallbackEmails.Load() != 2 {
+			t.Fatalf("expected a second email fallback, got %d", fallbackEmails.Load())
+		}
+	})
+}
+
+// fakeQuota is an in-memory notifications.MessageQuota for CTO #70.
+type fakeQuota struct {
+	mu        sync.Mutex
+	remaining int
+	fail      bool
+	reserved  atomic.Int32
+	released  atomic.Int32
+}
+
+func (q *fakeQuota) ReserveMessage(_ context.Context, _ database.TenantID, _ port.Channel) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.fail {
+		return false, errors.New("quota backend unavailable")
+	}
+	if q.remaining <= 0 {
+		return false, nil
+	}
+	q.remaining--
+	q.reserved.Add(1)
+	return true, nil
+}
+
+func (q *fakeQuota) ReleaseMessage(_ context.Context, _ database.TenantID, _ port.Channel) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.remaining++
+	q.released.Add(1)
 }
 
 type dynamicInboundHandler struct {

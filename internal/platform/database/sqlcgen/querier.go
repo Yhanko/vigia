@@ -21,6 +21,10 @@ type Querier interface {
 	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
+	// Occurrences of one issue per time bucket, for the issue chart (CTO #74).
+	// time_bucket is Apache-licensed TimescaleDB; uses the (organization_id,
+	// issue_id, received_at) index.
+	CountIssueEventsByBucket(ctx context.Context, arg CountIssueEventsByBucketParams) ([]CountIssueEventsByBucketRow, error)
 	CountMembersAndPendingInvitesByOrg(ctx context.Context, arg CountMembersAndPendingInvitesByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)
@@ -76,6 +80,7 @@ type Querier interface {
 	GetArtifactChunk(ctx context.Context, arg GetArtifactChunkParams) (ArtifactChunk, error)
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
+	GetIssueProject(ctx context.Context, arg GetIssueProjectParams) (pgtype.UUID, error)
 	GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatusForUpdateParams) (string, error)
 	GetLatestUserWhatsAppOptIn(ctx context.Context, arg GetLatestUserWhatsAppOptInParams) (GetLatestUserWhatsAppOptInRow, error)
 	GetMembershipByID(ctx context.Context, arg GetMembershipByIDParams) (Membership, error)
@@ -89,9 +94,11 @@ type Querier interface {
 	GetOrganizationPlan(ctx context.Context, id pgtype.UUID) (GetOrganizationPlanRow, error)
 	GetPendingMFASessionByTokenHash(ctx context.Context, arg GetPendingMFASessionByTokenHashParams) (GetPendingMFASessionByTokenHashRow, error)
 	GetProjectByID(ctx context.Context, arg GetProjectByIDParams) (Project, error)
+	GetProjectRelease(ctx context.Context, arg GetProjectReleaseParams) (string, error)
 	GetSourceMapArtifactByDebugID(ctx context.Context, arg GetSourceMapArtifactByDebugIDParams) (SourcemapArtifact, error)
 	GetSourceMapArtifactByReleasePath(ctx context.Context, arg GetSourceMapArtifactByReleasePathParams) (SourcemapArtifact, error)
 	GetTeamByID(ctx context.Context, arg GetTeamByIDParams) (Team, error)
+	GetTeamInOrg(ctx context.Context, arg GetTeamInOrgParams) (pgtype.UUID, error)
 	GetUsageAggregate(ctx context.Context, arg GetUsageAggregateParams) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -114,6 +121,7 @@ type Querier interface {
 	InvalidateUserTokensByKind(ctx context.Context, arg InvalidateUserTokensByKindParams) error
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
 	ListActiveVerifiedOrgOwners(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgOwnersRow, error)
+	ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error)
 	ListDueDigestStatesForRule(ctx context.Context, arg ListDueDigestStatesForRuleParams) ([]AlertRuleState, error)
 	ListEnabledProjectEventRules(ctx context.Context, arg ListEnabledProjectEventRulesParams) ([]AlertRule, error)
 	ListIssueEventsByIssue(ctx context.Context, arg ListIssueEventsByIssueParams) ([]IssueEvent, error)
@@ -130,6 +138,7 @@ type Querier interface {
 	ListProjectEnvironments(ctx context.Context, arg ListProjectEnvironmentsParams) ([]Environment, error)
 	ListProjectIssues(ctx context.Context, arg ListProjectIssuesParams) ([]Issue, error)
 	ListProjectReleases(ctx context.Context, arg ListProjectReleasesParams) ([]Release, error)
+	ListProjectReleasesPage(ctx context.Context, arg ListProjectReleasesPageParams) ([]ListProjectReleasesPageRow, error)
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error)
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
@@ -141,6 +150,7 @@ type Querier interface {
 	LookupWhatsAppOptInByPhoneHMAC(ctx context.Context, phoneHmac []byte) ([]LookupWhatsAppOptInByPhoneHMACRow, error)
 	MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (MarkNotificationAttemptFailedRow, error)
 	MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error)
+	MarkNotificationSuppressed(ctx context.Context, arg MarkNotificationSuppressedParams) (MarkNotificationSuppressedRow, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
 	PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, error)
 	PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error)
@@ -160,6 +170,7 @@ type Querier interface {
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error
 	SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) (Project, error)
 	SumOrganizationArtifactBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
+	SumOrganizationPendingChunkBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	TouchAPICredentialLastUsed(ctx context.Context, arg TouchAPICredentialLastUsedParams) error
 	TouchSourceMapArtifactLastUsed(ctx context.Context, arg TouchSourceMapArtifactLastUsedParams) error
 	UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams) (AlertRule, error)

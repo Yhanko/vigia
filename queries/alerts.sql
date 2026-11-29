@@ -7,23 +7,23 @@ INSERT INTO alert_rules (
     id, organization_id, project_id, name, rule_type, spike_scope,
     environment, min_level, tags, threshold, window_minutes,
     cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-    enabled, created_by, created_at, updated_at
+    enabled, created_by, created_at, updated_at, team_id
 ) VALUES (
     $1, $2, $3, btrim($4), $5, $6,
     $7, $8, $9, $10, $11,
     $12, $13, $14, $15,
-    $16, $17, $18, $18
+    $16, $17, $18, $18, sqlc.narg(team_id)
 )
 RETURNING id, organization_id, project_id, name, rule_type, spike_scope,
           environment, min_level, tags, threshold, window_minutes,
           cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-          enabled, created_by, created_at, updated_at;
+          enabled, created_by, created_at, updated_at, team_id;
 
 -- name: GetAlertRuleByID :one
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
        cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-       enabled, created_by, created_at, updated_at
+       enabled, created_by, created_at, updated_at, team_id
 FROM alert_rules
 WHERE organization_id = $1
   AND id = $2;
@@ -32,7 +32,7 @@ WHERE organization_id = $1
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
        cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-       enabled, created_by, created_at, updated_at
+       enabled, created_by, created_at, updated_at, team_id
 FROM alert_rules
 WHERE organization_id = $1
   AND project_id = $2
@@ -42,7 +42,7 @@ ORDER BY created_at ASC, id ASC;
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
        cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-       enabled, created_by, created_at, updated_at
+       enabled, created_by, created_at, updated_at, team_id
 FROM alert_rules
 WHERE organization_id = $1
   AND project_id = $2
@@ -61,13 +61,15 @@ SET name = btrim($3),
     cooldown_minutes = $9,
     digest_minutes = $10,
     enabled = $11,
-    updated_at = $12
+    updated_at = $12,
+    target_kind = sqlc.arg(target_kind),
+    team_id = sqlc.narg(team_id)
 WHERE organization_id = $1
   AND id = $2
 RETURNING id, organization_id, project_id, name, rule_type, spike_scope,
           environment, min_level, tags, threshold, window_minutes,
           cooldown_minutes, digest_minutes, target_kind, notification_policy_id,
-          enabled, created_by, created_at, updated_at;
+          enabled, created_by, created_at, updated_at, team_id;
 
 -- name: DeleteAlertRule :one
 DELETE FROM alert_rules
@@ -171,6 +173,26 @@ WHERE m.organization_id = $1
   AND u.status = 'active'
   AND u.email_verified_at IS NOT NULL
 ORDER BY m.created_at ASC, u.id ASC;
+
+-- name: ListActiveVerifiedTeamMembers :many
+SELECT u.id, u.email, u.name
+FROM team_members tm
+JOIN memberships m
+  ON m.organization_id = tm.organization_id
+ AND m.user_id = tm.user_id
+JOIN users u ON u.id = tm.user_id
+WHERE tm.organization_id = $1
+  AND tm.team_id = $2
+  AND m.status = 'active'
+  AND u.status = 'active'
+  AND u.email_verified_at IS NOT NULL
+ORDER BY tm.created_at ASC, u.id ASC;
+
+-- name: GetTeamInOrg :one
+SELECT id
+FROM teams
+WHERE organization_id = $1
+  AND id = $2;
 
 -- name: ListActiveSpikeAlertRules :many
 SELECT

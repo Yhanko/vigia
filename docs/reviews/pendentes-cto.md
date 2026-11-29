@@ -181,7 +181,7 @@
 >
 > A 2.7 e a 2.8 voltam a `[~]`. **Regra:** um ecrã ou uma tarefa só fica `[x]` quando funciona de ponta a ponta contra a API real, com teste.
 
-- [ ] **65. Os eventos de entrada não têm efeito (bloqueante, 2.7):** o `InboundHTTPHandler.processEvent` só faz `logger.Info` para tudo o que não é a ligação do Telegram. Hoje:
+- [x] **65. Os eventos de entrada não têm efeito (bloqueante, 2.7):** o `InboundHTTPHandler.processEvent` só faz `logger.Info` para tudo o que não é a ligação do Telegram. Hoje:
   - `PARAR`, `STOP` e o `/stop` do Telegram **não desligam o destino** (risco legal e de banimento do número);
   - os bounces e as queixas da Brevo **não desactivam** o email (risco de suspensão da conta);
   - o opt-in `VIGIA <codigo>` **não verifica** o destino, por isso nenhum número pode receber WhatsApp.
@@ -197,7 +197,7 @@
   **Como encontrar o tenant:** o evento não traz a organização. Uma função `SECURITY DEFINER` procura pelo **índice HMAC do endereço** (email ou E.164) e devolve só `(organization_id, destination_id)` para uma coincidência exacta. Depois, o efeito corre na `WithTenantTx` de cada organização (o mesmo endereço pode existir em várias).
 
   **Testes:** um por evento e por fornecedor; um opt-in com o número errado é recusado; um código repetido não tem efeito; um opt-out afecta todas as organizações do número.
-- [ ] **66. Falta a API das notificações (bloqueante, 2.7 e 2.8):** a spec OpenAPI não tem nenhum endpoint para:
+- [x] **66. Falta a API das notificações (bloqueante, 2.7 e 2.8):** a spec OpenAPI não tem nenhum endpoint para:
   - os **destinos** (listar, criar email, apagar);
   - a **ligação ao Telegram** (`POST` que gera o link `t.me/...?start=` de uso único; `/link` de grupo com `notification_policy:manage`);
   - o **opt-in do WhatsApp** (`POST` que devolve o código e o link `wa.me` com os limites do ADR-018 §3.4; `GET` do estado do opt-in);
@@ -205,12 +205,69 @@
   - o **histórico de entregas** (redigido, paginado por cursor; "enviado"/"entregue" conforme a capacidade `DeliveryReceipts`).
 
   Cada utilizador gere só os seus destinos, e os testes cross-tenant devolvem `404`. O `NotificationsView` passa a usar estes endpoints através do cliente gerado do OpenAPI, sem nenhum estado inventado.
-- [ ] **67. O upload de chunks não conta para a quota (2.4):** o `POST chunk-upload` aceita 32 MiB por pedido sem limite, e os chunks ficam 24 h no disco antes do `assemble`. Com um token `vg_cli_`, dá para encher o disco do VPS. Limitar:
+- [x] **67. O upload de chunks não conta para a quota (2.4):** o `POST chunk-upload` aceita 32 MiB por pedido sem limite, e os chunks ficam 24 h no disco antes do `assemble`. Com um token `vg_cli_`, dá para encher o disco do VPS. Limitar:
   - os chunks pendentes por organização a `min(max_artifact_bytes, 256 MiB)`;
   - o ritmo a 60 pedidos por minuto por token.
   - Excedido → `429` com `Retry-After`. Teste.
-- [ ] **68. O token do webhook do WhatsApp fica nos logs do proxy e os hosts foram adivinhados:**
+- [x] **68. O token do webhook do WhatsApp fica nos logs do proxy e os hosts foram adivinhados:**
   - **Logs do proxy:** o token vai no caminho (`/integrations/whatsapp/electrosoftware/webhook/{token}`); o log da aplicação regista só o padrão da rota, mas o **Caddy/Traefik regista o caminho completo**. Configurar o proxy para não registar ou para redigir esse caminho, e documentá-lo no runbook.
   - **Hosts:** a allowlist tem três hosts que não foram confirmados pela ElectroSoftware (ADR-018 §7). Ficar **só** com o host que o fornecedor confirmar por escrito; até lá, o adaptador recusa arrancar em `staging` e `production` (em dev, só o servidor falso dos testes).
-- [ ] **69. CI com o `sentry-cli` e o `@sentry/vite-plugin` fixados (2.4, ADR-017 §7.1):** um job que faz upload de um bundle real contra o Vigia do CI e confirma que um evento minificado chega desminificado ao issue.
+- [x] **69. CI com o `sentry-cli` e o `@sentry/vite-plugin` fixados (2.4, ADR-017 §7.1):** um job que faz upload de um bundle real contra o Vigia do CI e confirma que um evento minificado chega desminificado ao issue.
+
+## Verificação de #65–#69 — 2026-11-28 (CTO)
+
+> **#65–#68** (`9727345..0906cfd`, do Gemini) verificados pelo CTO:
+> - as funções `SECURITY DEFINER` da `00019` recebem só o hash e devolvem só IDs;
+> - o código do opt-in é comparado em tempo constante, com no máximo 5 tentativas, expiração e uso único;
+> - os destinos de email, WhatsApp e Telegram guardam o `address_hmac`, por isso o opt-out encontra-os;
+> - a API das notificações e o `NotificationsView` estão ligados de ponta a ponta;
+> - a quota de chunks pendentes e o limite de 60/min estão activos;
+> - a ElectroSoftware recusa arrancar em `staging`/`production` sem host confirmado.
+>
+> **#69 terminado pelo CTO**, porque o Gemini ficou sem sessão a meio.
+> - O teste de contrato (`tests/contract/sourcemaps`, tag `contract`, job `sourcemaps-contract` no CI) **encontrou uma incompatibilidade real**: o `sentry-cli` 3.8.2 recusa a resposta do `assemble` sem `missingChunks` (e sem `detail`). Corrigido: os dois campos são sempre enviados, e o detalhe de erro passa a ser genérico, sem o texto do erro interno.
+> - O teste também ficou ajustado ao Vite 8, que já não traz o esbuild, e ao `@sentry/vite-plugin` 11, que injecta o Debug ID num snippet de runtime e não num comentário.
+> - Resultado: o `@sentry/vite-plugin` 11.20.0 e o `@sentry/cli` 3.8.2 fazem upload para o Vigia, e o evento minificado chega desminificado ao issue (`checkout.ts`, com `_raw`).
+> - O CI de `0906cfd` falhou no passo "go generate sem diferenças": faltava o `querier.go` gerado do #67. Incluído neste commit.
+>
+> **Nota para a UI e o guia de instalação:** o `org` e o `project` do `sentry-cli` e do plugin são os **UUIDs** da organização e do projecto no Vigia, não os slugs.
+
+## Auditoria do `TASKS.md` da Fase 2 — 2026-11-28 (CTO)
+
+> A pedido do CEO, o CTO marcou `[x]` só os itens da Fase 2 que verificou no código, com testes e CI verde. Os que funcionam em parte ficam `[~]`, com a nota do que falta. As lacunas encontradas são estas:
+
+- [x] **70. Quota mensal de WhatsApp não aplicada no envio:** o plano tem `MaxWhatsAppPerMonth` e o uso aparece em `/usage`, mas o dispatcher não consome nem verifica a quota antes de enviar por WhatsApp. Consumir no envio aceite (incluindo as confirmações de opt-in e opt-out), avisar a 80 % e 100 %, e a 100 % seguir por email/Telegram com `suppressed` e motivo `quota_exceeded` (ADR-018 §3.7). Teste.
+- [x] **71. `TELEGRAM_API_BASE_URL` aceita qualquer host:** um valor errado manda o token do bot para outro servidor. Em `staging` e `production`, só `https://api.telegram.org`; o override fica apenas em dev e testes (o mesmo padrão do CTO #68). Teste de arranque.
+- [x] **72. Destinos por equipa:** a 2.6 pede destinos por utilizador **e por equipa**. As equipas existem (Fase 1), mas uma regra ou política não consegue notificar uma equipa. Acrescentar o alvo "equipa" na política (os membros activos, resolvidos no envio, com as preferências de cada um). Teste.
+- [x] **73. Releases:** a tabela `releases` é preenchida, mas falta `GET /organizations/{orgId}/projects/{projectId}/releases` (com `first_seen` e contagem de issues), e falta a regressão por release (um issue resolvido "na próxima release" regride quando aparece numa release posterior; `business-defaults.md` §6.1).
+- [x] **74. Ecrã de issues:** faltam a acção **atribuir** (a API existe) e o **gráfico simples de ocorrências** no detalhe.
+
+## Fecho de #70–#74 — 2026-11-29 (CTO)
+
+> Implementado pelo CTO, a pedido do CEO, com testes de integração e verificação completa.
+
+- **#70** (`034d536`):
+  - capacidade `MeteredMessages` no `port`, declarada pela ElectroSoftware;
+  - o dispatcher reserva a quota antes de enviar e devolve-a se o fornecedor recusar;
+  - quota esgotada → `suppressed` (`quota_exceeded`) e email ao owner; quota indisponível → o mesmo com `quota_unavailable` (fail-closed);
+  - contador persistido, reconstruído depois de um restart do Redis, e avisos a 80 % e 100 % (agora em português);
+  - o dispatcher recusa arrancar com um canal com quota e sem Redis.
+  - **Decisão:** as confirmações de opt-in e opt-out não contam para a quota: um número pode estar em várias organizações e não há a quem as atribuir; já estão limitadas pelos limites do opt-in.
+- **#71** (`4064f10`):
+  - em `staging` e `production` só `https://api.telegram.org`;
+  - o cliente do Telegram deixou de seguir redireccionamentos, porque o token vai no caminho.
+- **#72** (`becb1bc`):
+  - `target_kind = 'team'` com `team_id` (`00020`);
+  - destinatários = membros activos e verificados da equipa, resolvidos no envio;
+  - uma equipa apagada mantém a regra e passa a notificar os owners;
+  - a equipa de outra organização dá 404;
+  - API (`teamId`) e selector no formulário.
+- **#73** (`3ca8701`):
+  - "resolver na release" (`00021`, `POST .../resolve` com `inRelease`): só regride com uma release vista depois;
+  - `GET .../projects/{projectId}/releases` com paginação por cursor.
+  - **Encontrado e corrigido de caminho:** o caminho em lote do worker, o principal sob carga, **não desminificava os source maps nem registava releases**; o erro do registo da release era ignorado dentro da transacção.
+- **#74** (`06600de`):
+  - `GET .../issues/{issueId}/occurrences?range=24h|14d` (`time_bucket`, intervalos vazios a zero, 404 entre organizações);
+  - gráfico SVG acessível, selector de atribuição e botão "Resolver na release".
+  - **Corrigido também:** o ecrã não carregava os eventos nem executava as acções do issue mostrado por defeito.
 

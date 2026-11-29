@@ -80,8 +80,19 @@ type Issue struct {
 	AffectedUsersEstimate int64
 	LastEnvironment       string
 	LastRelease           string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
+	// ResolvedInRelease is set when the issue was resolved in a release: only
+	// an event from a newer release regresses it (CTO #73).
+	ResolvedInRelease *string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// Release is a project release seen in error events (TASKS 2.4, CTO #73).
+type Release struct {
+	Version    string
+	FirstSeen  time.Time
+	LastSeen   time.Time
+	EventCount int64
 }
 
 // ProcessResult reports the outcome of processing a single error event.
@@ -210,6 +221,7 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		payload = s.deminifier.DeminifyPayload(ctx, args.OrganizationID, args.ProjectID, payload)
 	}
 	grp := ComputeGrouping(payload, receivedAt)
+	grp.Release = clampRelease(grp.Release)
 	tagsJSON, _ := json.Marshal(grp.Tags)
 
 	var userInc int64
@@ -290,14 +302,8 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 		}
 
 		// 3b. Track project release first_seen / last_seen / event_count (TASKS 2.4).
-		if grp.Release != "" {
-			_, _ = qtx.UpsertRelease(ctx, sqlcgen.UpsertReleaseParams{
-				OrganizationID: orgUUID,
-				ProjectID:      projUUID,
-				Btrim:          grp.Release,
-				FirstSeen:      pgtype.Timestamptz{Time: receivedAt, Valid: true},
-				EventCount:     1,
-			})
+		if err := upsertReleaseTx(ctx, qtx, orgUUID, projUUID, grp.Release, receivedAt, 1); err != nil {
+			return err
 		}
 
 		res.IssueID = issRow.ID.String()
@@ -387,7 +393,13 @@ func (s *Service) ProcessErrorEventBatch(ctx context.Context, batch []ingestion.
 		if env == "" {
 			env = "production"
 		}
+		// Same order as ProcessErrorEvent: de-minify BEFORE grouping, so batched
+		// events group and display by their original frames (ADR-017 §7.4).
+		if s.deminifier != nil {
+			args.Payload = s.deminifier.DeminifyPayload(ctx, args.OrganizationID, args.ProjectID, args.Payload)
+		}
 		grp := ComputeGrouping(args.Payload, receivedAt)
+		grp.Release = clampRelease(grp.Release)
 		tagsJSON, _ := json.Marshal(grp.Tags)
 		var userInc int64
 		if grp.HasUser {
@@ -532,6 +544,22 @@ func (s *Service) ProcessErrorEventBatch(ctx context.Context, batch []ingestion.
 				}
 
 				isRegressed := !issRow.IsNew && prevStatus == "resolved" && issRow.Status == "regressed"
+				releaseCounts := make(map[string]int64)
+				releaseFirst := make(map[string]time.Time)
+				for _, ev := range agg.events {
+					if ev.grp.Release == "" {
+						continue
+					}
+					releaseCounts[ev.grp.Release]++
+					if t, ok := releaseFirst[ev.grp.Release]; !ok || ev.receivedAt.Before(t) {
+						releaseFirst[ev.grp.Release] = ev.receivedAt
+					}
+				}
+				for rel, n := range releaseCounts {
+					if err := upsertReleaseTx(ctx, qtx, agg.orgUUID, agg.projUUID, rel, releaseFirst[rel], n); err != nil {
+						return err
+					}
+				}
 				for j, ev := range agg.events {
 					if err := s.eventStore.InsertTx(ctx, tx, InsertEventParams{
 						ID:             newPgUUID(),
@@ -723,8 +751,150 @@ func (s *Service) ListIssueEvents(ctx context.Context, tenantID database.TenantI
 	return events, err
 }
 
+// OccurrenceBucket counts an issue's events in one time bucket.
+type OccurrenceBucket struct {
+	Start time.Time
+	Count int64
+}
+
+// GetOccurrences counts an issue's events per hour over the last 24 hours
+// (rng "24h") or per day over the last 14 days (rng "14d"), oldest first,
+// with empty buckets filled with zero (CTO #74). Another tenant's issue is 404.
+func (s *Service) GetOccurrences(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, rng string) ([]OccurrenceBucket, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
+	}
+	var (
+		width   time.Duration
+		buckets int
+	)
+	switch rng {
+	case "", "24h":
+		width, buckets = time.Hour, 24
+	case "14d":
+		width, buckets = 24*time.Hour, 14
+	default:
+		return nil, fmt.Errorf("%w: range must be 24h or 14d", ErrInvalidInput)
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	issUUID, err := parseUUID(issueID)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+
+	// Buckets align to UTC hours or UTC midnights, the same as time_bucket.
+	now := s.clk.Now().UTC()
+	last := now.Truncate(width)
+	first := last.Add(-time.Duration(buckets-1) * width)
+
+	counts := make(map[int64]int64, buckets)
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+		if _, gErr := qtx.GetIssueByID(ctx, sqlcgen.GetIssueByIDParams{OrganizationID: orgUUID, ID: issUUID}); gErr != nil {
+			if errors.Is(gErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return gErr
+		}
+		rows, qErr := qtx.CountIssueEventsByBucket(ctx, sqlcgen.CountIssueEventsByBucketParams{
+			OrganizationID: orgUUID,
+			IssueID:        issUUID,
+			BucketWidth:    pgtype.Interval{Microseconds: width.Microseconds(), Valid: true},
+			Since:          pgtype.Timestamptz{Time: first, Valid: true},
+		})
+		if qErr != nil {
+			return qErr
+		}
+		for _, r := range rows {
+			counts[r.Bucket.Time.UTC().Truncate(width).Unix()] += r.Events
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OccurrenceBucket, 0, buckets)
+	for i := 0; i < buckets; i++ {
+		start := first.Add(time.Duration(i) * width)
+		out = append(out, OccurrenceBucket{Start: start, Count: counts[start.Unix()]})
+	}
+	return out, nil
+}
+
 // UpdateStatus transitions an issue to resolved, ignored, or unresolved.
 func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, status string) (Issue, error) {
+	return s.updateStatus(ctx, tenantID, actor, issueID, status, "")
+}
+
+// ResolveInRelease resolves an issue "in release X": it stays resolved for
+// events from X and older releases and regresses only on an event from a
+// release first seen after X (business-defaults.md §6.1, CTO #73). The release
+// must already exist in the issue's project (422 otherwise).
+func (s *Service) ResolveInRelease(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, release string) (Issue, error) {
+	release = strings.TrimSpace(release)
+	if release == "" || len(release) > 200 {
+		return Issue{}, fmt.Errorf("%w: invalid release", ErrInvalidInput)
+	}
+	return s.updateStatus(ctx, tenantID, actor, issueID, "resolved", release)
+}
+
+// ListReleases lists a project's releases, most recently seen first, with
+// keyset pagination on (last_seen, version).
+func (s *Service) ListReleases(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID string, cursorLastSeen *time.Time, cursorVersion string, limit int) ([]Release, error) {
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
+	}
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	projUUID, err := parseUUID(projectID)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	if limit <= 0 || limit > maxPageLimit {
+		limit = defaultPageLimit
+	}
+	params := sqlcgen.ListProjectReleasesPageParams{
+		OrganizationID: orgUUID,
+		ProjectID:      projUUID,
+		PageLimit:      int32(limit), //nolint:gosec // bounded <= 100
+	}
+	if cursorLastSeen != nil && cursorVersion != "" {
+		params.CursorLastSeen = pgtype.Timestamptz{Time: cursorLastSeen.UTC(), Valid: true}
+		params.CursorVersion = &cursorVersion
+	}
+	var out []Release
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+		if _, pErr := qtx.GetProjectByID(ctx, sqlcgen.GetProjectByIDParams{OrganizationID: orgUUID, ID: projUUID}); pErr != nil {
+			if errors.Is(pErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return pErr
+		}
+		rows, qErr := qtx.ListProjectReleasesPage(ctx, params)
+		if qErr != nil {
+			return qErr
+		}
+		out = make([]Release, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Release{
+				Version:    r.Version,
+				FirstSeen:  r.FirstSeen.Time.UTC(),
+				LastSeen:   r.LastSeen.Time.UTC(),
+				EventCount: r.EventCount,
+			})
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Service) updateStatus(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, issueID, status, inRelease string) (Issue, error) {
 	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
 		return Issue{}, err
 	}
@@ -751,13 +921,33 @@ func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, 
 	var row sqlcgen.Issue
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		qtx := s.q.WithTx(tx)
+		var releasePtr *string
+		if inRelease != "" {
+			projID, pErr := qtx.GetIssueProject(ctx, sqlcgen.GetIssueProjectParams{OrganizationID: orgUUID, ID: issUUID})
+			if errors.Is(pErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if pErr != nil {
+				return pErr
+			}
+			if _, rErr := qtx.GetProjectRelease(ctx, sqlcgen.GetProjectReleaseParams{
+				OrganizationID: orgUUID, ProjectID: projID, Version: inRelease,
+			}); rErr != nil {
+				if errors.Is(rErr, pgx.ErrNoRows) {
+					return fmt.Errorf("%w: unknown release for this project", ErrInvalidInput)
+				}
+				return rErr
+			}
+			releasePtr = &inRelease
+		}
 		var qErr error
 		row, qErr = qtx.UpdateIssueStatus(ctx, sqlcgen.UpdateIssueStatusParams{
-			OrganizationID: orgUUID,
-			ID:             issUUID,
-			Status:         status,
-			ResolvedAt:     resolvedAt,
-			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+			OrganizationID:    orgUUID,
+			ID:                issUUID,
+			Status:            status,
+			ResolvedAt:        resolvedAt,
+			UpdatedAt:         pgtype.Timestamptz{Time: now, Valid: true},
+			ResolvedInRelease: releasePtr,
 		})
 		if errors.Is(qErr, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -765,9 +955,11 @@ func (s *Service) UpdateStatus(ctx context.Context, tenantID database.TenantID, 
 		if qErr != nil {
 			return qErr
 		}
-		return insertIssueAuditLog(ctx, qtx, orgUUID, actor, "issue."+status, issueID, map[string]any{
-			"status": status,
-		})
+		meta := map[string]any{"status": status}
+		if releasePtr != nil {
+			meta["in_release"] = *releasePtr
+		}
+		return insertIssueAuditLog(ctx, qtx, orgUUID, actor, "issue."+status, issueID, meta)
 	})
 	if err != nil {
 		return Issue{}, err
@@ -962,6 +1154,40 @@ func (s *Service) authorize(ctx context.Context, tenantID database.TenantID, act
 	}
 }
 
+// maxReleaseLen matches the CHECK on releases.version and
+// issues.resolved_in_release.
+const maxReleaseLen = 200
+
+// upsertReleaseTx records a release seen in error events. Longer versions are
+// cut to the column limit: a CHECK violation would abort the whole tenant
+// transaction and lose the events with it.
+// clampRelease trims a release version and cuts it to maxReleaseLen bytes on
+// a UTF-8 boundary, so issues, events and releases all store the same value.
+func clampRelease(release string) string {
+	release = strings.TrimSpace(release)
+	if len(release) > maxReleaseLen {
+		release = strings.ToValidUTF8(release[:maxReleaseLen], "")
+	}
+	return release
+}
+
+func upsertReleaseTx(ctx context.Context, qtx *sqlcgen.Queries, orgUUID, projUUID pgtype.UUID, release string, seenAt time.Time, count int64) error {
+	release = clampRelease(release)
+	if release == "" {
+		return nil
+	}
+	if _, err := qtx.UpsertRelease(ctx, sqlcgen.UpsertReleaseParams{
+		OrganizationID: orgUUID,
+		ProjectID:      projUUID,
+		Btrim:          release,
+		FirstSeen:      pgtype.Timestamptz{Time: seenAt, Valid: true},
+		EventCount:     count,
+	}); err != nil {
+		return fmt.Errorf("upsert release: %w", err)
+	}
+	return nil
+}
+
 func mapIssue(r sqlcgen.Issue) Issue {
 	out := Issue{
 		ID:                    r.ID.String(),
@@ -989,6 +1215,7 @@ func mapIssue(r sqlcgen.Issue) Issue {
 		t := r.ResolvedAt.Time.UTC()
 		out.ResolvedAt = &t
 	}
+	out.ResolvedInRelease = r.ResolvedInRelease
 	return out
 }
 

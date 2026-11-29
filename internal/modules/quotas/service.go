@@ -64,6 +64,38 @@ redis.call('SADD', KEYS[3], ARGV[6])
 return {1, 0, newDay, newMonth}
 `)
 
+// reserveMonthlyScript atomically reserves count units of a monthly-only
+// resource (WhatsApp messages, CTO #70) if the limit allows it.
+// Returns {allowed (1|0), used}.
+var reserveMonthlyScript = redis.NewScript(`
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+local count = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+if used + count > limit then
+  return {0, used}
+end
+local newUsed = redis.call('INCRBY', KEYS[1], count)
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
+end
+redis.call('SADD', KEYS[2], ARGV[4])
+return {1, newUsed}
+`)
+
+// releaseMonthlyScript best-effort returns count units of a monthly-only
+// resource without dropping below 0, and marks the org dirty so the flush
+// persists the lower value.
+var releaseMonthlyScript = redis.NewScript(`
+local cur = tonumber(redis.call('GET', KEYS[1]) or '0')
+if cur > 0 then
+  local nextVal = cur - tonumber(ARGV[1])
+  if nextVal < 0 then nextVal = 0 end
+  redis.call('SET', KEYS[1], nextVal, 'KEEPTTL')
+  redis.call('SADD', KEYS[2], ARGV[2])
+end
+return 1
+`)
+
 // refundEventsScript best-effort decrements daily and monthly counters without
 // ever dropping below 0 (CTO #41).
 var refundEventsScript = redis.NewScript(`
@@ -354,6 +386,113 @@ func (s *Service) RefundEvents(ctx context.Context, tenantID database.TenantID, 
 	}
 }
 
+// ReserveWhatsAppMessage reserves one message of the organization's monthly
+// WhatsApp quota before the dispatcher sends it (ADR-018 §3.7, CTO #70).
+// It is fail-closed: if Redis is unavailable the caller gets
+// ErrServiceUnavailable and must not send on WhatsApp. On 80 % and 100 % of the
+// limit the owners are warned once per month, as for events (ADR-009 §3.3).
+func (s *Service) ReserveWhatsAppMessage(ctx context.Context, tenantID database.TenantID) (QuotaDecision, error) {
+	if s.rdb == nil {
+		return QuotaDecision{}, ErrServiceUnavailable
+	}
+	plan, err := s.GetPlan(ctx, tenantID)
+	if err != nil {
+		return QuotaDecision{}, err
+	}
+	now := s.clk.Now().UTC()
+	orgID := tenantID.String()
+	key := whatsappMonthKey(orgID, now)
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	limit := int64(plan.MaxWhatsAppPerMonth)
+
+	exists, err := s.rdb.Exists(ctx, key).Result()
+	if err != nil {
+		s.logger.Warn("redis unavailable during whatsapp quota check (fail-closed)", "error", err)
+		return QuotaDecision{}, ErrServiceUnavailable
+	}
+	if exists == 0 {
+		if rErr := s.reconstructMonthlyCounter(ctx, tenantID, "whatsapp", monthStart, key); rErr != nil {
+			if errors.Is(rErr, ErrServiceUnavailable) {
+				return QuotaDecision{}, ErrServiceUnavailable
+			}
+			s.logger.Warn("whatsapp quota counter reconstruction failed", "org_id", orgID, "error", rErr)
+		}
+	}
+
+	raw, err := reserveMonthlyScript.Run(ctx, s.rdb,
+		[]string{key, dirtyOrgsRedisKey},
+		1, limit, monthKeyTTLSeconds, orgID,
+	).Slice()
+	if err != nil || len(raw) != 2 {
+		s.logger.Warn("redis unavailable during whatsapp quota reserve (fail-closed)", "error", err)
+		return QuotaDecision{}, ErrServiceUnavailable
+	}
+	allowed := toInt64(raw[0]) == 1
+	used := toInt64(raw[1])
+	dec := QuotaDecision{Allowed: allowed, MonthUsed: used, MonthLimit: limit, Window: "month"}
+	if !allowed {
+		dec.RetryAfter = retryAfterDuration(now, nextUTCMonth(now))
+		if limit > 0 {
+			s.maybeNotifyThreshold(ctx, tenantID, "whatsapp", monthStart, 100, used, limit)
+		}
+		return dec, nil
+	}
+	if limit > 0 {
+		if used >= limit {
+			s.maybeNotifyThreshold(ctx, tenantID, "whatsapp", monthStart, 100, used, limit)
+		} else if used*100 >= limit*80 {
+			s.maybeNotifyThreshold(ctx, tenantID, "whatsapp", monthStart, 80, used, limit)
+		}
+	}
+	return dec, nil
+}
+
+// ReleaseWhatsAppMessage returns one reserved message when the provider did
+// not accept it (best effort, CTO #70).
+func (s *Service) ReleaseWhatsAppMessage(ctx context.Context, tenantID database.TenantID) {
+	if s.rdb == nil {
+		return
+	}
+	orgID := tenantID.String()
+	key := whatsappMonthKey(orgID, s.clk.Now().UTC())
+	if err := releaseMonthlyScript.Run(ctx, s.rdb, []string{key, dirtyOrgsRedisKey}, 1, orgID).Err(); err != nil {
+		s.logger.Warn("failed to release whatsapp quota (best effort)", "org_id", orgID, "error", err)
+	}
+}
+
+// reconstructMonthlyCounter seeds a missing monthly Redis counter from
+// usage_aggregates after a Redis restart (ADR-009 §3.3).
+func (s *Service) reconstructMonthlyCounter(ctx context.Context, tenantID database.TenantID, resource string, monthStart time.Time, key string) error {
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return err
+	}
+	var base int64
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		v, qErr := s.q.WithTx(tx).GetUsageAggregate(ctx, sqlcgen.GetUsageAggregateParams{
+			OrganizationID: orgUUID,
+			Resource:       resource,
+			PeriodKind:     "month",
+			PeriodStart:    pgDate(monthStart),
+		})
+		if qErr == nil {
+			base = v
+			return nil
+		}
+		if errors.Is(qErr, pgx.ErrNoRows) {
+			return nil
+		}
+		return qErr
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.rdb.SetNX(ctx, key, base, time.Duration(monthKeyTTLSeconds)*time.Second).Err(); err != nil {
+		return ErrServiceUnavailable
+	}
+	return nil
+}
+
 // CheckProjectLimitTx enforces the plan's hard max_projects limit inside an
 // active WithTenantTx transaction (ADR-009 §3.1).
 func (s *Service) CheckProjectLimitTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) error {
@@ -543,6 +682,7 @@ func (s *Service) FlushDirtyUsage(ctx context.Context) (int, error) {
 
 		dayVal, dayErr := s.rdb.Get(ctx, eventDayKey(orgID, now)).Int64()
 		monthVal, monthErr := s.rdb.Get(ctx, eventMonthKey(orgID, now)).Int64()
+		waVal, waErr := s.rdb.Get(ctx, whatsappMonthKey(orgID, now)).Int64()
 
 		txErr := database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
 			qtx := s.q.WithTx(tx)
@@ -565,6 +705,18 @@ func (s *Service) FlushDirtyUsage(ctx context.Context) (int, error) {
 					PeriodKind:     "month",
 					PeriodStart:    pgDate(monthStart),
 					Used:           monthVal,
+					UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+				}); err != nil {
+					return err
+				}
+			}
+			if waErr == nil && waVal > 0 {
+				if err := qtx.UpsertUsageAggregate(ctx, sqlcgen.UpsertUsageAggregateParams{
+					OrganizationID: orgUUID,
+					Resource:       "whatsapp",
+					PeriodKind:     "month",
+					PeriodStart:    pgDate(monthStart),
+					Used:           waVal,
 					UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
 				}); err != nil {
 					return err
@@ -669,10 +821,18 @@ func (s *Service) maybeNotifyThreshold(ctx context.Context, tenantID database.Te
 		return
 	}
 
-	subject := fmt.Sprintf("[Vigia] %d%% of monthly %s quota reached (%s)", thresholdPct, resource, monthStart.Format("2006-01"))
+	label := "eventos de erro"
+	extra := ""
+	if resource == "whatsapp" {
+		label = "mensagens de WhatsApp"
+		if thresholdPct >= 100 {
+			extra = "Até ao fim do mês, os alertas que iriam por WhatsApp seguem por email e Telegram.\n"
+		}
+	}
+	subject := fmt.Sprintf("[Vigia] %d%% da quota mensal de %s (%s)", thresholdPct, label, monthStart.Format("2006-01"))
 	body := fmt.Sprintf(
-		"Your Vigia organization has reached %d%% of its monthly %s quota (%d / %d) for %s.\n",
-		thresholdPct, resource, used, limit, monthStart.Format("2006-01"),
+		"A sua organização no Vigia atingiu %d%% da quota mensal de %s (%d / %d) em %s.\n%s",
+		thresholdPct, label, used, limit, monthStart.Format("2006-01"), extra,
 	)
 	for _, email := range recipients {
 		if mErr := s.mailer.Send(ctx, email, subject, body); mErr != nil {
