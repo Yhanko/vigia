@@ -94,6 +94,7 @@ type AlertRule struct {
 	CreatedBy            pgtype.UUID        `json:"created_by"`
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	TeamID               pgtype.UUID        `json:"team_id"`
 }
 
 type AlertRuleState struct {
@@ -207,6 +208,7 @@ type Issue struct {
 	LastRelease           string             `json:"last_release"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	ResolvedInRelease     *string            `json:"resolved_in_release"`
 }
 
 type IssueEvent struct {

@@ -31,6 +31,11 @@ type Capabilities struct {
 	OptInMode                 OptInMode
 	MaxPerMinute              int
 	MaxBodyRunes              int
+	// MeteredMessages marks channels whose messages count against the
+	// organization's monthly message quota (WhatsApp in the beta plan, ADR-018
+	// §3.7). The dispatcher reserves one unit before sending and releases it if
+	// the provider does not accept the message (CTO #70).
+	MeteredMessages bool
 }
 
 // Destination holds the decrypted delivery target passed to a Sender adapter.

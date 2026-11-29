@@ -60,6 +60,7 @@ func (h *Handler) CreateProjectAlertRule(w http.ResponseWriter, r *http.Request,
 		RuleType:    string(req.RuleType),
 		Environment: req.Environment,
 		Enabled:     req.Enabled,
+		TeamID:      req.TeamId,
 	}
 	if req.SpikeScope != nil {
 		in.SpikeScope = string(*req.SpikeScope)
@@ -117,6 +118,13 @@ func (h *Handler) UpdateOrganizationAlertRule(w http.ResponseWriter, r *http.Req
 		Name:        req.Name,
 		Environment: req.Environment,
 		Enabled:     req.Enabled,
+	}
+	if req.TeamId != nil {
+		if *req.TeamId == "" {
+			in.ClearTeam = true
+		} else {
+			in.TeamID = req.TeamId
+		}
 	}
 	if req.MinLevel != nil {
 		ml := string(*req.MinLevel)
@@ -238,6 +246,7 @@ func toAlertRuleResponse(r AlertRule) api.AlertRuleResponse {
 		DigestMinutes:        int(r.DigestMinutes),
 		TargetKind:           api.AlertRuleResponseTargetKind(r.TargetKind),
 		NotificationPolicyId: r.NotificationPolicyID,
+		TeamId:               r.TeamID,
 		Enabled:              r.Enabled,
 		CreatedBy:            r.CreatedBy,
 		CreatedAt:            r.CreatedAt,

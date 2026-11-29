@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -173,7 +174,109 @@ func (h *Handler) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId 
 }
 
 func (h *Handler) ResolveOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.ResolveOrganizationIssueParams) {
-	h.handleStatusChange(w, r, orgId, issueId, "resolved")
+	// The body is optional: without one this is a plain resolve.
+	if r.ContentLength == 0 {
+		h.handleStatusChange(w, r, orgId, issueId, "resolved")
+		return
+	}
+	var req api.ResolveIssueRequest
+	if !httpserver.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.InRelease == nil {
+		h.handleStatusChange(w, r, orgId, issueId, "resolved")
+		return
+	}
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	iss, err := h.svc.ResolveInRelease(r.Context(), tid, actor, issueId, *req.InRelease)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toIssueResponse(iss))
+}
+
+// GetIssueOccurrences returns the issue's events per bucket for the chart (CTO #74).
+func (h *Handler) GetIssueOccurrences(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, params api.GetIssueOccurrencesParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	rng := "24h"
+	if params.Range != nil {
+		rng = string(*params.Range)
+	}
+	list, err := h.svc.GetOccurrences(r.Context(), tid, actor, issueId, rng)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	buckets := make([]api.IssueOccurrenceBucket, 0, len(list))
+	for _, b := range list {
+		buckets = append(buckets, api.IssueOccurrenceBucket{Start: b.Start, Count: b.Count})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, api.IssueOccurrencesResponse{
+		Range:   api.IssueOccurrencesResponseRange(rng),
+		Buckets: buckets,
+	})
+}
+
+// releaseCursor is the opaque keyset cursor of the releases list: release
+// versions are free text, so the platform's UUID cursor does not fit.
+type releaseCursor struct {
+	LastSeen time.Time `json:"t"`
+	Version  string    `json:"v"`
+}
+
+// ListProjectReleases lists the releases seen in a project (CTO #73).
+func (h *Handler) ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.ListProjectReleasesParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	limit := defaultPageLimit
+	if params.Limit != nil {
+		limit = *params.Limit
+	}
+	var (
+		curSeen    *time.Time
+		curVersion string
+	)
+	if params.Cursor != nil && *params.Cursor != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(*params.Cursor)
+		var c releaseCursor
+		if err != nil || len(raw) > 512 || json.Unmarshal(raw, &c) != nil || c.LastSeen.IsZero() || c.Version == "" || len(c.Version) > 200 {
+			httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_CURSOR", "Invalid pagination cursor.")
+			return
+		}
+		t := c.LastSeen.UTC()
+		curSeen, curVersion = &t, c.Version
+	}
+	list, err := h.svc.ListReleases(r.Context(), tid, actor, projectId, curSeen, curVersion, limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	items := make([]api.ReleaseResponse, 0, len(list))
+	for _, rel := range list {
+		items = append(items, api.ReleaseResponse{
+			Version:    rel.Version,
+			FirstSeen:  rel.FirstSeen,
+			LastSeen:   rel.LastSeen,
+			EventCount: rel.EventCount,
+		})
+	}
+	var nextCursor *string
+	if len(list) == limit && len(list) > 0 {
+		last := list[len(list)-1]
+		raw, _ := json.Marshal(releaseCursor{LastSeen: last.LastSeen, Version: last.Version})
+		c := base64.RawURLEncoding.EncodeToString(raw)
+		nextCursor = &c
+	}
+	httpserver.WriteJSON(w, http.StatusOK, api.ReleaseListResponse{Items: items, NextCursor: nextCursor})
 }
 
 func (h *Handler) IgnoreOrganizationIssue(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, issueId api.IssueIDPath, _ api.IgnoreOrganizationIssueParams) {
@@ -273,6 +376,7 @@ func toIssueResponse(i Issue) api.IssueResponse {
 		AffectedUsersEstimate: i.AffectedUsersEstimate,
 		LastEnvironment:       i.LastEnvironment,
 		LastRelease:           i.LastRelease,
+		ResolvedInRelease:     i.ResolvedInRelease,
 		CreatedAt:             i.CreatedAt,
 		UpdatedAt:             i.UpdatedAt,
 	}

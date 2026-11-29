@@ -476,4 +476,203 @@ func TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f(t *testing.T) {
 		t.Logf("ADR-003 §6.3 Disk Measurement (TOAST LZ4, 7 SDK fixtures): rows=%d total_bytes=%d bytes_per_event=%.1f projected_5M_events_GB=%.2f",
 			rowCount, totalBytes, bytesPerEvent, proj5MGB)
 	})
+	t.Run("CTO #73 resolve in release, releases list, and batch path records releases and de-minifies", func(t *testing.T) {
+		projR := uuid.New()
+		if _, err := adminPool.Exec(ctx, `INSERT INTO projects (id, organization_id, public_id, name, slug, platform, status)
+			VALUES ($1, $2, 1073, 'Releases', 'releases', 'javascript', 'active')`, projR, orgA); err != nil {
+			t.Fatalf("seed releases project: %v", err)
+		}
+		base := now.Add(2 * time.Hour)
+		n := 0
+		send := func(release string, at time.Time) issues.ProcessResult {
+			t.Helper()
+			n++
+			rel := ""
+			if release != "" {
+				rel = fmt.Sprintf(`"release":%q,`, release)
+			}
+			res, err := svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+				OrganizationID: orgA.String(),
+				ProjectID:      projR.String(),
+				Environment:    "production",
+				EventID:        fmt.Sprintf("73%030d", n),
+				ReceivedAt:     at,
+				Payload:        json.RawMessage(`{"level":"error",` + rel + `"fingerprint":["cto73-release"],"message":"checkout failed"}`),
+			})
+			if err != nil {
+				t.Fatalf("process event %d: %v", n, err)
+			}
+			return res
+		}
+		status := func(issueID string) string {
+			t.Helper()
+			iss, err := svc.GetIssue(ctx, tidA, actorA, issueID)
+			if err != nil {
+				t.Fatalf("GetIssue: %v", err)
+			}
+			return iss.Status
+		}
+
+		// Releases 0.9.0 then 1.0.0 are seen; the issue is resolved in 1.0.0.
+		first := send("0.9.0", base)
+		send("1.0.0", base.Add(time.Minute))
+		if _, err := svc.ResolveInRelease(ctx, tidA, actorA, first.IssueID, "9.9.9"); !errors.Is(err, issues.ErrInvalidInput) {
+			t.Fatalf("resolving in an unknown release must be rejected, got %v", err)
+		}
+		resolved, err := svc.ResolveInRelease(ctx, tidA, actorA, first.IssueID, "1.0.0")
+		if err != nil || resolved.Status != "resolved" || resolved.ResolvedInRelease == nil || *resolved.ResolvedInRelease != "1.0.0" {
+			t.Fatalf("ResolveInRelease: got %+v err=%v", resolved, err)
+		}
+
+		// Events from 1.0.0 itself, from the older 0.9.0 and without a release do not regress it.
+		for _, rel := range []string{"1.0.0", "0.9.0", ""} {
+			if res := send(rel, base.Add(10*time.Minute)); res.Regressed {
+				t.Fatalf("event from release %q must not regress an issue resolved in 1.0.0", rel)
+			}
+			if got := status(first.IssueID); got != "resolved" {
+				t.Fatalf("after an event from %q the issue must stay resolved, got %q", rel, got)
+			}
+		}
+
+		// A newer release regresses it, exactly once.
+		if res := send("1.1.0", base.Add(20*time.Minute)); !res.Regressed {
+			t.Fatalf("an event from the newer release 1.1.0 must regress the issue")
+		}
+		if got := status(first.IssueID); got != "regressed" {
+			t.Fatalf("expected regressed, got %q", got)
+		}
+
+		// A plain resolve clears the release, and any later event regresses again (time-based).
+		plain, err := svc.UpdateStatus(ctx, tidA, actorA, first.IssueID, "resolved")
+		if err != nil || plain.ResolvedInRelease != nil {
+			t.Fatalf("plain resolve must clear resolved_in_release, got %+v err=%v", plain, err)
+		}
+		fakeClock.Set(base.Add(30 * time.Minute))
+		if res := send("", base.Add(40*time.Minute)); !res.Regressed {
+			t.Fatalf("after a plain resolve a new event must regress the issue")
+		}
+
+		// The batch path records releases (with the event count) and de-minifies before grouping.
+		batchSvc, err := issues.NewService(issues.ServiceConfig{
+			Pool:       pool,
+			Authorizer: orgSvc,
+			Deminifier: markingDeminifier{},
+			Clock:      fakeClock,
+		})
+		if err != nil {
+			t.Fatalf("batch issues.NewService: %v", err)
+		}
+		batch := make([]ingestion.ProcessErrorEventArgs, 0, 3)
+		for i := range 3 {
+			batch = append(batch, ingestion.ProcessErrorEventArgs{
+				OrganizationID: orgA.String(),
+				ProjectID:      projR.String(),
+				Environment:    "production",
+				EventID:        fmt.Sprintf("b73%029d", i),
+				ReceivedAt:     base.Add(50 * time.Minute),
+				Payload:        json.RawMessage(`{"level":"error","release":"2.0.0","fingerprint":["cto73-batch"],"message":"minified"}`),
+			})
+		}
+		if _, err := batchSvc.ProcessErrorEventBatch(ctx, batch); err != nil {
+			t.Fatalf("ProcessErrorEventBatch: %v", err)
+		}
+		var marked int
+		if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM issue_events WHERE organization_id = $1 AND project_id = $2 AND payload->>'deminified' = 'yes'`, orgA, projR).Scan(&marked); err != nil || marked != 3 {
+			t.Fatalf("batch path must de-minify every event before storing it, got %d err=%v", marked, err)
+		}
+
+		rels, err := svc.ListReleases(ctx, tidA, actorA, projR.String(), nil, "", 10)
+		if err != nil {
+			t.Fatalf("ListReleases: %v", err)
+		}
+		got := map[string]int64{}
+		for _, r := range rels {
+			got[r.Version] = r.EventCount
+		}
+		if len(rels) != 4 || rels[0].Version != "2.0.0" || got["2.0.0"] != 3 || got["1.0.0"] != 2 {
+			t.Fatalf("unexpected releases (most recent first, with event counts): %+v", rels)
+		}
+		page, err := svc.ListReleases(ctx, tidA, actorA, projR.String(), &rels[1].LastSeen, rels[1].Version, 10)
+		if err != nil || len(page) != 2 {
+			t.Fatalf("keyset page after the 2nd release: got %d err=%v", len(page), err)
+		}
+
+		// Another organization gets a 404 for this project's releases.
+		if _, err := svc.ListReleases(ctx, tidB, actorB, projR.String(), nil, "", 10); !errors.Is(err, issues.ErrNotFound) {
+			t.Fatalf("cross-tenant ListReleases must be 404, got %v", err)
+		}
+	})
+	t.Run("CTO #74 occurrences per hour and per day with zero-filled buckets", func(t *testing.T) {
+		clockNow := time.Date(2027, 3, 10, 15, 30, 0, 0, time.UTC)
+		fakeClock.Set(clockNow)
+		at := []time.Time{
+			clockNow.Add(-10 * time.Minute),    // this hour
+			clockNow.Add(-20 * time.Minute),    // this hour
+			clockNow.Add(-3 * time.Hour),       // 3 hours ago
+			clockNow.Add(-5 * 24 * time.Hour),  // 5 days ago (outside 24h, inside 14d)
+			clockNow.Add(-30 * 24 * time.Hour), // outside both windows
+		}
+		var issueID string
+		for i, ts := range at {
+			res, err := svc.ProcessErrorEvent(ctx, ingestion.ProcessErrorEventArgs{
+				OrganizationID: orgA.String(),
+				ProjectID:      projA.String(),
+				Environment:    "production",
+				EventID:        fmt.Sprintf("74%030d", i),
+				ReceivedAt:     ts,
+				Payload:        json.RawMessage(`{"level":"error","fingerprint":["cto74-chart"],"message":"chart"}`),
+			})
+			if err != nil {
+				t.Fatalf("process event %d: %v", i, err)
+			}
+			issueID = res.IssueID
+		}
+
+		hours, err := svc.GetOccurrences(ctx, tidA, actorA, issueID, "24h")
+		if err != nil || len(hours) != 24 {
+			t.Fatalf("24h: got %d buckets err=%v", len(hours), err)
+		}
+		if !hours[23].Start.Equal(clockNow.Truncate(time.Hour)) || hours[23].Count != 2 || hours[20].Count != 1 {
+			t.Fatalf("unexpected hourly buckets: last=%+v three-hours-ago=%+v", hours[23], hours[20])
+		}
+		var total int64
+		for _, b := range hours {
+			total += b.Count
+		}
+		if total != 3 {
+			t.Fatalf("24h window must count 3 events, got %d", total)
+		}
+
+		days, err := svc.GetOccurrences(ctx, tidA, actorA, issueID, "14d")
+		if err != nil || len(days) != 14 {
+			t.Fatalf("14d: got %d buckets err=%v", len(days), err)
+		}
+		if days[13].Count != 3 || days[8].Count != 1 {
+			t.Fatalf("unexpected daily buckets: today=%+v five-days-ago=%+v", days[13], days[8])
+		}
+
+		if _, err := svc.GetOccurrences(ctx, tidA, actorA, issueID, "1y"); !errors.Is(err, issues.ErrInvalidInput) {
+			t.Fatalf("invalid range must be rejected, got %v", err)
+		}
+		if _, err := svc.GetOccurrences(ctx, tidB, actorB, issueID, "24h"); !errors.Is(err, issues.ErrNotFound) {
+			t.Fatalf("cross-tenant occurrences must be 404, got %v", err)
+		}
+	})
+}
+
+// markingDeminifier stands in for the source maps service in CTO #73: it marks
+// the payload so the test can prove the batch path calls it.
+type markingDeminifier struct{}
+
+func (markingDeminifier) DeminifyPayload(_ context.Context, _, _ string, payload json.RawMessage) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(payload, &m) != nil {
+		return payload
+	}
+	m["deminified"] = "yes"
+	out, err := json.Marshal(m)
+	if err != nil {
+		return payload
+	}
+	return out
 }

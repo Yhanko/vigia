@@ -179,6 +179,12 @@ func (s e2eAPIServer) GetOrganizationQuotas(w http.ResponseWriter, r *http.Reque
 func (s e2eAPIServer) ListProjectIssues(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.ProjectIDPath, _ api.ListProjectIssuesParams) {
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
 }
+func (s e2eAPIServer) ListProjectReleases(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.ProjectIDPath, _ api.ListProjectReleasesParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
+func (s e2eAPIServer) GetIssueOccurrences(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath, _ api.GetIssueOccurrencesParams) {
+	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
+}
 func (s e2eAPIServer) GetOrganizationIssue(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.IssueIDPath) {
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "issues not mounted in fase1 e2e")
 }

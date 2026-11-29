@@ -45,6 +45,10 @@ const (
 
 	TargetKindOrgOwnersEmail = "org_owners_email"
 	TargetKindPolicy         = "policy"
+	// TargetKindTeam notifies the active, verified members of a team, resolved
+	// at send time; if the team was deleted the rule falls back to the owners
+	// so the alert is never lost (CTO #72).
+	TargetKindTeam = "team"
 
 	SuppressionCooldown    = "cooldown"
 	SuppressionRateLimited = "rate_limited"
@@ -74,6 +78,7 @@ type AlertRule struct {
 	DigestMinutes        int32
 	TargetKind           string
 	NotificationPolicyID *string
+	TeamID               *string
 	Enabled              bool
 	CreatedBy            *string
 	CreatedAt            time.Time
@@ -94,6 +99,8 @@ type CreateRuleInput struct {
 	CooldownMinutes int32
 	DigestMinutes   int32
 	Enabled         *bool
+	// TeamID, when set, targets the team instead of the organization owners.
+	TeamID *string
 }
 
 // UpdateRuleInput holds fields for patching an existing alert rule.
@@ -109,6 +116,9 @@ type UpdateRuleInput struct {
 	CooldownMinutes *int32
 	DigestMinutes   *int32
 	Enabled         *bool
+	// TeamID switches the target to a team; ClearTeam switches back to the owners.
+	TeamID    *string
+	ClearTeam bool
 }
 
 // IssueEventEvalInput carries the facts of a newly persisted error issue event
@@ -393,9 +403,9 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	}
 
 	// 2. Resolve recipients dynamically at send time (business-defaults.md §4.1).
-	owners, oErr := qtx.ListActiveVerifiedOrgOwners(ctx, rRow.OrganizationID)
+	owners, oErr := s.resolveRecipientsTx(ctx, qtx, rRow)
 	if oErr != nil {
-		return sum, fmt.Errorf("list active verified org owners: %w", oErr)
+		return sum, oErr
 	}
 	if len(owners) == 0 {
 		if !bypassCooldown {
@@ -526,6 +536,57 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	}
 
 	return sum, nil
+}
+
+// recipient is a user resolved at send time to receive an alert by email.
+type recipient struct {
+	ID    pgtype.UUID
+	Email string
+}
+
+// resolveRecipientsTx returns who receives a rule's alert, resolved when the
+// alert fires (business-defaults.md §4.1). Team rules notify the team's
+// active, verified members; a team rule whose team was deleted falls back to
+// the organization owners, so the alert is never silently dropped (CTO #72).
+func (s *Service) resolveRecipientsTx(ctx context.Context, qtx *sqlcgen.Queries, rRow sqlcgen.AlertRule) ([]recipient, error) {
+	if rRow.TargetKind == TargetKindTeam && rRow.TeamID.Valid {
+		members, err := qtx.ListActiveVerifiedTeamMembers(ctx, sqlcgen.ListActiveVerifiedTeamMembersParams{
+			OrganizationID: rRow.OrganizationID,
+			TeamID:         rRow.TeamID,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list active verified team members: %w", err)
+		}
+		out := make([]recipient, 0, len(members))
+		for _, m := range members {
+			out = append(out, recipient{ID: m.ID, Email: m.Email})
+		}
+		return out, nil
+	}
+	if rRow.TargetKind == TargetKindTeam {
+		s.logger.Warn("alert rule targets a deleted team; falling back to organization owners", "rule_id", rRow.ID.String())
+	}
+	owners, err := qtx.ListActiveVerifiedOrgOwners(ctx, rRow.OrganizationID)
+	if err != nil {
+		return nil, fmt.Errorf("list active verified org owners: %w", err)
+	}
+	out := make([]recipient, 0, len(owners))
+	for _, o := range owners {
+		out = append(out, recipient{ID: o.ID, Email: o.Email})
+	}
+	return out, nil
+}
+
+// ensureTeamInOrg makes sure the team exists in the tenant (404 otherwise, so a
+// team of another organization is indistinguishable from a missing one).
+func ensureTeamInOrg(ctx context.Context, qtx *sqlcgen.Queries, orgUUID, teamUUID pgtype.UUID) error {
+	if _, err := qtx.GetTeamInOrg(ctx, sqlcgen.GetTeamInOrgParams{OrganizationID: orgUUID, ID: teamUUID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *Service) recordDispatchTx(
@@ -718,10 +779,24 @@ func (s *Service) CreateRule(ctx context.Context, tenantID database.TenantID, ac
 		envPtr = &e
 	}
 
+	targetKind := TargetKindOrgOwnersEmail
+	var teamUUID pgtype.UUID
+	if in.TeamID != nil && strings.TrimSpace(*in.TeamID) != "" {
+		if teamUUID, err = parseUUID(strings.TrimSpace(*in.TeamID)); err != nil {
+			return AlertRule{}, fmt.Errorf("%w: invalid team_id", ErrInvalidInput)
+		}
+		targetKind = TargetKindTeam
+	}
+
 	now := s.clk.Now().UTC()
 	var row sqlcgen.AlertRule
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		qtx := s.q.WithTx(tx)
+		if teamUUID.Valid {
+			if tErr := ensureTeamInOrg(ctx, qtx, orgUUID, teamUUID); tErr != nil {
+				return tErr
+			}
+		}
 		// Verify project belongs to this tenant (404 cross-tenant).
 		if _, pErr := qtx.GetProjectByID(ctx, sqlcgen.GetProjectByIDParams{
 			OrganizationID: orgUUID,
@@ -747,7 +822,8 @@ func (s *Service) CreateRule(ctx context.Context, tenantID database.TenantID, ac
 			WindowMinutes:   windowMins,
 			CooldownMinutes: cooldownMins,
 			DigestMinutes:   digestMins,
-			TargetKind:      TargetKindOrgOwnersEmail,
+			TargetKind:      targetKind,
+			TeamID:          teamUUID,
 			Enabled:         enabled,
 			CreatedBy:       actorUUID,
 			CreatedAt:       pgtype.Timestamptz{Time: now, Valid: true},
@@ -862,6 +938,25 @@ func (s *Service) UpdateRule(ctx context.Context, tenantID database.TenantID, ac
 		if in.Enabled != nil {
 			enabled = *in.Enabled
 		}
+		targetKind := cur.TargetKind
+		teamUUID := cur.TeamID
+		switch {
+		case in.ClearTeam:
+			if targetKind == TargetKindTeam {
+				targetKind = TargetKindOrgOwnersEmail
+			}
+			teamUUID = pgtype.UUID{}
+		case in.TeamID != nil && strings.TrimSpace(*in.TeamID) != "":
+			tu, pErr := parseUUID(strings.TrimSpace(*in.TeamID))
+			if pErr != nil {
+				return fmt.Errorf("%w: invalid team_id", ErrInvalidInput)
+			}
+			if tErr := ensureTeamInOrg(ctx, qtx, orgUUID, tu); tErr != nil {
+				return tErr
+			}
+			targetKind = TargetKindTeam
+			teamUUID = tu
+		}
 
 		var uErr error
 		updated, uErr = qtx.UpdateAlertRule(ctx, sqlcgen.UpdateAlertRuleParams{
@@ -877,6 +972,8 @@ func (s *Service) UpdateRule(ctx context.Context, tenantID database.TenantID, ac
 			DigestMinutes:   digestMins,
 			Enabled:         enabled,
 			UpdatedAt:       pgtype.Timestamptz{Time: now, Valid: true},
+			TargetKind:      targetKind,
+			TeamID:          teamUUID,
 		})
 		if uErr != nil {
 			return uErr
@@ -1155,6 +1252,10 @@ func mapAlertRule(r sqlcgen.AlertRule) AlertRule {
 		Enabled:         r.Enabled,
 		CreatedAt:       r.CreatedAt.Time.UTC(),
 		UpdatedAt:       r.UpdatedAt.Time.UTC(),
+	}
+	if r.TeamID.Valid {
+		t := r.TeamID.String()
+		out.TeamID = &t
 	}
 	if r.NotificationPolicyID.Valid {
 		s := r.NotificationPolicyID.String()

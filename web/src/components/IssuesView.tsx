@@ -16,6 +16,76 @@ export interface IssueItem {
   affectedUsersEstimate: number;
   lastEnvironment: string;
   lastRelease: string;
+  resolvedInRelease?: string;
+}
+
+export interface OccurrenceBucket {
+  start: string;
+  count: number;
+}
+
+export interface MemberOption {
+  userId: string;
+  name: string;
+  email: string;
+}
+
+// OccurrencesChart draws one bar per bucket. Plain SVG, no chart library; the
+// total is also given as text for screen readers (TASKS 2.8, §18.4).
+export function OccurrencesChart({
+  buckets,
+  range,
+}: {
+  buckets: OccurrenceBucket[];
+  range: "24h" | "14d";
+}) {
+  const max = Math.max(1, ...buckets.map((b) => b.count));
+  const total = buckets.reduce((sum, b) => sum + b.count, 0);
+  const width = 280;
+  const height = 64;
+  const barW = buckets.length > 0 ? width / buckets.length : width;
+  const label = (iso: string) => {
+    const d = new Date(iso);
+    return range === "24h"
+      ? d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" });
+  };
+  const period =
+    range === "24h" ? "nas últimas 24 horas" : "nos últimos 14 dias";
+  return (
+    <figure>
+      <svg
+        role="img"
+        aria-label={`${total} ocorrências ${period}`}
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-16 w-full"
+        preserveAspectRatio="none"
+      >
+        {buckets.map((b, i) => {
+          const h = (b.count / max) * (height - 4);
+          return (
+            <rect
+              key={b.start}
+              x={i * barW + 1}
+              y={height - h}
+              width={Math.max(barW - 2, 1)}
+              height={h}
+              className={b.count > 0 ? "fill-indigo-500" : "fill-slate-800"}
+            >
+              <title>{`${label(b.start)}: ${b.count}`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+      <figcaption className="mt-1 flex justify-between text-[10px] text-slate-500">
+        <span>{buckets[0] ? label(buckets[0].start) : ""}</span>
+        <span>{total} no período</span>
+        <span>
+          {buckets.length > 0 ? label(buckets[buckets.length - 1].start) : ""}
+        </span>
+      </figcaption>
+    </figure>
+  );
 }
 
 export interface IssueEventItem {
@@ -63,10 +133,22 @@ export function IssueDetailCard({
   issue,
   events,
   onAction,
+  occurrences,
+  range = "24h",
+  onRangeChange,
+  members = [],
+  onAssign,
+  onResolveInRelease,
 }: {
   issue: IssueItem;
   events: IssueEventItem[];
   onAction: (action: "resolve" | "ignore" | "unresolve" | "delete") => void;
+  occurrences?: OccurrenceBucket[];
+  range?: "24h" | "14d";
+  onRangeChange?: (range: "24h" | "14d") => void;
+  members?: MemberOption[];
+  onAssign?: (userId: string) => void;
+  onResolveInRelease?: (release: string) => void;
 }) {
   const latest = events[0];
   const frames =
@@ -93,6 +175,16 @@ export function IssueDetailCard({
           >
             Resolver
           </button>
+          {onResolveInRelease && issue.lastRelease && (
+            <button
+              type="button"
+              onClick={() => onResolveInRelease(issue.lastRelease)}
+              title="Só reabre se o erro voltar numa release mais recente"
+              className="rounded-lg bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+            >
+              Resolver na release {issue.lastRelease}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onAction("ignore")}
@@ -116,6 +208,66 @@ export function IssueDetailCard({
           </button>
         </div>
       </div>
+
+      {issue.resolvedInRelease && issue.status === "resolved" && (
+        <p className="text-xs text-emerald-300">
+          Resolvido na release {issue.resolvedInRelease}: só reabre se o erro
+          aparecer numa release mais recente.
+        </p>
+      )}
+
+      {onAssign && (
+        <div className="flex items-center gap-2 text-xs">
+          <label htmlFor="issue-assignee" className="text-slate-400">
+            Atribuído a
+          </label>
+          <select
+            id="issue-assignee"
+            value={issue.assignedTo ?? ""}
+            onChange={(e) => onAssign(e.target.value)}
+            className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+          >
+            <option value="">Ninguém</option>
+            {members.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {m.name || m.email}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {occurrences && (
+        <div className="rounded-lg bg-slate-950 p-3">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="text-slate-400">Ocorrências</span>
+            {onRangeChange && (
+              <div
+                className="flex gap-1"
+                role="group"
+                aria-label="Período do gráfico"
+              >
+                {(["24h", "14d"] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={range === r}
+                    onClick={() => onRangeChange(r)}
+                    className={
+                      range === r
+                        ? "rounded bg-indigo-600 px-2 py-0.5 text-white"
+                        : "rounded bg-slate-800 px-2 py-0.5 text-slate-300"
+                    }
+                  >
+                    {r === "24h" ? "24 horas" : "14 dias"}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <OccurrencesChart buckets={occurrences} range={range} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
         <div className="rounded-lg bg-slate-950 p-3">
@@ -237,6 +389,7 @@ export function IssuesView({
   const [status, setStatus] = useState("unresolved");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [range, setRange] = useState<"24h" | "14d">("24h");
 
   const issuesQ = useQuery({
     queryKey: ["issues", orgId, projectId, status, search],
@@ -251,39 +404,83 @@ export function IssuesView({
     enabled: Boolean(orgId && projectId),
   });
 
+  const items = issuesQ.data?.items ?? [];
+  // The first issue is shown when none is picked; queries and actions must
+  // follow what is shown, not only an explicit pick.
+  const selected = items.find((i) => i.id === selectedId) ?? items[0];
+  const activeId = selected?.id ?? null;
+
   const eventsQ = useQuery({
-    queryKey: ["issue-events", orgId, selectedId],
+    queryKey: ["issue-events", orgId, activeId],
     queryFn: () =>
       apiFetch<{ items: IssueEventItem[] }>(
-        `/api/v1/organizations/${orgId}/issues/${selectedId}/events`,
+        `/api/v1/organizations/${orgId}/issues/${activeId}/events`,
       ),
-    enabled: Boolean(orgId && selectedId),
+    enabled: Boolean(orgId && activeId),
+  });
+
+  const occurrencesQ = useQuery({
+    queryKey: ["issue-occurrences", orgId, activeId, range],
+    queryFn: () =>
+      apiFetch<{ range: string; buckets: OccurrenceBucket[] }>(
+        `/api/v1/organizations/${orgId}/issues/${activeId}/occurrences?range=${range}`,
+      ),
+    enabled: Boolean(orgId && activeId),
+  });
+
+  const membersQ = useQuery({
+    queryKey: ["members", orgId],
+    queryFn: () =>
+      apiFetch<{ items: Array<MemberOption & { status: string }> }>(
+        `/api/v1/organizations/${orgId}/members`,
+      ),
+    enabled: Boolean(orgId),
+  });
+  const activeMembers = (membersQ.data?.items ?? []).filter(
+    (m) => m.status === "active",
+  );
+
+  const refreshIssues = () => {
+    void qc.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+  };
+
+  const assignMut = useMutation({
+    mutationFn: (userId: string) =>
+      apiFetch(`/api/v1/organizations/${orgId}/issues/${activeId}/assign`, {
+        method: "POST",
+        body: JSON.stringify({ userId }),
+      }),
+    onSuccess: refreshIssues,
+  });
+
+  const resolveInReleaseMut = useMutation({
+    mutationFn: (release: string) =>
+      apiFetch(`/api/v1/organizations/${orgId}/issues/${activeId}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ inRelease: release }),
+      }),
+    onSuccess: refreshIssues,
   });
 
   const actionMut = useMutation({
     mutationFn: async (
       action: "resolve" | "ignore" | "unresolve" | "delete",
     ) => {
-      if (!selectedId) return;
+      if (!activeId) return;
       if (action === "delete") {
-        await apiFetch(`/api/v1/organizations/${orgId}/issues/${selectedId}`, {
+        await apiFetch(`/api/v1/organizations/${orgId}/issues/${activeId}`, {
           method: "DELETE",
         });
         setSelectedId(null);
         return;
       }
       await apiFetch(
-        `/api/v1/organizations/${orgId}/issues/${selectedId}/${action}`,
+        `/api/v1/organizations/${orgId}/issues/${activeId}/${action}`,
         { method: "POST" },
       );
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-    },
+    onSuccess: refreshIssues,
   });
-
-  const items = issuesQ.data?.items ?? [];
-  const selected = items.find((i) => i.id === selectedId) ?? items[0];
 
   return (
     <div className="space-y-4">
@@ -347,6 +544,14 @@ export function IssuesView({
               issue={selected}
               events={eventsQ.data?.items ?? []}
               onAction={(a) => actionMut.mutate(a)}
+              occurrences={occurrencesQ.data?.buckets}
+              range={range}
+              onRangeChange={setRange}
+              members={activeMembers}
+              onAssign={(userId) => assignMut.mutate(userId)}
+              onResolveInRelease={(release) =>
+                resolveInReleaseMut.mutate(release)
+              }
             />
           ) : (
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">

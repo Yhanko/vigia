@@ -217,10 +217,13 @@ func (s *Service) StoreChunk(ctx context.Context, tenantID database.TenantID, ex
 }
 
 // AssembleResult is returned by POST /api/0/organizations/{org}/artifactbundle/assemble/.
+// The Sentry assemble protocol always sends "missingChunks" (an empty array
+// when nothing is missing) and "detail" (null when there is none); sentry-cli
+// 3.x fails to parse the response if either field is absent (CTO #69).
 type AssembleResult struct {
 	State         string   `json:"state"`
-	Detail        string   `json:"detail,omitempty"`
-	MissingChunks []string `json:"missingChunks,omitempty"`
+	Detail        *string  `json:"detail"`
+	MissingChunks []string `json:"missingChunks"`
 }
 
 // RequestAssemble checks for missing chunks, creates/queries the bundle record,
@@ -272,9 +275,7 @@ func (s *Service) RequestAssemble(
 			ChecksumSha1:   checksumSHA1,
 		}); gErr == nil {
 			res.State = existing.Status
-			if existing.ErrorDetail != nil {
-				res.Detail = *existing.ErrorDetail
-			}
+			res.Detail = existing.ErrorDetail
 			return nil
 		}
 
@@ -339,7 +340,10 @@ func (s *Service) RequestAssemble(
 			Release:        strings.TrimSpace(release),
 		}); aErr != nil {
 			// Protocol returns HTTP 200 with {"state":"error","detail":...}; error is recorded on the bundle.
-			return AssembleResult{State: "error", Detail: aErr.Error()}, nil //nolint:nilerr // Sentry assemble protocol reports failure inside state=error
+			// The internal error stays in the bundle record and the logs; the client gets a generic detail.
+			s.logger.Warn("sourcemaps: inline bundle assembly failed", "error", aErr)
+			detail := "bundle assembly failed"
+			return AssembleResult{State: "error", Detail: &detail}, nil //nolint:nilerr // Sentry assemble protocol reports failure inside state=error
 		}
 		return AssembleResult{State: "ok"}, nil
 	}
