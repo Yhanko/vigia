@@ -464,19 +464,19 @@
   - [x] Permissões impostas no backend (a UI só reflecte); `pnpm audit` no CI *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.9 Compatibilidade, testes e go-live do MVP
-- [ ] **Matriz de compatibilidade automatizada** (`tests/contract/sentry/`): apps mínimas em containers com os SDKs oficiais (`@sentry/node`, `@sentry/browser`, `sentry-python`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`, `sentry-go`) enviam erros reais para o Vigia e os testes verificam issue criado, stack trace e agrupamento; corre no CI (nightly se for lento)
+- [x] **Matriz de compatibilidade automatizada** (`tests/contract/sentry/`): apps mínimas em containers com os SDKs oficiais (`@sentry/node`, `@sentry/browser`, `sentry-python`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`, `sentry-go`) enviam erros reais para o Vigia e os testes verificam issue criado, stack trace e agrupamento; corre no CI (nightly se for lento) *(`f2e1086`; workflow `sentry-sdk-matrix`, nightly às 02:17 UTC e a pedido)*
 - [x] Fixtures de envelopes reais gravados por SDK/versão para testes de regressão do parser *(2026-12-01: `@sentry/node` 8.0.0 e 11.22.0, `sentry-sdk` 2.0.0 e 3.0.2, `sentry-go` 0.27.0 e 0.50.0, gravados e anonimizados em `internal/modules/ingestion/testdata/sdk-envelopes`, com golden e `TestRecordedSDKEnvelopes`)*
 - [ ] Fixtures dos restantes SDKs da matriz (`@sentry/browser`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`), gravadas da mesma forma (precisam do Docker)
-- [ ] E2E: SDK envia erro → issue → regra "novo issue" → notificação por email, Telegram e WhatsApp (sandbox) → resolver → regressão → nova notificação
-- [ ] Load test da ingestão Sentry (rajadas de um SDK em loop de erros) com backpressure `429` + `X-Sentry-Rate-Limits` comprovado
-- [ ] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP)
+- [x] E2E: SDK envia erro → issue → regra "novo issue" → notificação por email, Telegram e WhatsApp (sandbox) → resolver → regressão → nova notificação *(`dda5b48`, verde no CI de `906fa6e`; encontrou e corrigiu os alertas que só iam para o email, `0aed77a`)*
+- [x] Load test da ingestão Sentry (rajadas de um SDK em loop de erros) com backpressure `429` + `X-Sentry-Rate-Limits` comprovado *(`dda5b48`, verde no CI de `906fa6e`)*
+- [x] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP) *(`docs/public/`, `d63cd3d`)*
 - [ ] **Go-live mínimo** (subconjunto da Fase 8, ADR-010):
   - [ ] **Branch protection** em `staging` e `main` activa (adiada da Fase 1 por decisão do CEO em 2026-11-27) — *acção manual 👔 no GitHub*
   - [ ] Servidor de produção com Docker Compose, TLS 1.2+ automático (Caddy/Traefik), firewall, BD e Redis sem portas públicas
-  - [ ] Graceful shutdown e resource limits (CPU/memória/processos) em todos os processos: `api`, `worker`, `scheduler`, `dispatcher` (§22)
+  - [x] Graceful shutdown e resource limits (CPU/memória/processos) em todos os processos: `api`, `worker`, `scheduler`, `dispatcher` (§22) *(`df6d833`; o `scheduler` não existe desde o ADR-004 (River); limites guardados por `tests/deploy`)*
   - [ ] Pipeline de deploy com imagem por SHA, staging com dados sintéticos e smoke test; rollback ensaiado
-  - [ ] Backups automáticos encriptados + **restore testado**
-  - [ ] `/metrics` e `/health/*` só na rede interna; monitorização mínima da ingestão, fila, dispatcher e entregas por canal
+  - [x] Backups automáticos encriptados + **restore testado** *(`f90b98c`; serviço `backup` com `age`, restore no teste de integração, verde no CI de `906fa6e`)*
+  - [x] `/metrics` e `/health/*` só na rede interna; monitorização mínima da ingestão, fila, dispatcher e entregas por canal *(`df6d833`; métricas na porta de administração 9090, nunca publicada; os alertas sobre elas entram com o canal de alerta externo)*
   - [ ] **Canal de alerta externo independente** para a própria plataforma (§14.3)
   - [x] Runbooks: API em baixo, BD em baixo, backlog da fila, falha de fornecedor de notificação, abuso de ingestão, compromisso de credencial, exposição de dados de tenant *(2026-12-01: `docs/runbooks/`; os comandos de rollback e do alerta externo entram com o ADR-010 e o canal de alerta externo)*
   - [x] Scan de imagem (Trivy) e SBOM *(2026-12-01: job `docker` do CI, Trivy 0.69.3 nas imagens `vigia` e `vigia-backup`, falha em HIGH/CRITICAL com correcção; SBOM CycloneDX como artefacto; aceitações em `.trivyignore`)*
