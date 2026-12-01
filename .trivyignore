@@ -1,0 +1,6 @@
+# Vulnerabilidades aceites no scan Trivy do CI (TASKS 2.9).
+# Uma entrada por linha (só o ID, com `exp:AAAA-MM-DD` para expirar), precedida
+# de um comentário com o motivo e quem aceitou. Sem motivo e sem expiração, a
+# entrada não é aceite na revisão. Exemplo:
+#   # não alcançável: o binário não usa o pacote X; aceite pelo CTO em 2026-12-01
+#   CVE-2099-0000 exp:2027-03-01

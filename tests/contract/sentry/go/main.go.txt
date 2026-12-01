@@ -1,0 +1,40 @@
+// Minimal sentry-go app for the Vigia SDK matrix (ADR-017 §3.10).
+// Stored as main.go.txt so the repository's own `go build ./...` and linters
+// never pick it up; run.sh copies it to main.go inside the container.
+package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/getsentry/sentry-go"
+)
+
+type MatrixAlpha struct{ order int }
+
+func (e *MatrixAlpha) Error() string { return fmt.Sprintf("order %d failed", e.order) }
+
+type MatrixBeta struct{}
+
+func (*MatrixBeta) Error() string { return "cart service unavailable" }
+
+func chargeCard(order int) error { return &MatrixAlpha{order: order} }
+func loadCart() error            { return &MatrixBeta{} }
+
+func main() {
+	if err := sentry.Init(sentry.ClientOptions{
+		Dsn: os.Getenv("SENTRY_DSN"), Environment: "production", Release: "matrix-go@1.0.0",
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	sentry.CaptureException(chargeCard(1001))
+	sentry.CaptureException(chargeCard(1002)) // same error, other line: must group
+	sentry.CaptureException(loadCart())
+	if !sentry.Flush(10 * time.Second) {
+		fmt.Fprintln(os.Stderr, "flush timed out")
+		os.Exit(1)
+	}
+	fmt.Println("MATRIX-SENT")
+}

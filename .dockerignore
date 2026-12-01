@@ -8,6 +8,7 @@
 !cmd/
 !internal/
 !migrations/
+!infrastructure/docker/backup/
 
 # Mesmo dentro das pastas permitidas, nunca enviar:
 **/.env

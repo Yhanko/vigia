@@ -207,3 +207,35 @@ func TestLoadFromFailFastOutsideDevelopment(t *testing.T) {
 		}
 	})
 }
+
+func TestShutdownTimings(t *testing.T) {
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+
+	dev, err := LoadFrom(env(map[string]string{}))
+	if err != nil {
+		t.Fatalf("dev defaults: %v", err)
+	}
+	if dev.ShutdownDrainDelay != 0 || dev.APIShutdownTimeout != 10*time.Second {
+		t.Fatalf("dev drain=%s timeout=%s, want 0 and 10s", dev.ShutdownDrainDelay, dev.APIShutdownTimeout)
+	}
+
+	custom, err := LoadFrom(env(map[string]string{"SHUTDOWN_DRAIN_DELAY": "2s", "API_SHUTDOWN_TIMEOUT": "8s"}))
+	if err != nil {
+		t.Fatalf("custom: %v", err)
+	}
+	if custom.ShutdownDrainDelay != 2*time.Second || custom.APIShutdownTimeout != 8*time.Second {
+		t.Fatalf("custom drain=%s timeout=%s", custom.ShutdownDrainDelay, custom.APIShutdownTimeout)
+	}
+
+	for name, m := range map[string]map[string]string{
+		"negative drain":        {"SHUTDOWN_DRAIN_DELAY": "-1s"},
+		"zero timeout":          {"API_SHUTDOWN_TIMEOUT": "0s"},
+		"over the grace budget": {"SHUTDOWN_DRAIN_DELAY": "5s", "API_SHUTDOWN_TIMEOUT": "10s"},
+	} {
+		if _, err := LoadFrom(env(m)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

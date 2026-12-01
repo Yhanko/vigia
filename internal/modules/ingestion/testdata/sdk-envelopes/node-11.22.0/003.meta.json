@@ -1,0 +1,8 @@
+{
+  "path": "/api/42/envelope/",
+  "content_encoding": "",
+  "user_agent": "sentry.javascript.node/11.22.0",
+  "item_types": [
+    "event"
+  ]
+}

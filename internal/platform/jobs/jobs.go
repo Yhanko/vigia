@@ -16,6 +16,8 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
+
+	"github.com/Yhanko/vigia/internal/platform/metrics"
 )
 
 // Queue names and initial concurrency/attempt limits from ADR-004 §3.2.
@@ -234,4 +236,43 @@ func (b *BackpressureChecker) IsOverloaded(ctx context.Context) (bool, QueueStat
 
 func (b *BackpressureChecker) overloaded(st QueueStats) bool {
 	return st.Available > b.maxAvail || st.OldestAge > b.maxAge
+}
+
+// QueueSnapshotter reads River queue depth for the platform's /metrics
+// (README §14.1 "Fila"). river_job carries no tenant data in these columns,
+// so the aggregate is safe to expose on the internal admin listener.
+type QueueSnapshotter struct {
+	Pool *pgxpool.Pool
+}
+
+// QueueSnapshot returns job counts per (queue, state) for the non-terminal
+// states plus discarded (the DLQ), and the age of the oldest available job.
+func (s QueueSnapshotter) QueueSnapshot(ctx context.Context) ([]metrics.QueueSample, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT queue,
+		       state::text,
+		       count(*),
+		       COALESCE(EXTRACT(EPOCH FROM now() - min(scheduled_at)), 0)::float8
+		FROM public.river_job
+		WHERE state IN ('available', 'running', 'retryable', 'scheduled', 'discarded')
+		GROUP BY queue, state
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("jobs: queue snapshot: %w", err)
+	}
+	defer rows.Close()
+
+	var out []metrics.QueueSample
+	for rows.Next() {
+		var smp metrics.QueueSample
+		var ageSeconds float64
+		if err := rows.Scan(&smp.Queue, &smp.State, &smp.Count, &ageSeconds); err != nil {
+			return nil, fmt.Errorf("jobs: scan queue snapshot: %w", err)
+		}
+		if ageSeconds > 0 {
+			smp.OldestAge = time.Duration(ageSeconds * float64(time.Second))
+		}
+		out = append(out, smp)
+	}
+	return out, rows.Err()
 }

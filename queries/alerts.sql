@@ -234,3 +234,15 @@ WHERE e.organization_id = $1
 GROUP BY e.issue_id
 HAVING count(*) >= sqlc.arg(threshold)::bigint
 ORDER BY event_count DESC, e.issue_id ASC;
+
+-- name: ListActiveDestinationsForUser :many
+-- Destinations an alert recipient registered (Telegram chat, verified
+-- WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
+-- 'pending_verification' never receives alerts (ADR-018 §3.4).
+SELECT id, channel
+FROM notification_destinations
+WHERE organization_id = $1
+  AND owner_user_id = $2
+  AND status = 'active'
+ORDER BY created_at ASC, id ASC
+LIMIT 20;

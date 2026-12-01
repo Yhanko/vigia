@@ -72,7 +72,9 @@ jobs:
   integration:
     name: integration (testcontainers, -race)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Includes the 2.9 E2E, the ingestion backpressure test and the backup
+    # image build + restore.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,6 +116,36 @@ jobs:
         run: docker buildx build --target test .
       - name: build da imagem runtime
         run: docker buildx build --target runtime -t vigia:ci --load .
+      - name: build da imagem de backup
+        run: docker buildx build --target runtime -f infrastructure/docker/backup/Dockerfile -t vigia-backup:ci --load .
+      # Trivy 0.69.3: última versão limpa antes do compromisso da cadeia de
+      # fornecimento (GHSA-69fq-xp46-6x23 / CVE-2026-33634; 0.69.4-0.69.6
+      # foram maliciosas). Nunca usar "latest" nem a trivy-action por tag.
+      # Falha em HIGH/CRITICAL com correcção disponível (TASKS 2.9).
+      - name: scan de imagens (Trivy)
+        run: |
+          mkdir -p sbom
+          for img in vigia:ci vigia-backup:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v "$PWD/.trivyignore:/.trivyignore:ro" \
+              aquasec/trivy:0.69.3 image --quiet --no-progress \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /.trivyignore --exit-code 1 "$img"
+          done
+      - name: SBOM (CycloneDX)
+        run: |
+          for img in vigia:ci vigia-backup:ci; do
+            name="${img%%:*}"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v "$PWD/sbom:/out" --user "$(id -u):$(id -g)" \
+              aquasec/trivy:0.69.3 image --quiet --no-progress \
+              --format cyclonedx --output "/out/$name.cdx.json" "$img"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom/
+          retention-days: 90
       - name: compose válido
         run: |
           mkdir -p secrets
@@ -121,6 +153,8 @@ jobs:
             openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
+          echo "age1ci0placeholder0for0compose0config0only" > "secrets/backup_age_recipient.txt"
+          docker compose --profile backup config --quiet
           docker compose config --quiet
 
   web:

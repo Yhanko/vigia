@@ -1,5 +1,5 @@
 // Package httpserver assembles the public HTTP API router, the internal admin
-// operational router (/health/live, /health/ready, future /metrics), middleware
+// operational router (/health/live, /health/ready, /metrics), middleware
 // stacks, and JSON error conventions (README §§9, 11.5, 14.2).
 package httpserver
 
@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -51,16 +52,35 @@ type Options struct {
 	// MountIntegrations optionally mounts provider-namespaced inbound webhook
 	// routes under /integrations/{channel}/{provider}/... (ADR-020 §3.6).
 	MountIntegrations func(r chi.Router)
+	// Metrics optionally records request count and latency per route template.
+	// It wraps every route, so the public router itself never serves /metrics.
+	Metrics func(http.Handler) http.Handler
 }
 
 // AdminOptions configures the internal operational listener (ADMIN_PORT),
-// exposing /health/live, /health/ready, and future /metrics (README §9.3).
+// exposing /health/live, /health/ready and /metrics (README §9.3). This
+// listener is never published by the reverse proxy (threat model §1.1).
 type AdminOptions struct {
 	Port            int
 	Logger          *slog.Logger
 	HSTS            bool
 	ReadinessChecks []ReadinessCheck
+	// Metrics serves the Prometheus registry on /metrics when set.
+	Metrics http.Handler
+	// Drain, when set and started, makes /health/ready answer 503 so the
+	// reverse proxy stops sending new traffic before the listener closes.
+	Drain *Drain
 }
+
+// Drain is the shared "shutting down" flag between the shutdown sequence and
+// the readiness probe (graceful shutdown, README §22).
+type Drain struct{ draining atomic.Bool }
+
+// Start marks the process as draining; it is idempotent.
+func (d *Drain) Start() { d.draining.Store(true) }
+
+// Draining reports whether Start was called.
+func (d *Drain) Draining() bool { return d != nil && d.draining.Load() }
 
 // NewHandler constructs the public chi router with /api/v1 routes.
 // Operational endpoints (/health/*) are intentionally NOT mounted here.
@@ -71,6 +91,9 @@ func NewHandler(opts Options) http.Handler {
 	// response (including a recovered panic) carries them; the recoverer then
 	// wraps everything that can fail after that.
 	r.Use(RequestIDMiddleware)
+	if opts.Metrics != nil {
+		r.Use(opts.Metrics)
+	}
 	r.Use(SecurityHeadersMiddleware(opts.HSTS))
 	r.Use(RecovererMiddleware(opts.Logger))
 	r.Use(RequestLoggerMiddleware(opts.Logger))
@@ -145,7 +168,15 @@ func NewAdminHandler(opts AdminOptions) http.Handler {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
+	if opts.Metrics != nil {
+		r.Method(http.MethodGet, "/metrics", opts.Metrics)
+	}
+
 	r.Get("/health/ready", func(w http.ResponseWriter, req *http.Request) {
+		if opts.Drain.Draining() {
+			WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "draining"})
+			return
+		}
 		ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
 		defer cancel()
 

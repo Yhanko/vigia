@@ -119,6 +119,10 @@ type Querier interface {
 	// Every query MUST run inside database.WithTenantTx(ctx, pool, tenantID, ...).
 	InsertTenantAuditLog(ctx context.Context, arg InsertTenantAuditLogParams) error
 	InvalidateUserTokensByKind(ctx context.Context, arg InvalidateUserTokensByKindParams) error
+	// Destinations an alert recipient registered (Telegram chat, verified
+	// WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
+	// 'pending_verification' never receives alerts (ADR-018 §3.4).
+	ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error)
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
 	ListActiveVerifiedOrgOwners(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgOwnersRow, error)
 	ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error)
