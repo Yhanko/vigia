@@ -1,0 +1,8 @@
+{
+  "path": "/api/42/envelope/",
+  "content_encoding": "gzip",
+  "user_agent": "sentry.python/3.0.2",
+  "item_types": [
+    "event"
+  ]
+}

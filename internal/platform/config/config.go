@@ -25,6 +25,14 @@ const (
 	MaxDatabaseStatementTimeout           = 5 * time.Minute
 )
 
+// Graceful shutdown of the api (README §22). compose.yaml gives the api a
+// 15 s stop_grace_period; the drain window plus the request timeout must end
+// before Docker sends SIGKILL, with a 2 s margin for the admin listener.
+const (
+	defaultShutdownDrainDelay = 3 * time.Second
+	maxAPIShutdownBudget      = 13 * time.Second
+)
+
 // Secret holds a sensitive string value that redacts itself when formatted or logged.
 type Secret string
 
@@ -74,13 +82,19 @@ type Config struct {
 	IngestMaxBatchItems   int
 	QueryMaxRangeDays     int
 
-	EmailProvider              string
-	EmailEventsProvider        string
-	TelegramProvider           string
-	WhatsAppProvider           string
-	ArtifactStore              string
-	MFARequiredForPrivileged   bool
-	WorkerShutdownTimeout      time.Duration
+	EmailProvider            string
+	EmailEventsProvider      string
+	TelegramProvider         string
+	WhatsAppProvider         string
+	ArtifactStore            string
+	MFARequiredForPrivileged bool
+	WorkerShutdownTimeout    time.Duration
+	// APIShutdownTimeout bounds in-flight HTTP requests after the listeners
+	// stop accepting; ShutdownDrainDelay is the readiness-503 window before
+	// that (README §22). Their sum must stay below the container's
+	// stop_grace_period (15 s for the api in compose.yaml).
+	APIShutdownTimeout         time.Duration
+	ShutdownDrainDelay         time.Duration
 	IngestPublicURL            string
 	IngestAdvertiseUnsupported bool
 	VAPIDPublicKey             string
@@ -115,6 +129,8 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		WhatsAppProvider:           "none",
 		ArtifactStore:              "disk",
 		WorkerShutdownTimeout:      30 * time.Second,
+		APIShutdownTimeout:         10 * time.Second,
+		ShutdownDrainDelay:         0,
 		IngestAdvertiseUnsupported: true,
 	}
 
@@ -306,6 +322,29 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("invalid WORKER_SHUTDOWN_TIMEOUT %q: must be positive duration", v)
 		}
 		cfg.WorkerShutdownTimeout = d
+	}
+	if v := strings.TrimSpace(getenv("API_SHUTDOWN_TIMEOUT")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return Config{}, fmt.Errorf("invalid API_SHUTDOWN_TIMEOUT %q: must be positive duration", v)
+		}
+		cfg.APIShutdownTimeout = d
+	}
+	// Outside development a proxy health-checks /health/ready, so keep serving
+	// for a few seconds after flipping it to 503.
+	if cfg.AppEnv != "development" {
+		cfg.ShutdownDrainDelay = defaultShutdownDrainDelay
+	}
+	if v := strings.TrimSpace(getenv("SHUTDOWN_DRAIN_DELAY")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			return Config{}, fmt.Errorf("invalid SHUTDOWN_DRAIN_DELAY %q: must be a non-negative duration", v)
+		}
+		cfg.ShutdownDrainDelay = d
+	}
+	if cfg.ShutdownDrainDelay+cfg.APIShutdownTimeout > maxAPIShutdownBudget {
+		return Config{}, fmt.Errorf("SHUTDOWN_DRAIN_DELAY + API_SHUTDOWN_TIMEOUT (%s) must not exceed %s (the api stop_grace_period minus a margin)",
+			cfg.ShutdownDrainDelay+cfg.APIShutdownTimeout, maxAPIShutdownBudget)
 	}
 	if v := strings.TrimSpace(getenv("INGEST_PUBLIC_URL")); v != "" {
 		cfg.IngestPublicURL = strings.TrimRight(v, "/")

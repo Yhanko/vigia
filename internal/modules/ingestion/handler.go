@@ -93,6 +93,34 @@ type Metrics struct {
 	EventsDeduped  atomic.Int64
 	EventsFiltered atomic.Int64
 	droppedByType  sync.Map // map[string]*atomic.Int64
+	limitedReason  sync.Map // map[string]*atomic.Int64
+}
+
+// IncRateLimited counts one 429 answer by reason (backpressure,
+// rate_limited, quota_exceeded).
+func (m *Metrics) IncRateLimited(reason string) {
+	if m == nil {
+		return
+	}
+	v, _ := m.limitedReason.LoadOrStore(reason, &atomic.Int64{})
+	v.(*atomic.Int64).Add(1)
+}
+
+// RangeRateLimited calls fn for every rate-limit reason seen so far.
+func (m *Metrics) RangeRateLimited(fn func(reason string, n int64)) {
+	rangeCounters(&m.limitedReason, fn)
+}
+
+// RangeDropped calls fn for every dropped Sentry item type seen so far.
+func (m *Metrics) RangeDropped(fn func(itemType string, n int64)) {
+	rangeCounters(&m.droppedByType, fn)
+}
+
+func rangeCounters(sm *sync.Map, fn func(string, int64)) {
+	sm.Range(func(k, v any) bool {
+		fn(k.(string), v.(*atomic.Int64).Load())
+		return true
+	})
 }
 
 // IncDropped increments sentry_items_dropped_total{type=<itemType>}.
@@ -100,8 +128,27 @@ func (m *Metrics) IncDropped(itemType string, n int64) {
 	if m == nil || n <= 0 {
 		return
 	}
-	v, _ := m.droppedByType.LoadOrStore(itemType, &atomic.Int64{})
+	v, _ := m.droppedByType.LoadOrStore(boundedItemType(itemType), &atomic.Int64{})
 	v.(*atomic.Int64).Add(n)
+}
+
+// knownDroppedItemTypes lists the Sentry envelope item types the MVP accepts
+// and discards (ADR-017 §3.5). The type comes from the client, so anything
+// else is counted as "other": an attacker sending random item types must not
+// grow this map (memory) or the metric's label set (cardinality).
+var knownDroppedItemTypes = map[string]struct{}{
+	"transaction": {}, "session": {}, "sessions": {}, "attachment": {},
+	"client_report": {}, "profile": {}, "profile_chunk": {}, "replay_event": {},
+	"replay_recording": {}, "replay_video": {}, "check_in": {}, "user_report": {},
+	"feedback": {}, "span": {}, "statsd": {}, "metric_buckets": {}, "log": {},
+	"otel_log": {},
+}
+
+func boundedItemType(t string) string {
+	if _, ok := knownDroppedItemTypes[t]; ok {
+		return t
+	}
+	return "other"
 }
 
 // DroppedCount returns the dropped count for a specific Sentry item type.
@@ -109,7 +156,7 @@ func (m *Metrics) DroppedCount(itemType string) int64 {
 	if m == nil {
 		return 0
 	}
-	v, ok := m.droppedByType.Load(itemType)
+	v, ok := m.droppedByType.Load(boundedItemType(itemType))
 	if !ok {
 		return 0
 	}
@@ -364,7 +411,7 @@ func (h *Handler) processEvents(
 		if bpErr != nil {
 			h.logger.Warn("backpressure check failed", "error", bpErr)
 		} else if overloaded {
-			writeSentryRateLimit(w, 60, "", "organization", "backpressure")
+			h.writeRateLimit(w, 60, "", "organization", "backpressure")
 			return
 		}
 	}
@@ -391,7 +438,7 @@ func (h *Handler) processEvents(
 		}
 		if !resKey.Allowed {
 			sec := maxInt(1, int(resKey.RetryAfter.Seconds()))
-			writeSentryRateLimit(w, sec, "error;default", "key", "rate_limited")
+			h.writeRateLimit(w, sec, "error;default", "key", "rate_limited")
 			return
 		}
 		resOrg, rErr := h.limiter.Allow(ctx, "ingest:org:"+dsn.OrganizationID, orgRPM, time.Minute)
@@ -402,7 +449,7 @@ func (h *Handler) processEvents(
 		}
 		if !resOrg.Allowed {
 			sec := maxInt(1, int(resOrg.RetryAfter.Seconds()))
-			writeSentryRateLimit(w, sec, "error;default", "organization", "rate_limited")
+			h.writeRateLimit(w, sec, "error;default", "organization", "rate_limited")
 			return
 		}
 	}
@@ -475,7 +522,7 @@ func (h *Handler) processEvents(
 			if !dec.Allowed {
 				releaseDedup()
 				sec := maxInt(1, int(dec.RetryAfter.Seconds()))
-				writeSentryRateLimit(w, sec, "error;default", "organization", "quota_exceeded")
+				h.writeRateLimit(w, sec, "error;default", "organization", "quota_exceeded")
 				return
 			}
 		}
@@ -591,6 +638,13 @@ func writeSentryError(w http.ResponseWriter, status int, detail string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"detail": detail})
+}
+
+// writeRateLimit answers 429 + X-Sentry-Rate-Limits and counts the rejection
+// by reason, so operators can tell backpressure from tenant quota (README §14.1).
+func (h *Handler) writeRateLimit(w http.ResponseWriter, retryAfterSeconds int, categories, scope, reason string) {
+	h.metrics.IncRateLimited(reason)
+	writeSentryRateLimit(w, retryAfterSeconds, categories, scope, reason)
 }
 
 func writeSentryRateLimit(w http.ResponseWriter, retryAfterSeconds int, categories, scope, reason string) {

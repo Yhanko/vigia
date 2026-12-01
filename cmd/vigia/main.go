@@ -40,6 +40,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/mailer"
+	"github.com/Yhanko/vigia/internal/platform/metrics"
 	"github.com/Yhanko/vigia/internal/platform/objectstore"
 	"github.com/Yhanko/vigia/internal/platform/objectstore/disk"
 	"github.com/Yhanko/vigia/internal/platform/queue"
@@ -128,6 +129,7 @@ func runAPI() error {
 		return err
 	}
 	slog.SetDefault(logger)
+	reg := metrics.NewRegistry("api", version)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -176,6 +178,9 @@ func runAPI() error {
 			Name:  "postgres",
 			Check: func(c context.Context) error { return pool.Ping(c) },
 		})
+		// The api owns the queue snapshot: it must stay visible when the
+		// worker is down, which is exactly when the backlog grows.
+		reg.MustRegister(metrics.PoolCollector(pool), metrics.QueueCollector(jobs.QueueSnapshotter{Pool: pool}))
 	} else {
 		logger.Warn("DATABASE_URL not set; running without database connection")
 	}
@@ -490,12 +495,16 @@ func runAPI() error {
 		}
 
 		if credSvc != nil {
+			ingestMetrics := &ingestion.Metrics{}
+			ingestEnqueuer := ingestion.NewBatchingRiverEnqueuer(riverInsertClient)
+			reg.MustRegister(ingestionCollector{m: ingestMetrics, enqueuer: ingestEnqueuer})
 			ingestHandler, err := ingestion.NewHandler(ingestion.HandlerOptions{
 				DSNAuth:              credSvc,
 				Quotas:               quotaSvc,
 				Limiter:              limiter,
 				Redis:                rdb,
-				Enqueuer:             ingestion.NewBatchingRiverEnqueuer(riverInsertClient),
+				Metrics:              ingestMetrics,
+				Enqueuer:             ingestEnqueuer,
 				Backpressure:         jobs.NewBackpressureChecker(pool, jobs.QueueIngest),
 				AdvertiseUnsupported: cfg.IngestAdvertiseUnsupported,
 				Clock:                clk,
@@ -606,12 +615,16 @@ func runAPI() error {
 		APIServer:         composedAPI,
 		MountIngestion:    mountIngestion,
 		MountIntegrations: mountIntegrations,
+		Metrics:           reg.HTTPMiddleware(),
 	})
+	drain := &httpserver.Drain{}
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
 		Port:            cfg.AdminPort,
 		Logger:          logger,
 		HSTS:            cfg.AppEnv == "production",
 		ReadinessChecks: checks,
+		Metrics:         reg.Handler(),
+		Drain:           drain,
 	})
 
 	errCh := make(chan error, 2)
@@ -634,15 +647,24 @@ func runAPI() error {
 		runErr = err
 		logger.Error("server failed, shutting down both listeners", "error", err)
 	case <-ctx.Done():
-		logger.Info("shutting down API and admin listeners")
+		logger.Info("shutting down API and admin listeners",
+			"drain_delay", cfg.ShutdownDrainDelay, "timeout", cfg.APIShutdownTimeout)
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	shutdownErr := errors.Join(
-		srv.Shutdown(shutdownCtx),
-		adminSrv.Shutdown(shutdownCtx),
-	)
+	// A second SIGTERM/SIGINT during the drain skips the remaining wait.
+	stop()
+	secondSignal, stopSecond := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSecond()
+	shutdownErr := httpserver.ShutdownPlan{
+		Drain:      drain,
+		DrainDelay: cfg.ShutdownDrainDelay,
+		Timeout:    cfg.APIShutdownTimeout,
+		Public:     []*http.Server{srv},
+		Admin:      adminSrv,
+	}.Run(secondSignal)
+	if shutdownErr == nil {
+		logger.Info("API stopped cleanly")
+	}
 	return errors.Join(runErr, shutdownErr)
 }
 
@@ -1360,6 +1382,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		return err
 	}
 	slog.SetDefault(logger)
+	reg := metrics.NewRegistry(string(role), version)
 
 	if cfg.DatabaseURL == "" {
 		return fmt.Errorf("%s: DATABASE_URL is required", serviceName)
@@ -1380,6 +1403,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		return err
 	}
 	defer pool.Close()
+	reg.MustRegister(metrics.PoolCollector(pool))
 
 	if err := enforceRuntimeDBRole(cfg.AppEnv, database.VerifyNonPrivilegedRole(ctx, pool), logger); err != nil {
 		return err
@@ -1540,15 +1564,18 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			msgQuota = whatsAppMessageQuota{svc: quotaSvc}
 		}
 
+		deliveries := newDeliveryMetrics()
+		reg.MustRegister(deliveries.collectors()...)
 		disp, dErr := notifications.NewDispatcher(notifications.DispatcherConfig{
-			Pool:    pool,
-			Senders: senders,
-			Health:  healthMon,
-			Quota:   msgQuota,
-			Cipher:  notifCipher,
-			AppURL:  cfg.AppURL,
-			Clock:   clock.System{},
-			Logger:  logger,
+			Pool:     pool,
+			Senders:  senders,
+			Health:   healthMon,
+			Quota:    msgQuota,
+			Cipher:   notifCipher,
+			AppURL:   cfg.AppURL,
+			Clock:    clock.System{},
+			Logger:   logger,
+			Observer: deliveries,
 		})
 		if dErr != nil {
 			return dErr
@@ -1566,31 +1593,95 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 	}
 
-	var metrics jobs.Metrics
+	var jobMetrics jobs.Metrics
+	reg.MustRegister(jobsCollector{role: string(role), m: &jobMetrics})
 	client, err := jobs.NewClient(jobs.ClientOptions{
 		Pool:         pool,
 		Role:         role,
 		Workers:      workers,
 		PeriodicJobs: periodicJobs,
 		Logger:       logger,
-		Metrics:      &metrics,
+		Metrics:      &jobMetrics,
 	})
 	if err != nil {
 		return err
 	}
+
+	// Internal admin listener: health for the container HEALTHCHECK and
+	// /metrics for monitoring; never published (README §9.3, §14.1).
+	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
+		Port:   cfg.AdminPort,
+		Logger: logger,
+		ReadinessChecks: []httpserver.ReadinessCheck{{
+			Name:  "postgres",
+			Check: func(c context.Context) error { return pool.Ping(c) },
+		}},
+		Metrics: reg.Handler(),
+	})
+	adminErr := make(chan error, 1)
+	go func() {
+		logger.Info("admin server listening", "addr", adminSrv.Addr)
+		if err := adminSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			adminErr <- fmt.Errorf("%s admin server: %w", serviceName, err)
+		}
+	}()
+
 	if err := client.Start(ctx); err != nil {
 		return fmt.Errorf("%s start river: %w", serviceName, err)
 	}
 	logger.Info("river processor started", "role", string(role))
 
-	<-ctx.Done()
-	logger.Info("shutting down river processor", "role", string(role), "timeout", cfg.WorkerShutdownTimeout)
-	stopCtx, cancel := context.WithTimeout(context.Background(), cfg.WorkerShutdownTimeout)
-	defer cancel()
-	if err := client.Stop(stopCtx); err != nil {
-		return fmt.Errorf("%s graceful stop: %w", serviceName, err)
+	var runErr error
+	select {
+	case <-ctx.Done():
+	case runErr = <-adminErr:
+		logger.Error("admin server failed, stopping river processor", "error", runErr)
 	}
-	logger.Info("river processor stopped cleanly", "role", string(role), "completed", metrics.Completed.Load(), "failed", metrics.Failed.Load())
+	stopErr := stopRiverGracefully(client, cfg.WorkerShutdownTimeout, logger, role)
+	adminCtx, adminCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer adminCancel()
+	if err := adminSrv.Shutdown(adminCtx); err != nil {
+		stopErr = errors.Join(stopErr, fmt.Errorf("%s admin shutdown: %w", serviceName, err))
+	}
+	if stopErr == nil && runErr == nil {
+		logger.Info("river processor stopped cleanly", "role", string(role),
+			"completed", jobMetrics.Completed.Load(), "failed", jobMetrics.Failed.Load())
+	}
+	return errors.Join(runErr, stopErr)
+}
+
+// riverStopper is the part of the River client the shutdown sequence uses.
+type riverStopper interface {
+	Stop(ctx context.Context) error
+	StopAndCancel(ctx context.Context) error
+}
+
+// riverCancelGrace bounds the second phase of the River shutdown: after the
+// soft timeout, running jobs get their context cancelled and this long to
+// return. Cancelled jobs are retried by another process (at-least-once,
+// ADR-004), so cutting them is safe; SIGKILL mid-transaction is not.
+const riverCancelGrace = 3 * time.Second
+
+// stopRiverGracefully stops fetching new jobs and waits for running ones up to
+// timeout; if they are still running it cancels them (README §22). The
+// compose stop_grace_period (35 s) covers timeout (30 s) + riverCancelGrace.
+func stopRiverGracefully(client riverStopper, timeout time.Duration, logger *slog.Logger, role jobs.Role) error {
+	logger.Info("shutting down river processor", "role", string(role), "timeout", timeout)
+	softCtx, softCancel := context.WithTimeout(context.Background(), timeout)
+	defer softCancel()
+	err := client.Stop(softCtx)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("river graceful stop: %w", err)
+	}
+	logger.Warn("river jobs still running after the shutdown timeout; cancelling them", "role", string(role))
+	hardCtx, hardCancel := context.WithTimeout(context.Background(), riverCancelGrace)
+	defer hardCancel()
+	if err := client.StopAndCancel(hardCtx); err != nil {
+		return fmt.Errorf("river stop and cancel: %w", err)
+	}
 	return nil
 }
 

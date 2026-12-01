@@ -107,6 +107,18 @@ func NormalizeEvent(
 		}
 	}
 
+	// The protocol also allows "exception" and "threads" as a bare list, and
+	// sentry-go sends exceptions that way. Canonicalize to {"values": [...]}
+	// first, so the inbound filters, the limits below, redaction, source maps,
+	// grouping and the UI all see one shape (without this every Go error
+	// became "Untitled Error" in a single issue, and its frames escaped the
+	// 250-frame limit).
+	for _, key := range []string{"exception", "threads"} {
+		if list, ok := out[key].([]any); ok {
+			out[key] = map[string]any{"values": list}
+		}
+	}
+
 	// Inbound filters check BEFORE normalization/quota (ADR-009 §3.2, ADR-017).
 	if matchesInboundFilters(out, filters, httpUserAgent) {
 		return NormalizedEvent{}, true, nil

@@ -48,6 +48,32 @@ type Dispatcher struct {
 	sendTimeout time.Duration
 	clk         clock.Clock
 	logger      *slog.Logger
+	observer    DeliveryObserver
+}
+
+// DeliveryOutcome is the bounded result of one delivery attempt.
+type DeliveryOutcome string
+
+// Delivery outcomes reported to a DeliveryObserver.
+const (
+	OutcomeSent       DeliveryOutcome = "sent"
+	OutcomeRetry      DeliveryOutcome = "retry"
+	OutcomeFailed     DeliveryOutcome = "failed"
+	OutcomeSuppressed DeliveryOutcome = "suppressed"
+)
+
+// DeliveryObserver is told about every delivery attempt, so the platform can
+// monitor deliveries per channel without the dispatcher knowing about
+// Prometheus (README §14.1 "Notificações"). Implementations must be fast and
+// must not block: they run on the delivery path.
+type DeliveryObserver interface {
+	ObserveDelivery(channel port.Channel, outcome DeliveryOutcome, providerLatency time.Duration)
+}
+
+func (d *Dispatcher) observe(channel port.Channel, outcome DeliveryOutcome, latency time.Duration) {
+	if d.observer != nil {
+		d.observer.ObserveDelivery(channel, outcome, latency)
+	}
 }
 
 // MessageQuota is the monthly message quota for channels whose adapter
@@ -74,6 +100,8 @@ type DispatcherConfig struct {
 	SendTimeout time.Duration
 	Clock       clock.Clock
 	Logger      *slog.Logger
+	// Observer is optional; nil disables delivery metrics.
+	Observer DeliveryObserver
 }
 
 // NewDispatcher constructs a notification Dispatcher.
@@ -115,6 +143,7 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 		sendTimeout: timeout,
 		clk:         clk,
 		logger:      logger,
+		observer:    cfg.Observer,
 	}, nil
 }
 
@@ -153,6 +182,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 	var (
 		notifID     pgtype.UUID
 		alreadyDone bool
+		suppressed  bool // the notification was suppressed before any send (metrics)
 		target      port.Destination
 		projectName string
 		destUUID    pgtype.UUID
@@ -209,6 +239,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 					CreatedAt:         pgtype.Timestamptz{Time: now, Valid: true},
 				})
 			}
+			suppressed = true
 			alreadyDone = true
 			return nil
 		}
@@ -247,6 +278,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 									CreatedAt:         pgtype.Timestamptz{Time: now, Valid: true},
 								})
 							}
+							suppressed = true
 							alreadyDone = true
 							return nil
 						}
@@ -283,6 +315,9 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 		return err
 	}
 	if alreadyDone {
+		if suppressed {
+			d.observe(channel, OutcomeSuppressed, 0)
+		}
 		return nil
 	}
 
@@ -322,6 +357,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 				})
 				return mErr
 			})
+			d.observe(channel, OutcomeSuppressed, 0)
 			d.sendEmailFallback(ctx, args, ownerEmail, "[WhatsApp: quota mensal esgotada] ")
 			return nil
 		}
@@ -348,7 +384,9 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 	// Step 3: External send with explicit timeout.
 	sendCtx, sendCancel := context.WithTimeout(ctx, d.sendTimeout)
 	defer sendCancel()
+	sendStart := d.clk.Now()
 	res, sendErr := sender.Send(sendCtx, target, outMsg)
+	sendLatency := d.clk.Now().Sub(sendStart)
 	if sendErr != nil && metered {
 		// The provider did not accept the message: give the reserved unit back.
 		releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -357,6 +395,7 @@ func (d *Dispatcher) DeliverAlert(ctx context.Context, args alerts.AlertNotifica
 	}
 
 	if sendErr == nil {
+		d.observe(channel, OutcomeSent, sendLatency)
 		d.breaker.RecordSuccess(string(channel))
 		sentAt := d.clk.Now().UTC()
 		return database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
@@ -402,6 +441,11 @@ func (d *Dispatcher) recordFailureAndDecide(
 	}
 	if class == port.ErrClassRetryable || class == port.ErrClassUnavailable {
 		d.breaker.RecordFailure(string(channel))
+	}
+	if isFinal {
+		d.observe(channel, OutcomeFailed, 0)
+	} else {
+		d.observe(channel, OutcomeRetry, 0)
 	}
 
 	_ = database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
