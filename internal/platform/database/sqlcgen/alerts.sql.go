@@ -389,6 +389,49 @@ func (q *Queries) InsertAlertDispatch(ctx context.Context, arg InsertAlertDispat
 	return i, err
 }
 
+const listActiveDestinationsForUser = `-- name: ListActiveDestinationsForUser :many
+SELECT id, channel
+FROM notification_destinations
+WHERE organization_id = $1
+  AND owner_user_id = $2
+  AND status = 'active'
+ORDER BY created_at ASC, id ASC
+LIMIT 20
+`
+
+type ListActiveDestinationsForUserParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	OwnerUserID    pgtype.UUID `json:"owner_user_id"`
+}
+
+type ListActiveDestinationsForUserRow struct {
+	ID      pgtype.UUID `json:"id"`
+	Channel string      `json:"channel"`
+}
+
+// Destinations an alert recipient registered (Telegram chat, verified
+// WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
+// 'pending_verification' never receives alerts (ADR-018 §3.4).
+func (q *Queries) ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listActiveDestinationsForUser, arg.OrganizationID, arg.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveDestinationsForUserRow{}
+	for rows.Next() {
+		var i ListActiveDestinationsForUserRow
+		if err := rows.Scan(&i.ID, &i.Channel); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveSpikeAlertRules = `-- name: ListActiveSpikeAlertRules :many
 SELECT
     (r).organization_id::uuid AS organization_id,

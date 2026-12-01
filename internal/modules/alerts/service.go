@@ -435,69 +435,74 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	hourAgo := pgtype.Timestamptz{Time: now.Add(-time.Hour), Valid: true}
 	rateLimitedAny := false
 	for _, owner := range owners {
-		destKey := "user:" + owner.ID.String() + ":email"
-		if triggerType != "test" {
-			cnt, cErr := qtx.CountQueuedDispatchesForDestinationSince(ctx, sqlcgen.CountQueuedDispatchesForDestinationSinceParams{
-				OrganizationID: rRow.OrganizationID,
-				DestinationKey: destKey,
-				Since:          hourAgo,
-			})
-			if cErr != nil {
-				return sum, fmt.Errorf("count destination hourly dispatches: %w", cErr)
-			}
-			if cnt >= MaxNotificationsPerDestinationPerHour {
-				rateLimitedAny = true
-				if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "suppressed", SuppressionRateLimited, eventCount, map[string]any{
-					"issue_title": issueTitle,
-					"environment": environment,
-					"level":       level,
-				}, now); dErr != nil {
-					return sum, dErr
+		destKeys, kErr := recipientDestinationKeysTx(ctx, qtx, rRow.OrganizationID, owner)
+		if kErr != nil {
+			return sum, kErr
+		}
+		for _, destKey := range destKeys {
+			if triggerType != "test" {
+				cnt, cErr := qtx.CountQueuedDispatchesForDestinationSince(ctx, sqlcgen.CountQueuedDispatchesForDestinationSinceParams{
+					OrganizationID: rRow.OrganizationID,
+					DestinationKey: destKey,
+					Since:          hourAgo,
+				})
+				if cErr != nil {
+					return sum, fmt.Errorf("count destination hourly dispatches: %w", cErr)
 				}
-				sum.Suppressed++
-				continue
+				if cnt >= MaxNotificationsPerDestinationPerHour {
+					rateLimitedAny = true
+					if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "suppressed", SuppressionRateLimited, eventCount, map[string]any{
+						"issue_title": issueTitle,
+						"environment": environment,
+						"level":       level,
+					}, now); dErr != nil {
+						return sum, dErr
+					}
+					sum.Suppressed++
+					continue
+				}
 			}
-		}
 
-		dispatchRow, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "queued", "", eventCount, map[string]any{
-			"issue_title": issueTitle,
-			"environment": environment,
-			"level":       level,
-		}, now)
-		if dErr != nil {
-			return sum, dErr
-		}
+			dispatchRow, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "queued", "", eventCount, map[string]any{
+				"issue_title": issueTitle,
+				"environment": environment,
+				"level":       level,
+			}, now)
+			if dErr != nil {
+				return sum, dErr
+			}
 
-		if s.enqueuer != nil {
-			var issIDStr, polIDStr string
-			if issueUUID.Valid {
-				issIDStr = issueUUID.String()
+			if s.enqueuer != nil {
+				var issIDStr, polIDStr string
+				if issueUUID.Valid {
+					issIDStr = issueUUID.String()
+				}
+				if rRow.NotificationPolicyID.Valid {
+					polIDStr = rRow.NotificationPolicyID.String()
+				}
+				if eErr := s.enqueuer.InsertNotificationTx(ctx, tx, AlertNotificationArgs{
+					DispatchID:           dispatchRow.ID.String(),
+					OrganizationID:       rRow.OrganizationID.String(),
+					ProjectID:            rRow.ProjectID.String(),
+					AlertRuleID:          rRow.ID.String(),
+					AlertRuleName:        rRow.Name,
+					IssueID:              issIDStr,
+					IssueTitle:           issueTitle,
+					TriggerType:          triggerType,
+					Environment:          environment,
+					Level:                level,
+					EventCount:           eventCount,
+					TargetKind:           rRow.TargetKind,
+					NotificationPolicyID: polIDStr,
+					RecipientUserID:      owner.ID.String(),
+					DestinationKey:       destKey,
+					TriggeredAt:          now,
+				}); eErr != nil {
+					return sum, fmt.Errorf("enqueue alert notification tx: %w", eErr)
+				}
 			}
-			if rRow.NotificationPolicyID.Valid {
-				polIDStr = rRow.NotificationPolicyID.String()
-			}
-			if eErr := s.enqueuer.InsertNotificationTx(ctx, tx, AlertNotificationArgs{
-				DispatchID:           dispatchRow.ID.String(),
-				OrganizationID:       rRow.OrganizationID.String(),
-				ProjectID:            rRow.ProjectID.String(),
-				AlertRuleID:          rRow.ID.String(),
-				AlertRuleName:        rRow.Name,
-				IssueID:              issIDStr,
-				IssueTitle:           issueTitle,
-				TriggerType:          triggerType,
-				Environment:          environment,
-				Level:                level,
-				EventCount:           eventCount,
-				TargetKind:           rRow.TargetKind,
-				NotificationPolicyID: polIDStr,
-				RecipientUserID:      owner.ID.String(),
-				DestinationKey:       destKey,
-				TriggeredAt:          now,
-			}); eErr != nil {
-				return sum, fmt.Errorf("enqueue alert notification tx: %w", eErr)
-			}
+			sum.Queued++
 		}
-		sum.Queued++
 	}
 
 	// 4. Update rule state (cooldown or digest accumulation for rate-limited sends).
@@ -538,7 +543,28 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	return sum, nil
 }
 
-// recipient is a user resolved at send time to receive an alert by email.
+// recipientDestinationKeysTx lists where one recipient receives an alert: the
+// account email first, then every active destination the user registered
+// (Telegram, verified WhatsApp, extra emails), each as its own job and with
+// its own 10/h limit (TASKS 2.6 "destinos por utilizador", 2.9 E2E). The
+// dispatcher re-checks the destination status and the user's subscription
+// (quiet hours, unsubscribed) at send time.
+func recipientDestinationKeysTx(ctx context.Context, qtx *sqlcgen.Queries, orgID pgtype.UUID, r recipient) ([]string, error) {
+	keys := []string{"user:" + r.ID.String() + ":email"}
+	dests, err := qtx.ListActiveDestinationsForUser(ctx, sqlcgen.ListActiveDestinationsForUserParams{
+		OrganizationID: orgID,
+		OwnerUserID:    r.ID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list recipient destinations: %w", err)
+	}
+	for _, d := range dests {
+		keys = append(keys, "dest:"+d.ID.String()+":"+d.Channel)
+	}
+	return keys, nil
+}
+
+// recipient is a user resolved at send time to receive an alert.
 type recipient struct {
 	ID    pgtype.UUID
 	Email string
