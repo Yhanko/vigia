@@ -51,6 +51,7 @@ services:
     environment:
       APP_ENV: development
       LOG_LEVEL: info
+      GOMEMLIMIT: 100MiB
       DATABASE_URL: postgresql://vigia@db:5432/vigia?sslmode=disable
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
       DATABASE_APP_PASSWORD_FILE: /run/secrets/postgres_app_password
@@ -90,6 +91,12 @@ services:
       PORT: "8080"
       ADMIN_PORT: "9090"
       LOG_LEVEL: info
+      # Soft heap limit ~80% of the container memory limit: the GC works
+      # harder before the kernel OOM-kills the process (README §22).
+      # GOMAXPROCS follows the CPU limit automatically (Go >= 1.25).
+      GOMEMLIMIT: 200MiB
+      API_SHUTDOWN_TIMEOUT: 10s
+      SHUTDOWN_DRAIN_DELAY: 0s
       DATABASE_URL: postgresql://vigia_app@db:5432/vigia?sslmode=disable
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_app_password
       REDIS_ADDR: redis:6379
@@ -122,6 +129,7 @@ services:
       timeout: 3s
       start_period: 5s
       retries: 3
+    # SHUTDOWN_DRAIN_DELAY + API_SHUTDOWN_TIMEOUT must stay <= 13 s (config).
     stop_grace_period: 15s
     deploy:
       resources:
@@ -139,7 +147,9 @@ services:
     user: "65532:65532"
     environment:
       APP_ENV: development
+      ADMIN_PORT: "9090"
       LOG_LEVEL: info
+      GOMEMLIMIT: 200MiB
       WORKER_SHUTDOWN_TIMEOUT: 30s
       DATABASE_URL: postgresql://vigia_app@db:5432/vigia?sslmode=disable
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_app_password
@@ -164,8 +174,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Internal admin listener (/health/*, /metrics); never published.
     healthcheck:
-      disable: true
+      test: ["CMD", "/vigia", "healthcheck"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    # WORKER_SHUTDOWN_TIMEOUT (30 s) + cancel grace (3 s) + margin.
     stop_grace_period: 35s
     deploy:
       resources:
@@ -183,7 +199,9 @@ services:
     user: "65532:65532"
     environment:
       APP_ENV: development
+      ADMIN_PORT: "9090"
       LOG_LEVEL: info
+      GOMEMLIMIT: 150MiB
       WORKER_SHUTDOWN_TIMEOUT: 30s
       DATABASE_URL: postgresql://vigia_app@db:5432/vigia?sslmode=disable
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_app_password
@@ -208,8 +226,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Internal admin listener (/health/*, /metrics); never published.
     healthcheck:
-      disable: true
+      test: ["CMD", "/vigia", "healthcheck"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    # WORKER_SHUTDOWN_TIMEOUT (30 s) + cancel grace (3 s) + margin.
     stop_grace_period: 35s
     deploy:
       resources:
