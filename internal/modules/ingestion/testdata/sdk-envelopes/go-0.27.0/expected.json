@@ -1,0 +1,56 @@
+[
+  {
+    "file": "001.envelope",
+    "sdk": "sentry.go",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "*main.MatrixAlpha",
+        "frames": 1,
+        "in_app_frames": 1,
+        "platform": "go",
+        "level": "error",
+        "release": "matrix-go@1.0.0",
+        "title": "*main.MatrixAlpha: order 1001 failed",
+        "culprit": "main in main",
+        "fingerprint": "v1:920a8df5044c400c"
+      }
+    ]
+  },
+  {
+    "file": "002.envelope",
+    "sdk": "sentry.go",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "*main.MatrixAlpha",
+        "frames": 1,
+        "in_app_frames": 1,
+        "platform": "go",
+        "level": "error",
+        "release": "matrix-go@1.0.0",
+        "title": "*main.MatrixAlpha: order 1002 failed",
+        "culprit": "main in main",
+        "fingerprint": "v1:920a8df5044c400c"
+      }
+    ]
+  },
+  {
+    "file": "003.envelope",
+    "sdk": "sentry.go",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "*main.MatrixBeta",
+        "frames": 1,
+        "in_app_frames": 1,
+        "platform": "go",
+        "level": "error",
+        "release": "matrix-go@1.0.0",
+        "title": "*main.MatrixBeta: cart service unavailable",
+        "culprit": "main in main",
+        "fingerprint": "v1:da4ca9150b86854c"
+      }
+    ]
+  }
+]

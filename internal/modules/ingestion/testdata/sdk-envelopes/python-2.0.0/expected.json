@@ -1,0 +1,56 @@
+[
+  {
+    "file": "001.envelope",
+    "sdk": "",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "MatrixAlpha",
+        "frames": 2,
+        "in_app_frames": 2,
+        "platform": "python",
+        "level": "error",
+        "release": "matrix-python@1.0.0",
+        "title": "MatrixAlpha: order 1001 failed",
+        "culprit": "__main__ in charge_card",
+        "fingerprint": "v1:f5538f1f2a1f9b9e"
+      }
+    ]
+  },
+  {
+    "file": "002.envelope",
+    "sdk": "",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "MatrixAlpha",
+        "frames": 2,
+        "in_app_frames": 2,
+        "platform": "python",
+        "level": "error",
+        "release": "matrix-python@1.0.0",
+        "title": "MatrixAlpha: order 1002 failed",
+        "culprit": "__main__ in charge_card",
+        "fingerprint": "v1:f5538f1f2a1f9b9e"
+      }
+    ]
+  },
+  {
+    "file": "003.envelope",
+    "sdk": "",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "MatrixBeta",
+        "frames": 2,
+        "in_app_frames": 2,
+        "platform": "python",
+        "level": "error",
+        "release": "matrix-python@1.0.0",
+        "title": "MatrixBeta: cart service unavailable",
+        "culprit": "__main__ in load_cart",
+        "fingerprint": "v1:7bca322048ce42e4"
+      }
+    ]
+  }
+]
