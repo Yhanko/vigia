@@ -1,0 +1,39 @@
+# Matriz de compatibilidade dos SDKs oficiais Sentry (TASKS 2.9, ADR-017 §3.10).
+# Lenta (instala cada SDK no seu container), por isso corre todas as noites e
+# a pedido, não em cada push. Uma falha aqui significa que uma versão mínima
+# prometida deixou de funcionar: sobe-se a versão mínima e actualiza-se o ADR.
+name: sentry-sdk-matrix
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      sdks:
+        description: "Subconjunto (ex.: node,go); vazio = todos"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentry-sdk-matrix
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    name: sentry SDKs (node, browser, python, php, java, dotnet, go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: matriz de SDKs
+        env:
+          VIGIA_SDK_MATRIX: ${{ github.event.inputs.sdks }}
+        run: go test -count=1 -tags=contract -timeout=40m -v ./tests/contract/sentry/...
