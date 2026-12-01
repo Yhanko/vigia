@@ -121,6 +121,8 @@ jobs:
             openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
+          echo "age1ci0placeholder0for0compose0config0only" > "secrets/backup_age_recipient.txt"
+          docker compose --profile backup config --quiet
           docker compose config --quiet
 
   web:

@@ -303,6 +303,50 @@ services:
           cpus: "2.0"
           memory: 1G
 
+  # ─── Backups automáticos encriptados (TASKS 2.9, runbook postgres-backup-restore) ─
+  # pg_dump periódico encriptado em streaming com a chave PÚBLICA age: este
+  # container escreve backups mas não os consegue ler. Retenção e healthcheck
+  # de frescura (unhealthy se o último backup tiver mais de 26 h).
+  # Activar: docker compose --profile backup up -d   (exige secrets/backup_age_recipient.txt)
+  backup:
+    <<: *hardening
+    profiles: ["backup"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backup/Dockerfile
+      target: runtime
+    image: vigia-backup:${VIGIA_VERSION:-dev}
+    read_only: true
+    user: "70:70"
+    tmpfs:
+      - /tmp:size=16m
+    environment:
+      PGHOST: db
+      PGUSER: vigia
+      PGDATABASE: vigia
+      PGPASSWORD_FILE: /run/secrets/postgres_password
+      AGE_RECIPIENT_FILE: /run/secrets/backup_age_recipient
+      BACKUP_INTERVAL: "86400"
+      BACKUP_RETENTION_DAYS: "14"
+      BACKUP_MAX_AGE: "93600"
+    secrets:
+      - postgres_password
+      - backup_age_recipient
+    volumes:
+      - backups:/backups
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits:
+          pids: 64
+          cpus: "0.5"
+          memory: 256M
+
   # ─── Redis (fila Asynq, locks, dedup, rate limit) ──────────────────────────────
   redis:
     <<: *hardening
@@ -410,6 +454,7 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  backups:
 
 secrets:
   postgres_password:
@@ -422,5 +467,8 @@ secrets:
     file: ./secrets/session_secret.txt
   api_key_pepper:
     file: ./secrets/api_key_pepper.txt
+  # Chave PÚBLICA age (age1...) dos backups; a privada fica só no cofre offline.
+  backup_age_recipient:
+    file: ./secrets/backup_age_recipient.txt
   encryption_key:
     file: ./secrets/encryption_key.txt
