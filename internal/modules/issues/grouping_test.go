@@ -69,3 +69,29 @@ func TestComputeGroupingV1(t *testing.T) {
 		}
 	})
 }
+
+// TestComputeGroupingAcceptsListShapedException: sentry-go sends
+// "exception" as a bare list. It must get a real title and must not group
+// unrelated Go errors together.
+func TestComputeGroupingAcceptsListShapedException(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	listA := []byte(`{"platform":"go","exception":[{"type":"*errors.errorString","value":"CheckoutTimeout: gateway did not answer","stacktrace":{"frames":[{"module":"main","function":"pay","in_app":true}]}}]}`)
+	objA := []byte(`{"platform":"go","exception":{"values":[{"type":"*errors.errorString","value":"CheckoutTimeout: gateway did not answer","stacktrace":{"frames":[{"module":"main","function":"pay","in_app":true}]}}]}}`)
+	listB := []byte(`{"platform":"go","exception":[{"type":"*pgconn.PgError","value":"deadlock detected","stacktrace":{"frames":[{"module":"store","function":"save","in_app":true}]}}]}`)
+
+	gA, gObj, gB := issues.ComputeGrouping(listA, now), issues.ComputeGrouping(objA, now), issues.ComputeGrouping(listB, now)
+	if gA.Title == "Untitled Error" || gA.Title == "" {
+		t.Fatalf("list-shaped exception got title %q", gA.Title)
+	}
+	if gA.Fingerprint != gObj.Fingerprint || gA.Title != gObj.Title {
+		t.Fatalf("list and object shapes must group identically: %q vs %q", gA.Title, gObj.Title)
+	}
+	if gA.Fingerprint == gB.Fingerprint {
+		t.Fatal("two different Go errors must not share a fingerprint")
+	}
+
+	threads := []byte(`{"message":"hang","threads":[{"stacktrace":{"frames":[{"module":"w","function":"loop","in_app":true}]}}]}`)
+	if g := issues.ComputeGrouping(threads, now); g.Title == "Untitled Error" {
+		t.Fatalf("list-shaped threads payload got title %q", g.Title)
+	}
+}
