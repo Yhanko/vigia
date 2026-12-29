@@ -149,13 +149,20 @@ jobs:
       - name: compose válido
         run: |
           mkdir -p secrets
-          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper; do
+          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password; do
             openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
           echo "age1ci0placeholder0for0compose0config0only" > "secrets/backup_age_recipient.txt"
           docker compose --profile backup config --quiet
           docker compose config --quiet
+          VIGIA_IMAGE_TAG="0000000000000000000000000000000000000000" \
+            VIGIA_DOMAIN="staging.vigia.example" \
+            ACME_EMAIL="ops@vigia.example" \
+            SMTP_URL="smtp://user@smtp-relay.brevo.com:587" \
+            SMTP_FROM_ALERTS="Vigia <alertas@mail.vigia.example>" \
+            SMTP_FROM_ACCOUNT="Vigia <conta@mail.vigia.example>" \
+            docker compose -f compose.yaml -f compose.prod.yaml config --quiet
 
   web:
     name: web (format, lint, type-check, test, audit)

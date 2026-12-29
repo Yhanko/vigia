@@ -21,8 +21,12 @@ type service struct {
 	Image           string            `yaml:"image"`
 	Command         []string          `yaml:"command"`
 	Environment     map[string]string `yaml:"environment"`
-	Ports           []string          `yaml:"ports"`
+	Ports           yaml.Node         `yaml:"ports"`
 	Networks        []string          `yaml:"networks"`
+	Profiles        []string          `yaml:"profiles"`
+	ReadOnly        bool              `yaml:"read_only"`
+	CapDrop         []string          `yaml:"cap_drop"`
+	SecurityOpt     []string          `yaml:"security_opt"`
 	StopGracePeriod string            `yaml:"stop_grace_period"`
 	Healthcheck     struct {
 		Test    []string `yaml:"test"`
@@ -39,20 +43,36 @@ type service struct {
 	} `yaml:"deploy"`
 }
 
-func loadCompose(t *testing.T) composeFile {
+func (s service) portStrings(t *testing.T) []string {
 	t.Helper()
-	raw, err := os.ReadFile("../../compose.yaml")
+	if s.Ports.Kind == 0 {
+		return nil
+	}
+	var out []string
+	if err := s.Ports.Decode(&out); err != nil {
+		t.Fatalf("decode ports: %v", err)
+	}
+	return out
+}
+
+func loadComposePath(t *testing.T, relPath string) composeFile {
+	t.Helper()
+	raw, err := os.ReadFile(relPath)
 	if err != nil {
-		t.Fatalf("read compose.yaml: %v", err)
+		t.Fatalf("read %s: %v", relPath, err)
 	}
 	var c composeFile
 	if err := yaml.Unmarshal(raw, &c); err != nil {
-		t.Fatalf("parse compose.yaml: %v", err)
+		t.Fatalf("parse %s: %v", relPath, err)
 	}
 	if len(c.Services) == 0 {
-		t.Fatal("compose.yaml has no services")
+		t.Fatalf("%s has no services", relPath)
 	}
 	return c
+}
+
+func loadCompose(t *testing.T) composeFile {
+	return loadComposePath(t, "../../compose.yaml")
 }
 
 // mebibytes parses compose sizes ("256M") and Go sizes ("200MiB").
@@ -120,7 +140,7 @@ func TestGoProcessesHaveHeapLimitAndGracefulStop(t *testing.T) {
 func TestInternalEndpointsNotPublished(t *testing.T) {
 	forbidden := []string{":9090", ":5432", ":6379"}
 	for name, svc := range loadCompose(t).Services {
-		for _, p := range svc.Ports {
+		for _, p := range svc.portStrings(t) {
 			if !strings.HasPrefix(p, "127.0.0.1:") {
 				t.Errorf("%s: port %q must bind to 127.0.0.1", name, p)
 			}
@@ -133,11 +153,110 @@ func TestInternalEndpointsNotPublished(t *testing.T) {
 	}
 	for _, name := range []string{"db", "redis", "worker", "dispatcher", "backup"} {
 		svc := loadCompose(t).Services[name]
-		if len(svc.Ports) != 0 {
-			t.Errorf("%s: must not publish ports, has %v", name, svc.Ports)
+		if len(svc.portStrings(t)) != 0 {
+			t.Errorf("%s: must not publish ports, has %v", name, svc.portStrings(t))
 		}
 		if len(svc.Networks) != 1 || svc.Networks[0] != "backend" {
 			t.Errorf("%s: must live only on the internal backend network, has %v", name, svc.Networks)
 		}
+	}
+}
+
+// TestProdComposeHardening guards the production overlay (ADR-010, TASKS 2.9):
+// only caddy exposes public ports (80/443), caddy has no access to the backend
+// network, api/web clear host ports, mailpit is disabled in production, and
+// every app image is pinned by commit SHA tag rather than :latest.
+func TestProdComposeHardening(t *testing.T) {
+	prod := loadComposePath(t, "../../compose.prod.yaml")
+
+	caddy, ok := prod.Services["caddy"]
+	if !ok {
+		t.Fatal("compose.prod.yaml must define caddy reverse proxy")
+	}
+	if !strings.Contains(caddy.Image, "@sha256:") {
+		t.Errorf("caddy image %q must be pinned by sha256 digest", caddy.Image)
+	}
+	if !caddy.ReadOnly {
+		t.Error("caddy must run with read_only: true")
+	}
+	if len(caddy.CapDrop) != 1 || caddy.CapDrop[0] != "ALL" {
+		t.Errorf("caddy must drop ALL capabilities, got %v", caddy.CapDrop)
+	}
+	if len(caddy.Networks) != 1 || caddy.Networks[0] != "edge" {
+		t.Errorf("caddy must only join the edge network (no direct DB/Redis access), got %v", caddy.Networks)
+	}
+	l := caddy.Deploy.Resources.Limits
+	if l.CPUs == "" || l.Memory == "" || l.PIDs <= 0 {
+		t.Errorf("caddy needs cpus, memory and pids limits, got %+v", l)
+	}
+	allowedCaddyPorts := map[string]bool{"80:80": true, "443:443": true, "443:443/udp": true}
+	for _, p := range caddy.portStrings(t) {
+		if !allowedCaddyPorts[p] {
+			t.Errorf("caddy publishes unexpected port %q", p)
+		}
+	}
+
+	for name, svc := range prod.Services {
+		if name == "caddy" {
+			continue
+		}
+		if len(svc.portStrings(t)) != 0 {
+			t.Errorf("compose.prod.yaml: %s must not publish host ports, got %v", name, svc.portStrings(t))
+		}
+		if strings.HasSuffix(svc.Image, ":latest") {
+			t.Errorf("compose.prod.yaml: %s must not use :latest image tag", name)
+		}
+	}
+
+	for _, name := range []string{"api", "web"} {
+		svc := prod.Services[name]
+		if svc.Ports.Tag != "!reset" {
+			t.Errorf("compose.prod.yaml: %s must clear compose.yaml host ports with !reset, got tag %q", name, svc.Ports.Tag)
+		}
+	}
+
+	mailpit := prod.Services["mailpit"]
+	if len(mailpit.Profiles) == 0 || mailpit.Profiles[0] != "dev-only" {
+		t.Errorf("compose.prod.yaml: mailpit must be gated behind dev-only profile, got %v", mailpit.Profiles)
+	}
+
+	for _, name := range []string{"migrate", "api", "worker", "dispatcher", "web", "backup"} {
+		if !strings.Contains(prod.Services[name].Image, "VIGIA_IMAGE_TAG") {
+			t.Errorf("compose.prod.yaml: %s image %q must use VIGIA_IMAGE_TAG (immutable commit SHA)", name, prod.Services[name].Image)
+		}
+	}
+}
+
+// TestCaddyfileSecurityInvariants verifies the reverse proxy contract from
+// ADR-010, CTO #68 (WhatsApp webhook path redaction) and ADR-019 §3.4 (Brevo IP allowlist).
+func TestCaddyfileSecurityInvariants(t *testing.T) {
+	raw, err := os.ReadFile("../../infrastructure/docker/caddy/Caddyfile")
+	if err != nil {
+		t.Fatalf("read Caddyfile: %v", err)
+	}
+	cfg := string(raw)
+	required := []string{
+		"admin off",
+		"protocols tls1.2 tls1.3",
+		"Strict-Transport-Security",
+		"/integrations/whatsapp/electrosoftware/webhook/*",
+		"log_skip @whatsapp_webhook",
+		"request>headers>Authorization delete",
+		"request>headers>Cookie delete",
+		"request>headers>Apikey delete",
+		"/integrations/email/brevo/events",
+		"BREVO_WEBHOOK_ALLOWED_IPS",
+		"path /metrics /metrics/* /health /health/*",
+		"respond @internal_ops 404",
+		"reverse_proxy api:8080",
+		"reverse_proxy web:8080",
+	}
+	for _, needle := range required {
+		if !strings.Contains(cfg, needle) {
+			t.Errorf("Caddyfile missing required security directive %q", needle)
+		}
+	}
+	if strings.Contains(cfg, ":9090") {
+		t.Error("Caddyfile must never proxy the internal admin/metrics port :9090")
 	}
 }

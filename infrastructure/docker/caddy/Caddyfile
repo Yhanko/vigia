@@ -1,0 +1,90 @@
+# Reverse proxy de produção/staging do Vigia (ADR-010, CTO #68, ADR-019 §3.4).
+#
+# Regras de segurança:
+#   - Admin API do Caddy desligada (reduz superfície de ataque).
+#   - TLS 1.2+ obrigatório; HTTP redirecciona automaticamente para HTTPS.
+#   - Rota do webhook WhatsApp excluída dos access logs (token secreto no caminho, CTO #68).
+#   - Cabeçalhos sensíveis (Authorization, Cookie, Apikey, X-Sentry-Auth) removidos dos logs.
+#   - Rota de eventos da Brevo restrita à allowlist de IPs (fail-closed por defeito, ADR-019 §3.4).
+#   - /metrics e /health/* bloqueados na borda pública (nunca encaminhar porta 9090).
+{
+	admin off
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+# Healthcheck interno exclusivo em loopback (usado apenas pelo healthcheck do container Caddy).
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	log {
+		output discard
+	}
+	respond /healthz 200
+}
+
+{$VIGIA_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	# CTO #68: nunca registar o caminho do webhook do WhatsApp (contém token de 256 bits).
+	@whatsapp_webhook path /integrations/whatsapp/electrosoftware/webhook/*
+	log_skip @whatsapp_webhook
+
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>Apikey delete
+				request>headers>X-Sentry-Auth delete
+				request>headers>X-Telegram-Bot-Api-Secret-Token delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# Bloquear endpoints operacionais internos na borda pública (README §9.3).
+	@internal_ops path /metrics /metrics/* /health /health/*
+	respond @internal_ops 404
+
+	# ADR-019 §3.4: eventos Brevo restritos aos IPs oficiais (fail-closed se não configurado).
+	@brevo_denied {
+		path /integrations/email/brevo/events
+		not remote_ip {$BREVO_WEBHOOK_ALLOWED_IPS:127.0.0.1/32}
+	}
+	respond @brevo_denied 403
+
+	# Backend Go: API /api/v1/*, ingestão Sentry /api/{public_id}/envelope|store,
+	# uploads de source maps /api/0/* e webhooks /integrations/*.
+	@backend path /api/* /integrations/*
+	handle @backend {
+		reverse_proxy api:8080 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	# Frontend SPA (nginx unprivileged).
+	handle {
+		reverse_proxy web:8080 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 15s
+			}
+		}
+	}
+}
