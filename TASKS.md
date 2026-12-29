@@ -420,7 +420,7 @@
 ### 2.7 Canais: Email, Telegram e WhatsApp *(efeitos dos eventos e API feitos: CTO #65, #66, #68; o WhatsApp em produção espera pelo host confirmado da ElectroSoftware, ADR-018 §7)*
 **Email**
 - [x] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques *(eventos em `/integrations/email/brevo/events`, efeitos reais: CTO #65)*
-- [ ] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio) *(por fazer: entra no runbook de email da 2.9)*
+- [~] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio) *(runbook escrito em `docs/runbooks/email-dns-spf-dkim-dmarc.md`; 👔 falta a conta Brevo e a publicação/validação no DNS do domínio)*
 
 **Telegram** (Bot API — gratuito, sem aprovação; primeiro canal de mensagens a entregar)
 - [~] Bot da Yhanko criado no `@BotFather`; token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`) *(código e Docker secret prontos; 👔 falta criar o bot no `@BotFather`)*
@@ -457,7 +457,7 @@
 - [x] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas *(ligado à API real: CTO #66)*
 - [x] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez) *(verificado pelo CTO, 2026-11-28)*
 - [x] Uso e quotas da organização; audit log *(verificado pelo CTO, 2026-11-28)*
-- [ ] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI *(por verificar: acessibilidade, contraste e teclado entram na revisão da 2.9)*
+- [x] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI *(estados de loading/erro/vazio partilhados, foco visível global e skip-link, contraste WCAG AA, `<time>` no fuso horário local, erros padronizados sem fuga de detalhes internos e rótulos em português, cobertos por `ux-accessibility.test.tsx` e `security.test.tsx`)*
 - **🔒 Segurança (2.8):**
   - [x] Stack traces, mensagens, tags e breadcrumbs são **conteúdo não confiável**: renderizar sempre como texto; proibir `dangerouslySetInnerHTML` (regra de lint) *(`react/no-danger` no lint)*
   - [x] CSP estrita (sem `unsafe-inline`/`unsafe-eval`), cookies `HttpOnly`/`Secure`/`SameSite`, nunca tokens em `localStorage` *(verificado pelo CTO, 2026-11-28)*
@@ -466,7 +466,7 @@
 ### 2.9 Compatibilidade, testes e go-live do MVP
 - [x] **Matriz de compatibilidade automatizada** (`tests/contract/sentry/`): apps mínimas em containers com os SDKs oficiais (`@sentry/node`, `@sentry/browser`, `sentry-python`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`, `sentry-go`) enviam erros reais para o Vigia e os testes verificam issue criado, stack trace e agrupamento; corre no CI (nightly se for lento) *(`f2e1086`; workflow `sentry-sdk-matrix`, nightly às 02:17 UTC e a pedido)*
 - [x] Fixtures de envelopes reais gravados por SDK/versão para testes de regressão do parser *(2026-12-01: `@sentry/node` 8.0.0 e 11.22.0, `sentry-sdk` 2.0.0 e 3.0.2, `sentry-go` 0.27.0 e 0.50.0, gravados e anonimizados em `internal/modules/ingestion/testdata/sdk-envelopes`, com golden e `TestRecordedSDKEnvelopes`)*
-- [ ] Fixtures dos restantes SDKs da matriz (`@sentry/browser`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`), gravadas da mesma forma (precisam do Docker)
+- [x] Fixtures dos restantes SDKs da matriz (`@sentry/browser`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`), gravadas da mesma forma (precisam do Docker) *(`browser-8.0.0`, `php-4.0.0`, `java-7.0.0` e `dotnet-4.0.0` gravados nas imagens fixadas da matriz, anonimizados e validados com `expected.json` em `TestRecordedSDKEnvelopes`)*
 - [x] E2E: SDK envia erro → issue → regra "novo issue" → notificação por email, Telegram e WhatsApp (sandbox) → resolver → regressão → nova notificação *(`dda5b48`, verde no CI de `906fa6e`; encontrou e corrigiu os alertas que só iam para o email, `0aed77a`)*
 - [x] Load test da ingestão Sentry (rajadas de um SDK em loop de erros) com backpressure `429` + `X-Sentry-Rate-Limits` comprovado *(`dda5b48`, verde no CI de `906fa6e`)*
 - [x] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP) *(`docs/public/`, `d63cd3d`)*
