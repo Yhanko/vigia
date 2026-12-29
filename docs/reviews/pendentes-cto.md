@@ -337,3 +337,30 @@
 ### Decisão do #53 (teste de carga)
 
 > Os números do Docker Desktop em WSL2 não aprovam nem reprovam o critério. **Repetir no VPS de `staging`**, com os mesmos limites. Aceite se o P95 do login ficar abaixo de 300 ms e se o atraso da fila voltar a zero em 10 minutos depois da carga. Bloqueia o **go-live**, não as correcções acima. O #53 fica `[~]` até lá.
+
+## Re-revisão de #75–#86 — 2026-12-29 (CTO)
+
+> Commits `ae44c3a..2d23f25` (12, locais) revistos.
+>
+> **Veredicto:**
+> - **Fechados:** #75, #76, #77, #78, #79, #80, #82, #84, #86.
+> - **Fechados em parte:** #81 (continua em #90 e #91); #83 e #85 (continuam em #88 e #89).
+> - **ADR-007 aprovado**, com duas precisões do CTO na §3.1. ADR-010 e ADR-021 ficam por aprovar até #88–#91 fecharem.
+> - **Push, promoção e tag `sdks/go/v0.1.0`: não autorizados. A Fase 3 não abre.**
+>
+> **Verificação do CTO:** tudo verde. Raiz e `sdks/go` com `-race` (SDK também em Go 1.24), testes com a tag `integration` (sem `-race`), `golangci-lint`, `govulncheck`, `gitleaks` nos 12 commits, `web/` (formato, lint, type-check, testes, audit) e build da imagem `vigia-web`. Não corridos: `docker compose up` completo e o `deploy.yml` no GitHub.
+
+- [ ] **88. O SDK termina a aplicação do cliente (grave):** em `sdks/go/redact.go`, `sanitizeURLString` chama `scrubText` quando `url.Parse` falha, e `scrubText` volta a chamar `sanitizeURLString` com o mesmo texto. A recursão não acaba: `fatal error: stack overflow`, que o `recover` não apanha. Reproduzido com `postgres://user:p#ss@db:5432/x` e com `http://example.com/%zz?x=1`. Se uma mensagem capturada incluir um URL enviado por um utilizador, qualquer pessoa pode derrubar a aplicação. O caso `http` já existia antes destes commits e escapou à primeira revisão do CTO; o #83 alargou-o aos URLs de BD. Quando o URL não é válido, substituir sem voltar a chamar `scrubText`. Acrescentar um teste de fuzzing (`FuzzScrubText`) no SDK e no servidor.
+- [ ] **89. Passwords que ainda passam, no servidor e no SDK:**
+  - no servidor, `ScrubURL` devolve o texto original quando o URL não é válido: `postgres://user:p#ss@db:5432/x` e `postgres://user:pa%ss@db/x` ficam guardados com a password. Se o URL não é válido, redigir tudo entre `://` e o último `@`;
+  - `DB_PASSWORD=...` e `POSTGRES_PASSWORD=...` não são redigidos em nenhum dos lados, porque a expressão não aceita prefixo antes de `password`.
+  - Juntar estes casos à tabela partilhada.
+- [ ] **90. O deploy não aplica o `Caddyfile` novo e o rollback não repõe a configuração:**
+  - o `tar` substitui o ficheiro, mas o contentor continua ligado ao antigo, e o `up -d` não o recria porque a definição do serviço não mudou. Reproduzido: ficheiro `v2` no host, `v1` servido. Uma correcção de segurança no Caddy não chegaria a produção, sem aviso;
+  - os ficheiros são substituídos antes do `deploy.sh`, por isso o rollback usa as imagens antigas com o `compose` e o `Caddyfile` novos (por leitura do código);
+  - guardar os ficheiros de configuração por SHA, repô-los no rollback e recriar o `caddy` quando o `Caddyfile` mudar. Testar com o Caddy real que a versão nova é servida e que o rollback repõe a anterior.
+- [ ] **91. `deploy.yml` (por leitura do código):**
+  - espera 5 minutos pelo CI, mas o job `integration` pode ir até 30: o deploy de um push seria recusado com o CI ainda a correr. Esperar até 35 minutos e aumentar o `timeout-minutes` do job;
+  - se a publicação falhar a meio (por exemplo, `vigia` publicada e `vigia-web` não), repetir é impossível, porque a tag já existe. Se a tag existir, reutilizar essa imagem e construir só as que faltam;
+  - `promote-images` só confirma que a imagem existe, não que passou em `staging`: uma imagem que falhou o smoke test pode ir para produção. Marcar o SHA depois de um deploy de `staging` com sucesso e exigir essa marca na promoção. Um deploy ignorado por falta de servidor não conta como sucesso;
+  - o teste actual só procura texto no ficheiro. Passar esta lógica para scripts e testá-la com `docker` e `curl` falsos.

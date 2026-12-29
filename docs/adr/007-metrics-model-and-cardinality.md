@@ -1,9 +1,9 @@
 # ADR-007: Modelo de Métricas, Cardinalidade e Protecção de Queries (Fase 3)
 
-- **Estado:** Proposto (aguarda revisão do CTO)
+- **Estado:** Aceite
 - **Data:** 2026-12-29
 - **Responsável:** Decisões técnicas do CTO (CTO #86); redacção pelo Desenvolvedor (Gemini)
-- **Revisão CTO:** Pendente
+- **Revisão CTO:** Aprovado (2026-12-29), com duas precisões do CTO na §3.1: chave única e tabela de deduplicação
 - **Fase bloqueada:** Antes da Fase 3 (Métricas e Ingestão de Telemetria)
 - **Referências:** README §7.1, §7.4, §8.3, §8.5, §9.2, §11.3, §17.1; TASKS 0.2, Fase 3; ADR-003 (incl. emenda §7 sobre RLS + TimescaleDB), ADR-004, ADR-008, ADR-009, ADR-014
 
@@ -72,7 +72,7 @@ Métricas têm três restrições críticas num SaaS multi-tenant num único VPS
     - `bucket timestamptz NOT NULL` (`date_trunc('minute', time)`, coluna de partição)
     - `organization_id uuid NOT NULL`
     - `project_id uuid NOT NULL`
-    - `environment_id uuid` (com chave única usando `COALESCE(environment_id, '00000000-0000-0000-0000-000000000000'::uuid)` ou coluna/índice único compatível com `ON CONFLICT`)
+    - `environment_id uuid`
     - `name text NOT NULL`
     - `type text NOT NULL CHECK (type IN ('gauge', 'counter'))`
     - `labels jsonb NOT NULL DEFAULT '{}'` (`SET COMPRESSION lz4`)
@@ -81,14 +81,15 @@ Métricas têm três restrições críticas num SaaS multi-tenant num único VPS
     - `count bigint NOT NULL`
     - `min double precision NOT NULL`
     - `max double precision NOT NULL`
+  - **Chave única (CTO):** `UNIQUE NULLS NOT DISTINCT (organization_id, project_id, environment_id, series_hash, bucket)`. Sem `COALESCE` nem coluna extra; um `environment_id` nulo conta como um só valor. Índice e upsert testados no TimescaleDB do `compose.yaml`.
   - **A média (`avg`) é sempre calculada na leitura (`sum / count`)**, garantindo aditividade exacta em re-agregações (`10m`, `1h`) e em atualizações incrementais.
   - Chunks de **7 dias** no mesmo schema privado **`vigia_metric_chunks`** (sem `USAGE` para `vigia_app`).
   - **RLS fail-closed:** `ENABLE` + `FORCE` + política por `organization_id` (igual a `metrics`).
-  - **Actualização transaccional no `worker`:** na **mesma transacção** `WithTenantTx` em que persiste o lote de pontos deduplicados em `metrics` (e regista os `event_id` na tabela/chave de deduplicação para evitar dupla contagem em retries), o worker agrega o lote em memória por `(bucket, series_hash)` e executa:
+  - **Actualização transaccional no `worker`:** na **mesma transacção** `WithTenantTx` em que persiste o lote de pontos deduplicados em `metrics` (e regista os `event_id` na tabela `metric_event_ids`, com RLS, chave primária `(organization_id, project_id, event_id)` e retenção de 7 dias, igual a `issue_event_ids`, para evitar dupla contagem em retries), o worker agrega o lote em memória por `(bucket, series_hash)` e executa:
     ```sql
     INSERT INTO metrics_1m (bucket, organization_id, project_id, environment_id, name, type, labels, series_hash, sum, count, min, max)
     VALUES (...)
-    ON CONFLICT (organization_id, project_id, environment_id_key, series_hash, bucket)
+    ON CONFLICT (organization_id, project_id, environment_id, series_hash, bucket)
     DO UPDATE SET
       sum   = metrics_1m.sum + EXCLUDED.sum,
       count = metrics_1m.count + EXCLUDED.count,
