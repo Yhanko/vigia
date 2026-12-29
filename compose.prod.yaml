@@ -37,6 +37,8 @@ services:
       - ./infrastructure/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    labels:
+      vigia.caddyfile_sha256: ${VIGIA_CADDYFILE_SHA256:-dev}
     networks:
       - edge
     depends_on:

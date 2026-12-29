@@ -336,4 +336,57 @@ func TestDeployScriptBehavior(t *testing.T) {
 			t.Errorf("manual rollback must not run migrations, docker log:\n%s", env.dockerLog())
 		}
 	})
+
+	t.Run("CTO #90 versions configs per SHA, recreates caddy on Caddyfile change, and restores prior config on rollback", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+
+		writeReleaseFiles := func(sha, caddyContent, composeContent string) {
+			relDir := filepath.Join(env.stateDir, "releases", sha)
+			caddyDir := filepath.Join(relDir, "infrastructure", "docker", "caddy")
+			if err := os.MkdirAll(caddyDir, 0o755); err != nil {
+				t.Fatalf("mkdir release %s: %v", sha, err)
+			}
+			_ = os.WriteFile(filepath.Join(relDir, "compose.yaml"), []byte(composeContent), 0o644)
+			_ = os.WriteFile(filepath.Join(relDir, "compose.prod.yaml"), []byte("# prod "+sha+"\n"), 0o644)
+			_ = os.WriteFile(filepath.Join(caddyDir, "Caddyfile"), []byte(caddyContent), 0o644)
+		}
+		writeReleaseFiles(sha1, "# caddy v1\n", "# compose v1\n")
+		writeReleaseFiles(sha2, "# caddy v2\n", "# compose v2\n")
+
+		// Active workDir starts on sha1 config.
+		_ = os.MkdirAll(filepath.Join(env.workDir, "infrastructure", "docker", "caddy"), 0o755)
+		_ = os.WriteFile(filepath.Join(env.workDir, "compose.yaml"), []byte("# compose v1\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(env.workDir, "compose.prod.yaml"), []byte("# prod "+sha1+"\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(env.workDir, "infrastructure", "docker", "caddy", "Caddyfile"), []byte("# caddy v1\n"), 0o644)
+
+		// Failed smoke test on sha2 must roll back active Caddyfile & compose.yaml to sha1!
+		if _, err := env.run(map[string]string{"FAKE_FAIL_SMOKE_SHA": sha2}, "deploy", sha2); err == nil {
+			t.Fatal("expected deploy sha2 to fail on smoke test")
+		}
+		if got := env.readTrim(filepath.Join(env.workDir, "infrastructure", "docker", "caddy", "Caddyfile")); got != "# caddy v1" {
+			t.Errorf("active Caddyfile after auto-rollback = %q, want %q", got, "# caddy v1")
+		}
+		if got := env.readTrim(filepath.Join(env.workDir, "compose.yaml")); got != "# compose v1" {
+			t.Errorf("active compose.yaml after auto-rollback = %q, want %q", got, "# compose v1")
+		}
+
+		// Successful deploy of sha2 activates v2 configs and force-recreates caddy.
+		if out, err := env.run(nil, "deploy", sha2); err != nil {
+			t.Fatalf("deploy sha2 failed: %v\n%s", err, out)
+		}
+		if got := env.readTrim(filepath.Join(env.workDir, "infrastructure", "docker", "caddy", "Caddyfile")); got != "# caddy v2" {
+			t.Errorf("active Caddyfile after deploy sha2 = %q, want %q", got, "# caddy v2")
+		}
+		if !strings.Contains(env.dockerLog(), "--force-recreate caddy") {
+			t.Errorf("expected caddy force-recreate when Caddyfile changed, docker log:\n%s", env.dockerLog())
+		}
+
+		// Manual rollback restores v1 configs.
+		if out, err := env.run(nil, "rollback"); err != nil {
+			t.Fatalf("manual rollback failed: %v\n%s", err, out)
+		}
+		if got := env.readTrim(filepath.Join(env.workDir, "infrastructure", "docker", "caddy", "Caddyfile")); got != "# caddy v1" {
+			t.Errorf("active Caddyfile after manual rollback = %q, want %q", got, "# caddy v1")
+		}
+	})
 }

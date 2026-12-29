@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Deploy e rollback imutável por SHA completo do Vigia (ADR-010, TASKS 2.9, README §16.2, CTO #80).
+# Deploy e rollback imutável por SHA completo do Vigia (ADR-010, TASKS 2.9, README §16.2, CTO #80, #90).
 #
 # Regras:
 #   - Nunca aceita `:latest`; exige um commit SHA completo de 40 caracteres hexadecimais.
-#   - Se o `pull` ou `vigia migrate up` falharem, os serviços actuais e os ficheiros
-#     de estado permanecem intactos.
+#   - Guarda `compose.yaml`, `compose.prod.yaml` e `infrastructure/docker/caddy/Caddyfile`
+#     versionados por SHA em `${STATE_DIR}/releases/<sha>/` (CTO #90).
+#   - Se o `pull` ou `vigia migrate up` falharem, os serviços actuais, os ficheiros activos
+#     e os ficheiros de estado permanecem intactos.
 #   - A partir do momento em que os serviços começam a mudar (`up -d`), qualquer falha
 #     (`up -d`, healthcheck ou `smoke-test.sh`) dispara rollback automático para o SHA
-#     anterior sem reverter migrations (expand/contract, README §16.3).
+#     anterior — repondo também os ficheiros de configuração desse SHA e recriando o Caddy
+#     se o `Caddyfile` tiver mudado — sem reverter migrations (expand/contract, README §16.3).
 #   - `previous_sha` e `current_sha` só são actualizados após deploy bem-sucedido.
 #
 # Uso:
@@ -18,9 +21,18 @@ set -euo pipefail
 ACTION="${1:-}"
 TARGET_SHA="${2:-}"
 STATE_DIR="${VIGIA_STATE_DIR:-/var/lib/vigia}"
+RELEASES_DIR="${STATE_DIR}/releases"
 HEALTH_ATTEMPTS="${VIGIA_HEALTH_ATTEMPTS:-30}"
 HEALTH_INTERVAL="${VIGIA_HEALTH_INTERVAL:-2}"
+RUN_MIGRATIONS="${VIGIA_RUN_MIGRATIONS:-1}"
+CHECK_DOCKER="${VIGIA_CHECK_DOCKER:-1}"
 COMPOSE_ARGS=(-f compose.yaml -f compose.prod.yaml)
+
+read -r -a PULL_SERVICES <<< "${VIGIA_PULL_SERVICES:-migrate api worker dispatcher web backup caddy}"
+read -r -a DEPLOY_SERVICES <<< "${VIGIA_DEPLOY_SERVICES:-db redis api worker dispatcher web caddy backup}"
+
+CADDYFILE_REL="infrastructure/docker/caddy/Caddyfile"
+CADDYFILE_CHANGED=0
 
 validate_sha() {
   local sha="$1"
@@ -38,28 +50,131 @@ write_state_file() {
   mv "$tmp" "$path"
 }
 
+file_sha256() {
+  local path="$1"
+  if [ ! -f "$path" ]; then
+    printf ''
+    return 0
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$path" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$path" | awk '{print $1}'
+  else
+    cksum "$path" | awk '{print $1}'
+  fi
+}
+
+copy_file_atomic() {
+  local src="$1"
+  local dst="$2"
+  mkdir -p "$(dirname "$dst")"
+  local tmp="${dst}.tmp.$$"
+  cp "$src" "$tmp"
+  mv "$tmp" "$dst"
+}
+
+# snapshot_active_config_for_sha guarda uma cópia imutável dos ficheiros activos
+# actuais em ${RELEASES_DIR}/${sha}/ se ainda não existir snapshot para esse SHA.
+snapshot_active_config_for_sha() {
+  local sha="$1"
+  [ -n "$sha" ] || return 0
+  local rel_dir="${RELEASES_DIR}/${sha}"
+  mkdir -p "$rel_dir"
+  for rel in compose.yaml compose.prod.yaml "$CADDYFILE_REL"; do
+    if [ -f "$rel" ] && [ ! -f "${rel_dir}/${rel}" ]; then
+      copy_file_atomic "$rel" "${rel_dir}/${rel}"
+    fi
+  done
+}
+
+# compose_args_for_sha devolve os argumentos -f para ler os compose files da
+# release ${sha} sem mexer nos ficheiros activos do servidor (usado em pull/migrate).
+compose_args_for_sha() {
+  local sha="$1"
+  local rel_dir="${RELEASES_DIR}/${sha}"
+  if [ -f "${rel_dir}/compose.yaml" ] && [ -f "${rel_dir}/compose.prod.yaml" ]; then
+    printf '%s\n' "-f" "${rel_dir}/compose.yaml" "-f" "${rel_dir}/compose.prod.yaml"
+  else
+    printf '%s\n' "${COMPOSE_ARGS[@]}"
+  fi
+}
+
+# activate_config_for_sha activa os ficheiros de configuração de ${sha} no
+# directório de deploy, actualiza VIGIA_CADDYFILE_SHA256 e define CADDYFILE_CHANGED=1
+# sempre que o conteúdo do Caddyfile mudar (CTO #90).
+activate_config_for_sha() {
+  local sha="$1"
+  local rel_dir="${RELEASES_DIR}/${sha}"
+  local before_hash after_hash
+  before_hash="$(file_sha256 "$CADDYFILE_REL")"
+  CADDYFILE_CHANGED=0
+
+  if [ -d "$rel_dir" ]; then
+    for rel in compose.yaml compose.prod.yaml "$CADDYFILE_REL"; do
+      if [ -f "${rel_dir}/${rel}" ]; then
+        copy_file_atomic "${rel_dir}/${rel}" "$rel"
+      fi
+    done
+  else
+    snapshot_active_config_for_sha "$sha"
+  fi
+
+  after_hash="$(file_sha256 "$CADDYFILE_REL")"
+  if [ -n "$after_hash" ]; then
+    export VIGIA_CADDYFILE_SHA256="$after_hash"
+  else
+    export VIGIA_CADDYFILE_SHA256="none"
+  fi
+
+  if [ -n "$before_hash" ] && [ -n "$after_hash" ] && [ "$before_hash" != "$after_hash" ]; then
+    CADDYFILE_CHANGED=1
+  fi
+}
+
 pull_release() {
   local sha="$1"
+  local args=()
+  while IFS= read -r line; do
+    args+=("$line")
+  done < <(compose_args_for_sha "$sha")
   export VIGIA_IMAGE_TAG="$sha"
   echo "==> A descarregar imagens fixadas em ${sha}"
-  docker compose "${COMPOSE_ARGS[@]}" pull migrate api worker dispatcher web backup caddy
+  docker compose "${args[@]}" pull "${PULL_SERVICES[@]}"
 }
 
 migrate_release() {
   local sha="$1"
+  if [ "$RUN_MIGRATIONS" != "1" ]; then
+    return 0
+  fi
+  local args=()
+  while IFS= read -r line; do
+    args+=("$line")
+  done < <(compose_args_for_sha "$sha")
   export VIGIA_IMAGE_TAG="$sha"
   echo "==> A aplicar migrations (expand/contract)"
-  docker compose "${COMPOSE_ARGS[@]}" run --rm migrate
+  docker compose "${args[@]}" run --rm migrate
 }
 
 up_release() {
   local sha="$1"
   export VIGIA_IMAGE_TAG="$sha"
+  activate_config_for_sha "$sha" || return 1
   echo "==> A actualizar serviços para ${sha}"
-  docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --remove-orphans db redis api worker dispatcher web caddy backup
+  docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --remove-orphans "${DEPLOY_SERVICES[@]}" || return 1
+
+  if [ "$CADDYFILE_CHANGED" = "1" ]; then
+    echo "==> Caddyfile alterado (${VIGIA_CADDYFILE_SHA256}); a recriar contentor caddy"
+    docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate caddy || return 1
+  fi
 }
 
 wait_healthy() {
+  if [ -n "${VIGIA_WAIT_HEALTH_CMD:-}" ]; then
+    bash -c "$VIGIA_WAIT_HEALTH_CMD"
+    return $?
+  fi
   local i
   for i in $(seq 1 "$HEALTH_ATTEMPTS"); do
     if docker compose "${COMPOSE_ARGS[@]}" exec -T api /vigia healthcheck >/dev/null 2>&1; then
@@ -74,14 +189,17 @@ wait_healthy() {
 }
 
 run_smoke() {
-  local domain="${VIGIA_DOMAIN:?definir VIGIA_DOMAIN}"
-  BASE_URL="https://${domain}" CHECK_DOCKER=1 bash scripts/smoke-test.sh
+  local base_url="${VIGIA_SMOKE_BASE_URL:-}"
+  if [ -z "$base_url" ]; then
+    local domain="${VIGIA_DOMAIN:?definir VIGIA_DOMAIN}"
+    base_url="https://${domain}"
+  fi
+  BASE_URL="$base_url" CHECK_DOCKER="$CHECK_DOCKER" bash scripts/smoke-test.sh
 }
 
 rollback_services() {
   local target="$1"
-  echo "==> A reverter serviços para ${target} (sem reverter migrations)" >&2
-  # Imagens do SHA anterior costumam estar em cache local; tenta pull sem abortar se offline.
+  echo "==> A reverter serviços e configuração para ${target} (sem reverter migrations)" >&2
   pull_release "$target" || true
   if ! up_release "$target"; then
     echo "erro crítico: rollback 'up -d' falhou para ${target}" >&2
@@ -91,7 +209,7 @@ rollback_services() {
   run_smoke || return 1
 }
 
-mkdir -p "$STATE_DIR"
+mkdir -p "$STATE_DIR" "$RELEASES_DIR"
 
 case "$ACTION" in
   deploy)
@@ -101,20 +219,22 @@ case "$ACTION" in
     prev_sha=""
     if [ -f "${STATE_DIR}/current_sha" ]; then
       prev_sha="$(tr -d '[:space:]' < "${STATE_DIR}/current_sha")"
+      if [ -n "$prev_sha" ] && [[ "$prev_sha" =~ ^[0-9a-f]{40}$ ]]; then
+        snapshot_active_config_for_sha "$prev_sha"
+      fi
     fi
 
-    # Fase 1 (antes de tocar nos serviços em execução): pull e migrations.
-    # Qualquer erro aqui sai imediatamente sem mexer nos containers activos nem nos ficheiros de estado.
+    # Fase 1 (antes de tocar nos serviços ou ficheiros activos): pull e migrations.
     if ! pull_release "$TARGET_SHA"; then
-      echo "DEPLOY ABORTADO: falha ao descarregar imagens de ${TARGET_SHA}; serviços actuais intactos." >&2
+      echo "DEPLOY ABORTADO: falha ao descarregar imagens de ${TARGET_SHA}; serviços e configuração actuais intactos." >&2
       exit 1
     fi
     if ! migrate_release "$TARGET_SHA"; then
-      echo "DEPLOY ABORTADO: falha nas migrations de ${TARGET_SHA}; serviços actuais intactos." >&2
+      echo "DEPLOY ABORTADO: falha nas migrations de ${TARGET_SHA}; serviços e configuração actuais intactos." >&2
       exit 1
     fi
 
-    # Fase 2 (serviços começam a mudar): qualquer falha dispara rollback automático.
+    # Fase 2 (serviços e configuração começam a mudar): qualquer falha dispara rollback automático.
     if up_release "$TARGET_SHA" && wait_healthy && run_smoke; then
       if [ -n "$prev_sha" ] && [[ "$prev_sha" =~ ^[0-9a-f]{40}$ ]] && [ "$prev_sha" != "$TARGET_SHA" ]; then
         write_state_file "${STATE_DIR}/previous_sha" "$prev_sha"
