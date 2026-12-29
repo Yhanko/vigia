@@ -1094,3 +1094,81 @@ func TestBatchSplittingOversizedDropAndRecoverAbort_CTO84(t *testing.T) {
 		}
 	})
 }
+
+// TestInvalidURLNoStackOverflow_CTO88 reproduces CTO #88: malformed URLs
+// (invalid port/fragment in credentials or invalid percent-escape) must never
+// trigger infinite recursion / stack overflow in DefaultScrubber.
+func TestInvalidURLNoStackOverflow_CTO88(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		in        string
+		forbidden []string
+	}{
+		{
+			name:      "postgres url with # in password",
+			in:        "connect failed: postgres://user:p#ss@db:5432/x",
+			forbidden: []string{"p#ss"},
+		},
+		{
+			name:      "http url with invalid percent escape",
+			in:        "GET http://example.com/%zz?x=1 failed",
+			forbidden: nil,
+		},
+		{
+			name:      "http url with invalid percent escape and token query",
+			in:        "GET http://example.com/%zz?token=badUrlTok99&x=1",
+			forbidden: []string{"badUrlTok99"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev := &vigia.Event{
+				Message: tc.in,
+				Exception: &vigia.ExceptionGroup{
+					Values: []vigia.ExceptionValue{{Type: "error", Value: tc.in}},
+				},
+			}
+			vigia.DefaultScrubber{}.Scrub(ev)
+			for _, f := range tc.forbidden {
+				if strings.Contains(ev.Message, f) || strings.Contains(ev.Exception.Values[0].Value, f) {
+					t.Errorf("DefaultScrubber leaked %q in message=%q exc=%q", f, ev.Message, ev.Exception.Values[0].Value)
+				}
+			}
+		})
+	}
+}
+
+// FuzzScrubText ensures DefaultScrubber never panics, loops infinitely, or
+// overflows the stack on arbitrary hostile text inputs (CTO #88).
+func FuzzScrubText(f *testing.F) {
+	seeds := []string{
+		"",
+		"postgres://user:p#ss@db:5432/x",
+		"postgres://user:pa%ss@db/x",
+		"postgres://user:123#pass@db:5432/x",
+		"http://example.com/%zz?x=1",
+		"http://example.com/%zz?token=secret&x=1",
+		"https://u:p@host/%zz?password=abc",
+		"DB_PASSWORD=topsecret POSTGRES_PASSWORD=pgsec APP_SECRET=appsec",
+		"Bearer abcdef1234567890",
+		"vg_ing_0123456789ab_0123456789abcdef",
+		"card 4111-1111-1111-1111",
+		"://:@",
+		"http://[::1]:bad/?token=1",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+	scrubber := vigia.DefaultScrubber{}
+	f.Fuzz(func(t *testing.T, input string) {
+		ev := &vigia.Event{
+			Message: input,
+			Request: &vigia.RequestInfo{URL: input, QueryString: input},
+		}
+		scrubber.Scrub(ev)
+	})
+}

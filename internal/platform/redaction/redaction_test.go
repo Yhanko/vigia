@@ -221,3 +221,30 @@ func TestSharedRedactionCases_CTO85(t *testing.T) {
 		}
 	}
 }
+
+// FuzzScrubText ensures server-side ScrubString and ScrubURL never panic,
+// recurse infinitely, or hang on arbitrary hostile inputs (CTO #88).
+func FuzzScrubText(f *testing.F) {
+	seeds := []string{
+		"",
+		"postgres://user:p#ss@db:5432/x",
+		"postgres://user:pa%ss@db/x",
+		"postgres://user:123#pass@db:5432/x",
+		"http://example.com/%zz?x=1",
+		"http://example.com/%zz?token=secret&x=1",
+		"https://u:p@host/%zz?password=abc",
+		"DB_PASSWORD=topsecret POSTGRES_PASSWORD=pgsec APP_SECRET=appsec",
+		"Bearer abcdef1234567890",
+		"vg_ing_0123456789ab_0123456789abcdef",
+		"card 4111-1111-1111-1111",
+		"://:@",
+		"http://[::1]:bad/?token=1",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, input string) {
+		_ = redaction.ScrubString(input)
+		_ = redaction.ScrubURL(input)
+	})
+}

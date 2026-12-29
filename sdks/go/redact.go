@@ -149,9 +149,13 @@ func isSensitiveHeaderOrKey(k string) bool {
 }
 
 func sanitizeURLString(raw string) string {
+	schemeIdx := strings.Index(raw, "://")
+	lastAt := strings.LastIndex(raw, "@")
+	hasCredsWithHash := schemeIdx >= 0 && lastAt > schemeIdx+3 && strings.Contains(raw[schemeIdx+3:lastAt], "#")
+
 	u, err := url.Parse(raw)
-	if err != nil {
-		return scrubText(raw)
+	if err != nil || hasCredsWithHash || (schemeIdx >= 0 && lastAt > schemeIdx+3 && u.User == nil) {
+		return sanitizeInvalidURL(raw)
 	}
 	if u.User != nil {
 		u.User = url.User(redactedPlaceholder)
@@ -162,10 +166,25 @@ func sanitizeURLString(raw string) string {
 	return u.String()
 }
 
+// sanitizeInvalidURL scrubs credentials and sensitive query parameters from
+// malformed URLs without ever re-entering scrubText (prevents stack overflow, CTO #88).
+func sanitizeInvalidURL(raw string) string {
+	out := raw
+	if schemeIdx := strings.Index(out, "://"); schemeIdx >= 0 {
+		if lastAt := strings.LastIndex(out, "@"); lastAt > schemeIdx+3 {
+			out = out[:schemeIdx+3] + redactedPlaceholder + "@" + out[lastAt+1:]
+		}
+	}
+	if qIdx := strings.IndexByte(out, '?'); qIdx >= 0 {
+		out = out[:qIdx+1] + sanitizeQueryString(out[qIdx+1:])
+	}
+	return scrubTextNoURL(out)
+}
+
 func sanitizeQueryString(raw string) string {
 	vals, err := url.ParseQuery(raw)
 	if err != nil {
-		return redactedPlaceholder
+		return scrubTextNoURL(raw)
 	}
 	for k, vs := range vals {
 		if isSensitiveKey(k) || strings.EqualFold(k, "sentry_key") || strings.EqualFold(k, "key") {
@@ -173,7 +192,7 @@ func sanitizeQueryString(raw string) string {
 			continue
 		}
 		for i, v := range vs {
-			vs[i] = scrubText(v)
+			vs[i] = scrubTextNoURL(v)
 		}
 	}
 	return vals.Encode()
@@ -463,6 +482,18 @@ func scrubText(s string) string {
 	if len(s) > maxScrubInputBytes {
 		s = s[:maxScrubInputBytes]
 	}
+	s = reURLWithCreds.ReplaceAllStringFunc(s, sanitizeURLString)
+	s = reURLWithQuery.ReplaceAllStringFunc(s, sanitizeURLString)
+	return scrubTextNoURL(s)
+}
+
+// scrubTextNoURL applies all non-URL redaction patterns. Separating this from
+// scrubText guarantees sanitizeURLString/sanitizeInvalidURL/sanitizeQueryString
+// can never recurse back into URL scanning (CTO #88).
+func scrubTextNoURL(s string) string {
+	if s == "" {
+		return s
+	}
 	s = reAuthScheme.ReplaceAllString(s, "$1 "+redactedPlaceholder)
 	s = reVigiaKey.ReplaceAllString(s, redactedPlaceholder)
 	s = reCardDigits.ReplaceAllStringFunc(s, func(match string) string {
@@ -471,8 +502,6 @@ func scrubText(s string) string {
 		}
 		return match
 	})
-	s = reURLWithCreds.ReplaceAllStringFunc(s, sanitizeURLString)
-	s = reURLWithQuery.ReplaceAllStringFunc(s, sanitizeURLString)
 	s = reInlineKV.ReplaceAllString(s, "${1}"+redactedPlaceholder)
 	return s
 }

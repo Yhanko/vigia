@@ -71,11 +71,14 @@ jobs:
           go-version-file: go.mod
       - name: go test -race
         run: go test -race -count=1 -coverprofile=coverage.out ./...
-      - name: go sdk test -race (sdks/go)
+      - name: fuzz redaction (curto, CTO #88)
+        run: go test -fuzz=^FuzzScrubText$ -fuzztime=5s ./internal/platform/redaction
+      - name: go sdk test -race & fuzz (sdks/go)
         working-directory: sdks/go
         run: |
           go vet ./...
           go test -race -count=1 ./...
+          go test -fuzz=^FuzzScrubText$ -fuzztime=5s .
       - name: cobertura
         run: go tool cover -func=coverage.out | tail -1
 
