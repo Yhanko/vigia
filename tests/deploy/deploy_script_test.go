@@ -207,10 +207,14 @@ func (e *fakeDeployEnv) readTrim(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-func (e *fakeDeployEnv) runningSHA() string  { return e.readTrim(e.runningF) }
-func (e *fakeDeployEnv) currentSHA() string  { return e.readTrim(filepath.Join(e.stateDir, "current_sha")) }
-func (e *fakeDeployEnv) previousSHA() string { return e.readTrim(filepath.Join(e.stateDir, "previous_sha")) }
-func (e *fakeDeployEnv) dockerLog() string   { return e.readTrim(e.logFile) }
+func (e *fakeDeployEnv) runningSHA() string { return e.readTrim(e.runningF) }
+func (e *fakeDeployEnv) currentSHA() string {
+	return e.readTrim(filepath.Join(e.stateDir, "current_sha"))
+}
+func (e *fakeDeployEnv) previousSHA() string {
+	return e.readTrim(filepath.Join(e.stateDir, "previous_sha"))
+}
+func (e *fakeDeployEnv) dockerLog() string { return e.readTrim(e.logFile) }
 
 // TestDeployScriptBehavior proves CTO #80 using a fake docker & curl binary:
 //   - successful deploy updates current_sha and previous_sha;

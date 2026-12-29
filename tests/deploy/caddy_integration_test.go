@@ -78,7 +78,7 @@ func TestCaddyfileRealBehavior(t *testing.T) {
 			testcontainers.WithWaitStrategy(wait.ForAll(
 				wait.ForListeningPort("443/tcp"),
 				wait.ForLog("certificate obtained successfully"),
-			).WithDeadline(30 * time.Second)),
+			).WithDeadline(30*time.Second)),
 		)
 		if ctr != nil {
 			t.Cleanup(func() { _ = testcontainers.TerminateContainer(ctr) })
