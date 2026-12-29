@@ -40,7 +40,10 @@ describe("TASKS 2.8 UX, accessibility, timezone and Portuguese standards (§18.4
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            error: { code: "INTERNAL", message: "Serviço indisponível" },
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "raw backend detail",
+            },
           }),
           { status: 503 },
         ),
@@ -65,7 +68,8 @@ describe("TASKS 2.8 UX, accessibility, timezone and Portuguese standards (§18.4
     );
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Serviço indisponível");
+    expect(alert).toHaveTextContent("Serviço temporariamente indisponível");
+    expect(alert).not.toHaveTextContent("raw backend detail");
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => {

@@ -21,8 +21,63 @@ export class APIError extends Error {
   }
 }
 
+// Standardized, non-leaking Portuguese messages mapped from docs/api/error-catalog.md.
+// Internal/5xx details or unmapped server strings are never surfaced to end users.
+const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  UNAUTHENTICATED: "Sessão necessária. Inicia sessão para continuar.",
+  INVALID_CREDENTIALS: "Credenciais inválidas.",
+  SESSION_EXPIRED: "A tua sessão expirou. Inicia sessão novamente.",
+  MFA_REQUIRED: "É necessária verificação MFA para continuar.",
+  INVALID_MFA_CODE: "Código MFA inválido.",
+  REAUTH_REQUIRED:
+    "Esta acção exige re-autenticação recente. Confirma a tua sessão.",
+  INVALID_API_KEY: "Credencial inválida ou revogada.",
+  FORBIDDEN: "Não tens permissão para executar esta acção.",
+  INSUFFICIENT_SCOPE: "A credencial não tem permissões para esta operação.",
+  CSRF_INVALID:
+    "Pedido rejeitado por validação de segurança. Actualiza a página e tenta novamente.",
+  MFA_SETUP_REQUIRED:
+    "A tua função exige MFA activo antes de aceder a esta área.",
+  EMAIL_NOT_VERIFIED:
+    "Verifica o teu endereço de email antes de realizar esta acção.",
+  PROTECTED_RESOURCE: "Este recurso está protegido e não pode ser alterado.",
+  INVALID_JSON: "Os dados enviados são inválidos.",
+  VALIDATION_FAILED: "Verifica os campos preenchidos e tenta novamente.",
+  INVALID_CURSOR: "Paginação inválida. Actualiza a lista e tenta novamente.",
+  INVALID_TIME_RANGE: "O intervalo temporal escolhido é inválido.",
+  RESOURCE_NOT_FOUND: "O recurso pedido não foi encontrado.",
+  METHOD_NOT_ALLOWED: "Operação não permitida.",
+  CONFLICT: "Já existe um registo com esses dados.",
+  IDEMPOTENCY_CONFLICT: "Este pedido já foi enviado com dados diferentes.",
+  IDEMPOTENCY_IN_PROGRESS: "Este pedido ainda está a ser processado.",
+  PAYLOAD_TOO_LARGE: "Os dados enviados excedem o limite permitido.",
+  UNSUPPORTED_MEDIA_TYPE: "Formato de pedido não suportado.",
+  RATE_LIMIT_EXCEEDED:
+    "Demasiados pedidos num curto espaço de tempo. Aguarda alguns segundos.",
+  QUOTA_EXCEEDED: "A quota do plano da organização foi atingida.",
+  SSRF_BLOCKED: "O destino indicado não é permitido por política de segurança.",
+  WEBHOOK_VERIFICATION_FAILED:
+    "Não foi possível verificar o endpoint de destino.",
+  INTERNAL_ERROR:
+    "Ocorreu um erro temporário. Tenta novamente dentro de instantes.",
+  UPSTREAM_UNAVAILABLE:
+    "O serviço externo está temporariamente indisponível. Tenta novamente.",
+  SERVICE_UNAVAILABLE:
+    "Serviço temporariamente indisponível. Tenta novamente dentro de instantes.",
+};
+
 export function getErrorMessage(err: unknown, fallback: string): string {
-  return err instanceof APIError ? err.message : fallback;
+  if (!(err instanceof APIError)) {
+    return fallback;
+  }
+  const mapped = SAFE_ERROR_MESSAGES[err.code];
+  if (mapped) {
+    return mapped;
+  }
+  if (err.status >= 500) {
+    return SAFE_ERROR_MESSAGES.INTERNAL_ERROR;
+  }
+  return fallback;
 }
 
 export function readCSRFCookie(cookieString: string = document.cookie): string {

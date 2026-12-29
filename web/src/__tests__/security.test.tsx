@@ -7,7 +7,12 @@ import {
   maskPhoneDisplay,
   NotificationsView,
 } from "../components/NotificationsView";
-import { apiFetch, readCSRFCookie } from "../api/client";
+import {
+  APIError,
+  apiFetch,
+  getErrorMessage,
+  readCSRFCookie,
+} from "../api/client";
 
 describe("TASKS 2.8 Frontend Security Gates", () => {
   it("renders untrusted event payloads strictly as plain text (no XSS execution)", () => {
@@ -126,5 +131,36 @@ describe("TASKS 2.8 Frontend Security Gates", () => {
     expect(text.toLowerCase()).not.toContain("entregue");
     expect(fetchSpy).toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it("maps API errors to standardized Portuguese messages and never leaks raw 5xx/internal details", () => {
+    const rawLeak = new APIError(
+      500,
+      "UNEXPECTED_DB_CRASH",
+      "pq: relation users_secret does not exist at /app/internal/db.go:42",
+    );
+    const msg500 = getErrorMessage(rawLeak, "Fallback genérico.");
+    expect(msg500).not.toContain("pq:");
+    expect(msg500).not.toContain("users_secret");
+    expect(msg500).not.toContain("/app/internal");
+    expect(msg500).toBe(
+      "Ocorreu um erro temporário. Tenta novamente dentro de instantes.",
+    );
+
+    const authErr = new APIError(
+      401,
+      "INVALID_CREDENTIALS",
+      "User alice@example.com wrong password",
+    );
+    expect(getErrorMessage(authErr, "Fallback")).toBe("Credenciais inválidas.");
+
+    const unknown4xx = new APIError(
+      400,
+      "UNKNOWN_CLIENT_ERR",
+      "internal SQL constraint detail",
+    );
+    expect(getErrorMessage(unknown4xx, "Operação inválida.")).toBe(
+      "Operação inválida.",
+    );
   });
 });
