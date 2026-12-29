@@ -288,46 +288,46 @@
 
 ### Produção (ADR-010) — bloqueiam a promoção para `staging`
 
-- [ ] **75. Bloqueios do Caddy não funcionam (segurança):** o Caddy executa `handle` antes de `respond`, por isso o `handle` final apanha tudo e os dois `respond` nunca correm. Reproduzido com a imagem fixada: `/integrations/email/brevo/events` chega à `api` a partir de um IP fora da allowlist; `/metrics` e `/health/*` chegam ao `web`, que responde `200` com a SPA, e o smoke test falharia em todos os deploys. Pôr cada bloqueio num `handle` próprio, antes dos outros.
-- [ ] **76. `dispatcher` sem saída para a internet:** só está na rede `backend` (`internal: true`), logo não chega à Brevo, ao Telegram nem à ElectroSoftware: nenhuma notificação sai em produção. Criar uma rede `egress` só para ele, sem portas publicadas. Corrigir o ADR-010 §3.1.
-- [ ] **77. `web` fora da rede do Caddy:** `networks: !reset [edge]` apaga a lista em vez de a substituir, e o `web` fica na rede `default`. Usar `!override`.
-- [ ] **78. A `api` não arranca e faltam canais:** o overlay activa `EMAIL_EVENTS_PROVIDER=brevo` sem `BREVO_WEBHOOK_TOKEN_FILE`, que é obrigatório. Também faltam as variáveis e os secrets do Telegram e da ElectroSoftware na `api` e no `dispatcher`. Cada processo recebe só os secrets que usa.
-- [ ] **79. Source maps desligados em silêncio:** o `ARTIFACT_STORE=disk` escreve em `/var/lib/vigia/artifacts`, mas o filesystem é só de leitura e não há volume. O erro é ignorado (`oErr == nil`, `cmd/vigia/main.go`). Volume partilhado entre `api` e `worker`, com escrita para o utilizador 65532, e falha no arranque fora de `development`.
-- [ ] **80. O rollback automático não corre quando a API não arranca:** o `up -d` devolve erro (`depends_on: service_healthy`) e o `set -e` termina o script antes do rollback. Reproduzido. Além disso, um deploy falhado deixa `previous_sha` igual a `current_sha`, e perde-se a versão anterior. Tratar a falha de cada passo e só gravar `previous_sha` depois de um deploy com sucesso.
-- [ ] **81. `deploy.yml`:**
+- [x] **75. Bloqueios do Caddy não funcionam (segurança):** o Caddy executa `handle` antes de `respond`, por isso o `handle` final apanha tudo e os dois `respond` nunca correm. Reproduzido com a imagem fixada: `/integrations/email/brevo/events` chega à `api` a partir de um IP fora da allowlist; `/metrics` e `/health/*` chegam ao `web`, que responde `200` com a SPA, e o smoke test falharia em todos os deploys. Pôr cada bloqueio num `handle` próprio, antes dos outros. *(corrigido com `TestCaddyfileRealBehavior` contra Caddy 2.11.2 real)*
+- [x] **76. `dispatcher` sem saída para a internet:** só está na rede `backend` (`internal: true`), logo não chega à Brevo, ao Telegram nem à ElectroSoftware: nenhuma notificação sai em produção. Criar uma rede `egress` só para ele, sem portas publicadas. Corrigir o ADR-010 §3.1. *(corrigido em `compose.prod.yaml` e ADR-010 §3.1; provado via `TestProdComposeResolvedConfigJSON`)*
+- [x] **77. `web` fora da rede do Caddy:** `networks: !reset [edge]` apaga a lista em vez de a substituir, e o `web` fica na rede `default`. Usar `!override`. *(corrigido em `compose.prod.yaml`; provado via `TestProdComposeResolvedConfigJSON`)*
+- [x] **78. A `api` não arranca e faltam canais:** o overlay activa `EMAIL_EVENTS_PROVIDER=brevo` sem `BREVO_WEBHOOK_TOKEN_FILE`, que é obrigatório. Também faltam as variáveis e os secrets do Telegram e da ElectroSoftware na `api` e no `dispatcher`. Cada processo recebe só os secrets que usa. *(corrigido em `compose.prod.yaml`, `cmd/vigia/main.go`, `internal/platform/config`, `ci.yml`, `README.md` e `secrets/README.md`; canais em `"none"` não impedem arranque; provado via `TestProdComposeResolvedConfigJSON`, `TestDisabledChannelsNeverBlockStartup` e `TestProdAPIBootWithComposeConfig`)*
+- [x] **79. Source maps desligados em silêncio:** o `ARTIFACT_STORE=disk` escreve em `/var/lib/vigia/artifacts`, mas o filesystem é só de leitura e não há volume. O erro é ignorado (`oErr == nil`, `cmd/vigia/main.go`). Volume partilhado entre `api` e `worker`, com escrita para o utilizador 65532, e falha no arranque fora de `development`. *(corrigido em `compose.yaml`, `Dockerfile`, `disk.go` e `cmd/vigia/main.go`; provado via `TestDiskObjectStoreFailsFastWhenUnwritable`, `TestOpenArtifactStoreFailFastOutsideDevelopment` e `TestProdAPIBootWithComposeConfig`)*
+- [x] **80. O rollback automático não corre quando a API não arranca:** o `up -d` devolve erro (`depends_on: service_healthy`) e o `set -e` termina o script antes do rollback. Reproduzido. Além disso, um deploy falhado deixa `previous_sha` igual a `current_sha`, e perde-se a versão anterior. Tratar a falha de cada passo e só gravar `previous_sha` depois de um deploy com sucesso. *(corrigido em `scripts/deploy.sh`; provado nos 6 cenários de `TestDeployScriptBehavior`)*
+- [x] **81. `deploy.yml`:**
   - com `sha` manual, o `checkout` não usa esse SHA: constrói o código actual e publica-o com a tag de outro commit;
   - o push para `main` reconstrói e substitui a imagem já testada em `staging`; tem de promover a mesma, por digest, e recusar substituir uma tag existente;
   - não espera pelo CI verde;
   - não actualiza `compose*.yaml`, o `Caddyfile` nem os scripts no servidor;
-  - `inputs.sha` entra directamente no shell e, no rollback, segue sem validação para o comando SSH: passar por `env` e validar.
+  - `inputs.sha` entra directamente no shell e, no rollback, segue sem validação para o comando SSH: passar por `env` e validar. *(corrigido em `.github/workflows/deploy.yml` e ADR-010 §3.4; provado em `TestDeployWorkflowInvariants`)*
 
 ### SDK Go (ADR-021) — bloqueiam a tag `v0.1.0`
 
-- [ ] **82. O SDK pode derrubar a aplicação do cliente:**
+- [x] **82. O SDK pode derrubar a aplicação do cliente:**
   - os valores de `WithExtra` são serializados mais tarde, noutra goroutine: um mapa que a aplicação continue a alterar dá data race (confirmado com `-race`), e o Go termina o processo em `concurrent map iteration and map write`, que o `recover` não apanha. Serializar no momento da captura;
   - um `error` nulo com tipo, ou um `Scrubber` com panic, rebenta na aplicação. `recover` em toda a captura;
-  - um panic no worker termina-o para sempre, sem aviso. Isolar por lote.
-- [ ] **83. Fuga de segredos e redacção a mais:**
+  - um panic no worker termina-o para sempre, sem aviso. Isolar por lote. *(corrigido em `sdks/go/`; provado com `-race` em `TestSDKCrashSafety_CTO82`)*
+- [x] **83. Fuga de segredos e redacção a mais:**
   - passam sem redacção: structs e `http.Header` em `WithExtra`, `postgres://user:pass@host`, `password=...` e `?token=...` dentro da mensagem de erro;
-  - as chaves `pin` e `nif` são procuradas como substring e apagam `shipping_id`, `mapping`, `manifest` e `significant`. Comparar por palavra.
-- [ ] **84. Perda silenciosa, panic escondido e CI:**
+  - as chaves `pin` e `nif` são procuradas como substring e apagam `shipping_id`, `mapping`, `manifest` e `significant`. Comparar por palavra. *(corrigido em `sdks/go/redact.go`; provado em `TestSharedRedactionCases_CTO83` com a mesma tabela do servidor)*
+- [x] **84. Perda silenciosa, panic escondido e CI:**
   - acima de 900 KiB, o `encodeEnvelopeGzip` corta o resto do lote sem erro nem `DroppedCount` (14 enviados de 20). Dividir em vários envelopes;
   - se o handler já escreveu, o `Recover` engole o panic e o cliente HTTP vê um `200` truncado como válido. Relançar `http.ErrAbortHandler`;
-  - o CI não corre `golangci-lint` nem `govulncheck` em `sdks/go`, nem testa com o Go 1.24 declarado no `go.mod`.
+  - o CI não corre `golangci-lint` nem `govulncheck` em `sdks/go`, nem testa com o Go 1.24 declarado no `go.mod`. *(corrigido em `sdks/go/transport.go`, `client.go`, `middleware.go`, `ci.yml`, `ADR-021` e `sdks/go/README.md`; provado em `TestBatchSplittingOversizedDropAndRecoverAbort_CTO84` e validado em Go 1.24.13)*
 
 ### Servidor
 
-- [ ] **85. Passwords em mensagens de erro ficam guardadas (já existia antes destes commits):** `redaction.ScrubString` não cobre `postgres://user:pass@host` sem query string nem `password=...`. São formatos comuns em erros de ligação à BD. Usar os mesmos casos de teste no servidor e no SDK (#83).
+- [x] **85. Passwords em mensagens de erro ficam guardadas (já existia antes destes commits):** `redaction.ScrubString` não cobre `postgres://user:pass@host` sem query string nem `password=...`. São formatos comuns em erros de ligação à BD. Usar os mesmos casos de teste no servidor e no SDK (#83). *(corrigido em `internal/platform/redaction/redaction.go`; provado em `TestSharedRedactionCases_CTO85`)*
 
 ### ADR-007 — devolvido
 
-- [ ] **86. Reescrever o ADR-007:**
+- [x] **86. Reescrever o ADR-007:**
   - **O desenho não é possível.** No TimescaleDB 2.32.1: `ERROR: cannot create continuous aggregate on hypertable with row security`. Criar o agregado antes de activar o RLS contorna o erro, mas é frágil e deixa o agregado sem RLS.
   - **Decisão do CTO:** `metrics_1m` passa a ser uma hypertable normal, com RLS e chunks privados, actualizada pelo `worker` com `INSERT ... ON CONFLICT DO UPDATE`, na mesma transacção e com a mesma deduplicação dos pontos. Guarda `sum`, `count`, `min` e `max`; a média calcula-se na leitura. Os pontos atrasados até 24 h ficam certos (com `start_offset` de 2 h não ficariam). Actualizar o README §8.3 e a Fase 3 do `TASKS.md`.
   - Coluna de partição: `time`, validado na fronteira. Retirar o "ou".
   - Tipos na V1: só `gauge` e `counter` (delta). Um `histogram` ou `summary` não cabe num único `value`.
   - Label proibido: rejeitar o ponto com um erro claro. Descartar o label juntaria séries diferentes.
-  - Limites incoerentes: 7 dias com `step` de 5 min são 2 016 pontos, acima do máximo de 1 500. Usar 10 min.
+  - Limites incoerentes: 7 dias com `step` de 5 min são 2 016 pontos, acima do máximo de 1 500. Usar 10 min. *(reescrito em `docs/adr/007-metrics-model-and-cardinality.md` em estado `Proposto`, `README.md §8.3` e `TASKS.md` Fase 3)*
 
 ### Branches
 
