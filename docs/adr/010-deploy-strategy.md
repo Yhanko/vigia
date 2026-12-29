@@ -80,19 +80,19 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
 - Nenhum serviço interno publica portas no host (mesmo em `127.0.0.1` em produção), evitando o contorno de UFW pelo `iptables` do Docker.
 
 ### 3.4 Pipeline de deploy por SHA, staging e rollback
-- **Build imutável e promoção por digest (`.github/workflows/deploy.yml`, CTO #81):**
-  - O job `prepare` valida todos os parâmetros via `env:` (`ACTION` em `deploy|rollback`, `TARGET_SHA` com exactamente 40 caracteres hexadecimais) e confirma que o workflow `ci.yml` concluiu com sucesso para esse SHA exacto antes de avançar.
-  - Em **`staging`** (`build-images`), faz checkout exacto do `TARGET_SHA`, recusa sobrescrever tags existentes (`imagetools inspect`), e constrói/publica `ghcr.io/yhanko/vigia:<sha>`, `vigia-web:<sha>` e `vigia-backup:<sha>` (nunca `:latest`).
-  - Em **`main` / `production`** (`promote-images`), **não há rebuild**: inspecciona o digest SHA-256 imutável das imagens já testadas em `staging`, recusa substituir tags existentes e promove exactamente esses digests (`imagetools create -t ...:prod-<sha> ...@sha256:...`).
-  - Antes de invocar `scripts/deploy.sh`, o job `deploy` faz checkout do `TARGET_SHA` e sincroniza para o servidor os ficheiros exactos desse commit (`compose.yaml`, `compose.prod.yaml`, `infrastructure/docker/caddy/Caddyfile`, `scripts/deploy.sh`, `scripts/smoke-test.sh`).
-- **Execução no servidor (`scripts/deploy.sh`, CTO #80):**
-  1. Faz `docker compose pull` das imagens fixadas pelo novo SHA; se falhar, aborta sem tocar nos serviços nem nos ficheiros de estado.
-  2. Corre `docker compose run --rm migrate` (apenas migrations *expand/contract*, README §16.3); se falhar, aborta sem tocar nos serviços nem nos ficheiros de estado.
-  3. Recria `api`, `worker`, `dispatcher`, `web` e `caddy` respeitando `stop_grace_period`.
-  4. Aguarda `/vigia healthcheck` e executa `scripts/smoke-test.sh` (estado público `/api/v1/status`, `/health/ready` interno, confirmação de que `/metrics` devolve `404` na borda, headers TLS/HSTS, e envio opcional de evento sintético de teste).
-  5. Só após sucesso completo actualiza `previous_sha` e `current_sha` de forma atómica.
-  6. **Rollback automático:** qualquer falha após o início de `up -d` (incluindo falha da nova `api` a ficar saudável, `wait_healthy` ou `smoke-test.sh`) dispara imediatamente rollback automático para o SHA anterior sem alterar `previous_sha` e sem reverter migrations (README §16.3).
-- **Rollback manual ensaiado:** `scripts/deploy.sh rollback [sha]` repõe o SHA anterior (ou o SHA pedido) em menos de 2 minutos.
+- **Build imutável, validação em staging e promoção por digest (`.github/workflows/deploy.yml` + `scripts/ci/*`, CTO #81, #91):**
+  - O job `prepare` (`timeout-minutes: 40`) valida todos os parâmetros via `env:` (`ACTION` em `deploy|rollback`, `TARGET_SHA` com exactamente 40 caracteres hexadecimais) e chama `scripts/ci/wait-ci-green.sh`, que aguarda até **35 minutos** (`2 100 s`, acima do timeout de 30 min do job `integration`) até `ci.yml` terminar com sucesso para esse SHA exacto.
+  - Em **`staging`** (`build-images`), faz checkout exacto do `TARGET_SHA` e chama `scripts/ci/build-or-reuse-images.sh`: para cada imagem (`vigia`, `vigia-web`, `vigia-backup`), se a tag `:<sha>` já existir no GHCR, reutiliza-a sem reconstruir nem sobrescrever; constrói apenas as imagens em falta (permitindo repetir um build interrompido a meio sem nunca substituir uma tag).
+  - Após um deploy real em `staging` com `smoke-test.sh` verde (`steps.check.outputs.configured == 'true'`), o job `deploy` chama `scripts/ci/mark-staging-verified.sh`, que grava a marca imutável `staging-ok-<sha>` por digest no GHCR. **Um deploy ignorado por falta de segredos/servidor nunca marca o SHA.**
+  - Em **`main` / `production`** (`promote-images`), **não há rebuild**: `scripts/ci/promote-images.sh` exige a marca `staging-ok-<sha>`, valida que `:<sha>` e `:staging-ok-<sha>` têm o mesmo digest SHA-256, reutiliza `:prod-<sha>` se já existir com o mesmo digest, recusa sobrescrever se existir digest diferente, e promove exactamente esse digest (`imagetools create -t ...:prod-<sha> ...@sha256:...`).
+- **Configuração versionada por SHA e recriação do Caddy (`scripts/deploy.sh`, CTO #80, #90):**
+  1. Antes de invocar `scripts/deploy.sh`, o job `deploy` faz checkout do `TARGET_SHA` e sincroniza `compose.yaml`, `compose.prod.yaml` e `infrastructure/docker/caddy/Caddyfile` para **`${STATE_DIR}/releases/<sha>/`** no servidor (sem sobrescrever os ficheiros activos do SHA em execução), além de actualizar `scripts/deploy.sh` e `scripts/smoke-test.sh`.
+  2. `deploy.sh` faz snapshot dos ficheiros activos do `current_sha` em `${STATE_DIR}/releases/<current_sha>/` se ainda não existir.
+  3. Faz `docker compose pull` e `docker compose run --rm migrate` (apenas migrations *expand/contract*, README §16.3) usando os compose files de `${STATE_DIR}/releases/<sha>/`; se qualquer passo falhar, aborta sem tocar nos serviços nem nos ficheiros activos nem nos ficheiros de estado.
+  4. Activa os ficheiros de `${STATE_DIR}/releases/<sha>/`, calcula `VIGIA_CADDYFILE_SHA256` (passado como label `vigia.caddyfile_sha256` no serviço `caddy` em `compose.prod.yaml`), executa `up -d` e, sempre que o `Caddyfile` tiver mudado, executa `up -d --no-build --force-recreate caddy` para garantir que o contentor `caddy` monta o novo ficheiro em vez de ficar preso ao inode antigo.
+  5. Aguarda `/vigia healthcheck` e executa `scripts/smoke-test.sh` (estado público `/api/v1/status`, `/health/ready` interno, confirmação de que `/metrics` devolve `404` na borda, headers TLS/HSTS, e envio opcional de evento sintético de teste).
+  6. Só após sucesso completo actualiza `previous_sha` e `current_sha` de forma atómica.
+  7. **Rollback automático e manual:** qualquer falha após o início de `up -d` (ou `scripts/deploy.sh rollback [sha]`) repõe os ficheiros de `${STATE_DIR}/releases/<prev_sha>/`, recalcula `VIGIA_CADDYFILE_SHA256`, recria `caddy` se o `Caddyfile` mudou, e repõe as imagens do SHA anterior sem alterar `previous_sha` (em rollback automático) e sem reverter migrations (README §16.3).
 
 ### 3.5 Backups offsite
 - O serviço `backup` (já implementado em `compose.yaml`, encriptação streaming por chave pública `age`) escreve backups diários no volume `backups`.

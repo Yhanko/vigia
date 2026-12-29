@@ -1,12 +1,16 @@
-# Pipeline de build de imagens imutáveis por SHA, promoção por digest e deploy em staging/produção (ADR-010, TASKS 2.9, CTO #81).
+# Pipeline de build de imagens imutáveis por SHA, promoção por digest e deploy em staging/produção (ADR-010, TASKS 2.9, CTO #81, #90, #91).
 #
 # Regras:
+#   - Aguarda até 35 minutos pelo workflow `ci.yml` verde para o SHA alvo (timeout-minutes: 40).
 #   - Imagens construídas APENAS em staging, a partir do checkout do SHA exacto pedido,
-#     com tag igual ao commit SHA completo (nunca :latest) e recusa de sobrescrita de tags existentes.
-#   - Promoção para main/production promove a MESMA imagem testada em staging por digest (@sha256:...),
-#     sem rebuild, recusando sobrescrever tags de promoção existentes.
-#   - Só avança se o workflow `ci` estiver verde para o SHA alvo.
-#   - Sincroniza compose.yaml, compose.prod.yaml, Caddyfile e scripts do SHA alvo para o servidor.
+#     reutilizando tags já publicadas sem nunca substituir uma tag existente.
+#   - Após deploy real bem-sucedido em staging (um deploy ignorado por falta de servidor
+#     não conta), marca o SHA com `staging-ok-<sha>` por digest.
+#   - Promoção para main/production exige `staging-ok-<sha>` e promove exactamente esse
+#     digest (@sha256:...), sem rebuild, recusando substituir tags com digest diferente.
+#   - Sincroniza compose.yaml, compose.prod.yaml e Caddyfile para ${STATE_DIR}/releases/<sha>/
+#     no servidor (versionados por SHA, rollback repõe a versão anterior e recria o Caddy).
+#   - Toda a lógica operacional vive em scripts testáveis sob scripts/ci/ e scripts/deploy.sh.
 #   - Todos os inputs entram exclusivamente por `env:` e são validados (incluindo rollback).
 name: deploy
 
@@ -42,7 +46,8 @@ jobs:
   prepare:
     name: validate inputs & green CI gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 35 min de espera pelo CI (job integration até 30 min) + margem (CTO #91).
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: read
@@ -53,6 +58,9 @@ jobs:
       sha: ${{ steps.resolve.outputs.sha }}
       registry: ${{ steps.resolve.outputs.registry }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: resolve and validate parameters
         id: resolve
         env:
@@ -112,48 +120,21 @@ jobs:
             echo "registry=${REGISTRY}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: require green CI on target SHA
+      - name: require green CI on target SHA (up to 35 min)
         if: steps.resolve.outputs.action == 'deploy'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TARGET_SHA: ${{ steps.resolve.outputs.sha }}
-        run: |
-          set -euo pipefail
-          # Aguarda até 5 minutos se o workflow `ci` ainda estiver em curso para este SHA.
-          for attempt in $(seq 1 30); do
-            resp="$(curl -fsSL \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              "https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&per_page=10")"
-
-            status="$(printf '%s' "$resp" | jq -r '.workflow_runs[0].status // "missing"')"
-            conclusion="$(printf '%s' "$resp" | jq -r '.workflow_runs[0].conclusion // ""')"
-
-            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
-              echo "CI verde confirmado para ${TARGET_SHA}."
-              exit 0
-            fi
-            if [ "$status" = "completed" ]; then
-              echo "erro: CI para ${TARGET_SHA} terminou com conclusion=${conclusion}; deploy recusado." >&2
-              exit 1
-            fi
-            if [ "$status" = "missing" ]; then
-              echo "erro: nenhuma execução do workflow ci.yml encontrada para ${TARGET_SHA}; deploy recusado." >&2
-              exit 1
-            fi
-            echo "CI ainda em curso (${status}) para ${TARGET_SHA}; tentativa ${attempt}/30..."
-            sleep 10
-          done
-          echo "erro: timeout à espera do CI verde para ${TARGET_SHA}." >&2
-          exit 1
+          CI_WAIT_MAX_SECONDS: "2100"
+        run: bash scripts/ci/wait-ci-green.sh
 
   build-images:
-    name: build & push immutable SHA images (staging only)
+    name: build or reuse immutable SHA images (staging only)
     needs: [prepare]
     if: needs.prepare.outputs.action == 'deploy' && needs.prepare.outputs.environment == 'staging'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: write
@@ -168,50 +149,14 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_ACTOR: ${{ github.actor }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
-      - name: refuse to overwrite existing SHA tags
+      - name: build missing SHA images (reuse existing tags without overwriting)
         env:
           REGISTRY: ${{ needs.prepare.outputs.registry }}
           TARGET_SHA: ${{ needs.prepare.outputs.sha }}
-        run: |
-          set -euo pipefail
-          for name in vigia vigia-web vigia-backup; do
-            ref="${REGISTRY}/${name}:${TARGET_SHA}"
-            if docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then
-              echo "erro: a tag imutável ${ref} já existe no GHCR; recusa substituir tag existente." >&2
-              exit 1
-            fi
-          done
-      - name: build and push vigia (api/worker/dispatcher/migrate)
-        env:
-          REGISTRY: ${{ needs.prepare.outputs.registry }}
-          TARGET_SHA: ${{ needs.prepare.outputs.sha }}
-        run: |
-          set -euo pipefail
-          docker buildx build --push --target runtime \
-            --build-arg VERSION="${TARGET_SHA}" \
-            --build-arg COMMIT="${TARGET_SHA}" \
-            -t "${REGISTRY}/vigia:${TARGET_SHA}" .
-      - name: build and push vigia-web
-        env:
-          REGISTRY: ${{ needs.prepare.outputs.registry }}
-          TARGET_SHA: ${{ needs.prepare.outputs.sha }}
-        run: |
-          set -euo pipefail
-          docker buildx build --push --target runtime \
-            -f web/Dockerfile \
-            -t "${REGISTRY}/vigia-web:${TARGET_SHA}" .
-      - name: build and push vigia-backup
-        env:
-          REGISTRY: ${{ needs.prepare.outputs.registry }}
-          TARGET_SHA: ${{ needs.prepare.outputs.sha }}
-        run: |
-          set -euo pipefail
-          docker buildx build --push --target runtime \
-            -f infrastructure/docker/backup/Dockerfile \
-            -t "${REGISTRY}/vigia-backup:${TARGET_SHA}" .
+        run: bash scripts/ci/build-or-reuse-images.sh
 
   promote-images:
-    name: promote staging digest to production (no rebuild)
+    name: promote verified staging digest to production (no rebuild)
     needs: [prepare]
     if: needs.prepare.outputs.action == 'deploy' && needs.prepare.outputs.environment == 'production'
     runs-on: ubuntu-latest
@@ -220,39 +165,24 @@ jobs:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v4
       - name: login GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_ACTOR: ${{ github.actor }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
-      - name: promote exact staging image digests without rebuild
+      - name: promote staging-verified digests without rebuild
         env:
           REGISTRY: ${{ needs.prepare.outputs.registry }}
           TARGET_SHA: ${{ needs.prepare.outputs.sha }}
-        run: |
-          set -euo pipefail
-          for name in vigia vigia-web vigia-backup; do
-            src_ref="${REGISTRY}/${name}:${TARGET_SHA}"
-            promo_ref="${REGISTRY}/${name}:prod-${TARGET_SHA}"
-
-            digest="$(docker buildx imagetools inspect "$src_ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
-            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
-              echo "erro: imagem testada em staging não encontrada ou digest inválido para ${src_ref}" >&2
-              exit 1
-            fi
-
-            if docker buildx imagetools inspect "$promo_ref" >/dev/null 2>&1; then
-              echo "erro: a tag de promoção ${promo_ref} já existe no GHCR; recusa substituir tag existente." >&2
-              exit 1
-            fi
-
-            echo "A promover ${name}@${digest} -> ${promo_ref} (sem rebuild)"
-            docker buildx imagetools create -t "$promo_ref" "${REGISTRY}/${name}@${digest}"
-          done
+        run: bash scripts/ci/promote-images.sh
 
   deploy:
-    name: sync release files & run deploy.sh via SSH
+    name: sync versioned release files & run deploy.sh via SSH
     needs: [prepare, build-images, promote-images]
     if: >-
       always() &&
@@ -264,6 +194,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     environment: ${{ needs.prepare.outputs.environment }}
     steps:
       - uses: actions/checkout@v7
@@ -280,13 +213,13 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
-            echo "Segredos de deploy (DEPLOY_HOST/DEPLOY_USER/DEPLOY_SSH_KEY/DEPLOY_KNOWN_HOSTS) ainda não configurados neste ambiente; deploy ignorado."
+            echo "Segredos de deploy (DEPLOY_HOST/DEPLOY_USER/DEPLOY_SSH_KEY/DEPLOY_KNOWN_HOSTS) ainda não configurados neste ambiente; deploy ignorado (não conta como staging validado)."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: sync release files and execute deploy.sh on target host
+      - name: sync release files per SHA and execute deploy.sh on target host
         if: steps.check.outputs.configured == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -294,6 +227,7 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/vigia' }}
+          STATE_DIR: ${{ vars.VIGIA_STATE_DIR || '/var/lib/vigia' }}
           VIGIA_DOMAIN: ${{ vars.VIGIA_DOMAIN }}
           ACTION: ${{ needs.prepare.outputs.action }}
           TARGET_SHA: ${{ needs.prepare.outputs.sha }}
@@ -325,12 +259,17 @@ jobs:
 
           SSH_OPTS=(-i "$HOME/.ssh/deploy_key" -o StrictHostKeyChecking=yes -o BatchMode=yes)
 
-          # Sincroniza compose.yaml, compose.prod.yaml, Caddyfile e scripts do SHA exacto para o servidor.
+          # CTO #90: envia compose.yaml, compose.prod.yaml e Caddyfile para ${STATE_DIR}/releases/${TARGET_SHA}/
+          # sem sobrescrever os ficheiros activos antes de scripts/deploy.sh activar/reverter.
           if [ "$ACTION" = "deploy" ] || [ -n "$TARGET_SHA" ]; then
             tar -czf - \
               compose.yaml \
               compose.prod.yaml \
               infrastructure/docker/caddy/Caddyfile \
+              | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+                  "mkdir -p '${STATE_DIR}/releases/${TARGET_SHA}' && tar -xzf - -C '${STATE_DIR}/releases/${TARGET_SHA}'"
+
+            tar -czf - \
               scripts/deploy.sh \
               scripts/smoke-test.sh \
               | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
@@ -338,4 +277,18 @@ jobs:
           fi
 
           ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "cd '${DEPLOY_DIR}' && VIGIA_DOMAIN='${VIGIA_DOMAIN}' bash scripts/deploy.sh '${ACTION}' '${TARGET_SHA}'"
+            "cd '${DEPLOY_DIR}' && VIGIA_STATE_DIR='${STATE_DIR}' VIGIA_DOMAIN='${VIGIA_DOMAIN}' bash scripts/deploy.sh '${ACTION}' '${TARGET_SHA}'"
+
+      - name: login GHCR to mark verified staging SHA
+        if: steps.check.outputs.configured == 'true' && needs.prepare.outputs.environment == 'staging' && needs.prepare.outputs.action == 'deploy'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
+
+      - name: mark SHA verified in staging (only after real staging deploy succeeded)
+        if: steps.check.outputs.configured == 'true' && needs.prepare.outputs.environment == 'staging' && needs.prepare.outputs.action == 'deploy'
+        env:
+          REGISTRY: ${{ needs.prepare.outputs.registry }}
+          TARGET_SHA: ${{ needs.prepare.outputs.sha }}
+        run: bash scripts/ci/mark-staging-verified.sh

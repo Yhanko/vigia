@@ -13,27 +13,24 @@ type ghWorkflow struct {
 }
 
 type ghJob struct {
-	If    string   `yaml:"if"`
-	Needs any      `yaml:"needs"`
-	Steps []ghStep `yaml:"steps"`
+	If             string   `yaml:"if"`
+	Needs          any      `yaml:"needs"`
+	TimeoutMinutes int      `yaml:"timeout-minutes"`
+	Steps          []ghStep `yaml:"steps"`
 }
 
 type ghStep struct {
 	Name string            `yaml:"name"`
+	If   string            `yaml:"if"`
 	Uses string            `yaml:"uses"`
 	With map[string]string `yaml:"with"`
 	Env  map[string]string `yaml:"env"`
 	Run  string            `yaml:"run"`
 }
 
-// TestDeployWorkflowInvariants verifies CTO #81 on .github/workflows/deploy.yml:
-//   - No direct ${{ github.event.inputs.* }} interpolation inside run: shell scripts (all via env:);
-//   - Checkout explicitly checks out the requested target SHA (ref: ...);
-//   - Verifies green CI on the target SHA before building/promoting/deploying;
-//   - Refuses to overwrite an existing immutable tag in GHCR;
-//   - Main/production promotes the exact staging image by digest (no rebuild);
-//   - Syncs compose.yaml, compose.prod.yaml, Caddyfile, deploy.sh and smoke-test.sh of that SHA to the server;
-//   - Validates action and SHA inputs strictly before SSH, including on rollback.
+// TestDeployWorkflowInvariants verifies CTO #81, #90 and #91 wiring in
+// .github/workflows/deploy.yml (the underlying scripts themselves are tested
+// behaviorally in TestDeployCIScriptsBehavior and TestDeployScriptBehavior).
 func TestDeployWorkflowInvariants(t *testing.T) {
 	raw, err := os.ReadFile("../../.github/workflows/deploy.yml")
 	if err != nil {
@@ -53,93 +50,108 @@ func TestDeployWorkflowInvariants(t *testing.T) {
 		}
 	}
 
-	// 2. Build job checks out the exact target SHA and refuses to overwrite an existing tag.
+	// 2. prepare job waits up to 35 min via scripts/ci/wait-ci-green.sh with timeout-minutes >= 40.
+	prepJob, ok := wf.Jobs["prepare"]
+	if !ok {
+		t.Fatal("deploy.yml missing prepare job")
+	}
+	if prepJob.TimeoutMinutes < 40 {
+		t.Errorf("prepare timeout-minutes = %d, want >= 40 to cover 35 min CI wait (CTO #91)", prepJob.TimeoutMinutes)
+	}
+	callsWaitCI := false
+	for _, step := range prepJob.Steps {
+		if strings.Contains(step.Run, "scripts/ci/wait-ci-green.sh") {
+			callsWaitCI = true
+		}
+	}
+	if !callsWaitCI {
+		t.Error("prepare job must invoke scripts/ci/wait-ci-green.sh")
+	}
+
+	// 3. build-images restricted to staging, checks out target SHA and calls build-or-reuse-images.sh.
 	buildJob, ok := wf.Jobs["build-images"]
 	if !ok {
 		t.Fatal("deploy.yml missing build-images job")
 	}
 	if !strings.Contains(buildJob.If, "staging") {
-		t.Errorf("build-images job condition %q must restrict builds to staging (main must promote without rebuild)", buildJob.If)
+		t.Errorf("build-images job condition %q must restrict builds to staging", buildJob.If)
 	}
 	checkedOutTargetSHA := false
-	checksExistingTag := false
+	callsBuildOrReuse := false
 	for _, step := range buildJob.Steps {
 		if strings.HasPrefix(step.Uses, "actions/checkout@") && strings.Contains(step.With["ref"], "sha") {
 			checkedOutTargetSHA = true
 		}
-		if strings.Contains(step.Run, "imagetools inspect") {
-			checksExistingTag = true
+		if strings.Contains(step.Run, "scripts/ci/build-or-reuse-images.sh") {
+			callsBuildOrReuse = true
 		}
 	}
 	if !checkedOutTargetSHA {
 		t.Error("build-images must checkout the requested target SHA via with.ref")
 	}
-	if !checksExistingTag {
-		t.Error("build-images must inspect existing tags and refuse to overwrite an existing SHA tag")
+	if !callsBuildOrReuse {
+		t.Error("build-images must invoke scripts/ci/build-or-reuse-images.sh")
 	}
 
-	// 3. Separate promote-images job for main/production that promotes by digest without docker buildx build.
+	// 4. promote-images invokes scripts/ci/promote-images.sh without rebuilding.
 	promoteJob, ok := wf.Jobs["promote-images"]
 	if !ok {
-		t.Fatal("deploy.yml missing promote-images job for main/production promotion by digest")
+		t.Fatal("deploy.yml missing promote-images job")
 	}
-	promotesByDigest := false
-	promoteChecksExistingTag := false
+	callsPromote := false
 	for _, step := range promoteJob.Steps {
 		if strings.Contains(step.Run, "docker buildx build") || strings.Contains(step.Run, "docker build ") {
 			t.Errorf("promote-images step %q must NEVER rebuild images", step.Name)
 		}
-		if strings.Contains(step.Run, "imagetools create") && strings.Contains(step.Run, "@") {
-			promotesByDigest = true
-		}
-		if strings.Contains(step.Run, "imagetools inspect") {
-			promoteChecksExistingTag = true
+		if strings.Contains(step.Run, "scripts/ci/promote-images.sh") {
+			callsPromote = true
 		}
 	}
-	if !promotesByDigest {
-		t.Error("promote-images must promote staging images by immutable @sha256 digest using imagetools create")
-	}
-	if !promoteChecksExistingTag {
-		t.Error("promote-images must check whether the target promotion tag already exists before creating")
+	if !callsPromote {
+		t.Error("promote-images must invoke scripts/ci/promote-images.sh")
 	}
 
-	// 4. CI green gate on target SHA.
-	full := string(raw)
-	if !strings.Contains(full, "actions/workflows/ci.yml/runs") {
-		t.Error("deploy.yml must verify green CI status on the target SHA via GitHub API")
-	}
-
-	// 5. Deploy job syncs compose.yaml, compose.prod.yaml, Caddyfile, deploy.sh and smoke-test.sh
-	// and validates ACTION & TARGET_SHA before SSH (including rollback).
+	// 5. deploy job syncs configs into releases/<sha>, validates inputs, and marks
+	// staging-ok ONLY when deploy actually ran (configured == 'true' && staging && deploy).
 	deployJob, ok := wf.Jobs["deploy"]
 	if !ok {
 		t.Fatal("deploy.yml missing deploy job")
 	}
 	var deployScripts strings.Builder
 	deployCheckedOutSHA := false
+	marksStagingGuarded := false
 	for _, step := range deployJob.Steps {
 		if strings.HasPrefix(step.Uses, "actions/checkout@") && strings.Contains(step.With["ref"], "sha") {
 			deployCheckedOutSHA = true
+		}
+		if strings.Contains(step.Run, "scripts/ci/mark-staging-verified.sh") {
+			if strings.Contains(step.If, "steps.check.outputs.configured == 'true'") &&
+				strings.Contains(step.If, "staging") &&
+				strings.Contains(step.If, "deploy") {
+				marksStagingGuarded = true
+			}
 		}
 		deployScripts.WriteString(step.Run)
 		deployScripts.WriteString("\n")
 	}
 	if !deployCheckedOutSHA {
-		t.Error("deploy job must checkout the target SHA so configs/scripts match the deployed release")
+		t.Error("deploy job must checkout the target SHA")
+	}
+	if !marksStagingGuarded {
+		t.Error("deploy job must mark staging verified ONLY when configured == 'true', environment == 'staging', and action == 'deploy' (CTO #91)")
 	}
 	ds := deployScripts.String()
-	for _, synced := range []string{
+	for _, needle := range []string{
 		"compose.yaml",
 		"compose.prod.yaml",
 		"infrastructure/docker/caddy/Caddyfile",
+		"releases/${TARGET_SHA}",
 		"scripts/deploy.sh",
 		"scripts/smoke-test.sh",
+		"^[0-9a-f]{40}$",
 	} {
-		if !strings.Contains(ds, synced) {
-			t.Errorf("deploy job must sync %q of the target SHA to the server", synced)
+		if !strings.Contains(ds, needle) {
+			t.Errorf("deploy job missing required sync/validation element %q", needle)
 		}
-	}
-	if !strings.Contains(ds, "^[0-9a-f]{40}$") {
-		t.Error("deploy job must validate TARGET_SHA against ^[0-9a-f]{40}$ before SSH (including rollback)")
 	}
 }
