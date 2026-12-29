@@ -487,11 +487,11 @@
 ### 2.10 SDK Go próprio (logo a seguir ao go-live, por decisão do CEO) 🧭
 > Só começa depois de a 2.9 estar fechada; não bloqueia o lançamento. Os clientes Go continuam a poder usar o `sentry-go` com o DSN do Vigia.
 
-- [ ] ADR curto: âmbito do SDK Go (só erros e mensagens no início; métricas quando a Fase 3 existir), protocolo de envio (envelope compatível com a ingestão da 2.2) e o que o distingue do `sentry-go`
-- [ ] `sdks/go/` como módulo Go separado (`go.mod` próprio, sem depender de `internal/`): `Init(dsn)`, `CaptureException`, `CaptureMessage`, `Recover` (middleware `net/http`), `Flush`, `Close`
-- [ ] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente
-- [ ] Testes de contrato contra a ingestão real (`tests/contract/`), testes de resiliência (plataforma em baixo, lenta, 429) e `-race`
-- [ ] Publicação com versionamento semântico (tags `sdks/go/vX.Y.Z`), documentação e exemplos
+- [~] ADR curto: âmbito do SDK Go (só erros e mensagens no início; métricas quando a Fase 3 existir), protocolo de envio (envelope compatível com a ingestão da 2.2) e o que o distingue do `sentry-go` *(escrito em `docs/adr/021-go-sdk.md`; aguarda revisão/aprovação 🧭 CTO)*
+- [x] `sdks/go/` como módulo Go separado (`go.mod` próprio, sem depender de `internal/`): `Init(dsn)`, `CaptureException`, `CaptureMessage`, `Recover` (middleware `net/http`), `Flush`, `Close` *(zero dependências externas; implementado em `sdks/go/` com `NewClient` + API de pacote)*
+- [x] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente *(implementado em `sdks/go/redact.go`, `ratelimit.go`, `transport.go`, `client.go` e validado em `sdk_test.go`)*
+- [x] Testes de contrato contra a ingestão real (`tests/contract/`), testes de resiliência (plataforma em baixo, lenta, 429) e `-race` *(`tests/contract/gosdk/gosdk_contract_test.go` contra `ingestion.Handler` e `issues.ComputeGrouping`, `sdks/go/sdk_test.go` com `-race` e step no `ci.yml`)*
+- [~] Publicação com versionamento semântico (tags `sdks/go/vX.Y.Z`), documentação e exemplos *(`sdks/go/README.md` e `sdks/go/examples/http-server/main.go` prontos; falta aprovação 🧭 CTO e criação/push da tag `sdks/go/v0.1.0`)*
 
 ---
 
