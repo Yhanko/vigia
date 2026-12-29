@@ -54,7 +54,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -buildvcs=false \
       -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" \
-      -o /out/vigia ./cmd/vigia
+      -o /out/vigia ./cmd/vigia && \
+    mkdir -p /out/artifacts && chmod 0750 /out/artifacts
 
 # ─── runtime: distroless, sem shell nem gestor de pacotes, utilizador não-root ──
 FROM ${RUNTIME_IMAGE} AS runtime
@@ -70,6 +71,9 @@ LABEL org.opencontainers.image.title="vigia" \
 
 # O binário pertence a root e não é gravável pelo utilizador da aplicação.
 COPY --from=build /out/vigia /vigia
+# Directório de artefactos (source maps) pertencente a 65532:65532 para que
+# named volumes montados em /var/lib/vigia/artifacts herdem escrita para o nonroot (CTO #79).
+COPY --from=build --chown=65532:65532 /out/artifacts /var/lib/vigia/artifacts
 
 ENV PORT=8080
 USER 65532:65532

@@ -48,6 +48,17 @@ func New(cfg Config) (*Store, error) {
 	if err := os.MkdirAll(absDir, 0o750); err != nil {
 		return nil, fmt.Errorf("disk objectstore: mkdir base dir: %w", err)
 	}
+	// Verify write permissions immediately at startup so a read-only filesystem
+	// or root-owned volume fails fast instead of failing silently on first Put (CTO #79).
+	probe, err := os.CreateTemp(absDir, ".vigia-write-probe-*")
+	if err != nil {
+		return nil, fmt.Errorf("disk objectstore: base dir %q is not writable: %w", absDir, err)
+	}
+	probeName := probe.Name()
+	_ = probe.Close()
+	if err := os.Remove(probeName); err != nil {
+		return nil, fmt.Errorf("disk objectstore: cleanup write probe: %w", err)
+	}
 	return &Store{baseDir: absDir}, nil
 }
 

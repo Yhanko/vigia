@@ -154,7 +154,7 @@ jobs:
       - name: compose válido
         run: |
           mkdir -p secrets
-          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password; do
+          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password brevo_webhook_token telegram_bot_token telegram_webhook_secret electrosoftware_api_key electrosoftware_webhook_token; do
             openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
@@ -167,6 +167,14 @@ jobs:
             SMTP_URL="smtp://user@smtp-relay.brevo.com:587" \
             SMTP_FROM_ALERTS="Vigia <alertas@mail.vigia.example>" \
             SMTP_FROM_ACCOUNT="Vigia <conta@mail.vigia.example>" \
+            docker compose -f compose.yaml -f compose.prod.yaml config --quiet
+          VIGIA_IMAGE_TAG="0000000000000000000000000000000000000000" \
+            VIGIA_DOMAIN="staging.vigia.example" \
+            ACME_EMAIL="ops@vigia.example" \
+            EMAIL_PROVIDER="none" \
+            EMAIL_EVENTS_PROVIDER="none" \
+            TELEGRAM_PROVIDER="none" \
+            WHATSAPP_PROVIDER="none" \
             docker compose -f compose.yaml -f compose.prod.yaml config --quiet
 
   web:

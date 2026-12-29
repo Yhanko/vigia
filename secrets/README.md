@@ -9,7 +9,15 @@ Ficheiros com passwords e chaves usados como Docker secrets pelo `compose.yaml`.
 | `redis_password.txt` | Serviços `redis` e `api` (utilizador `default`) | `REDIS_PASSWORD_FILE` |
 | `session_secret.txt` | `api`: assinatura de sessões | `SESSION_SECRET_FILE` |
 | `api_key_pepper.txt` | `api`: pepper do HMAC das API keys (README §10.2) | `API_KEY_PEPPER_FILE` |
-| `encryption_key.txt` | `api`: chave mestra da envelope encryption (README §11.4) | `ENCRYPTION_KEY_FILE` |
+| `encryption_key.txt` | `api`, `worker`, `dispatcher`: chave mestra da envelope encryption (README §11.4) | `ENCRYPTION_KEY_FILE` |
+| `smtp_password.txt` | `api` e `dispatcher` (produção/staging): password SMTP (Brevo) | `SMTP_PASSWORD_FILE` |
+| `brevo_webhook_token.txt` | Apenas `api`: bearer token do webhook de eventos Brevo | `BREVO_WEBHOOK_TOKEN_FILE` |
+| `telegram_bot_token.txt` | `api` e `dispatcher`: token do Bot API do Telegram | `TELEGRAM_BOT_TOKEN_FILE` |
+| `telegram_webhook_secret.txt` | Apenas `api`: segredo do webhook do Telegram | `TELEGRAM_WEBHOOK_SECRET_FILE` |
+| `electrosoftware_api_key.txt` | `api` e `dispatcher`: chave de API da ElectroSoftware | `ELECTROSOFTWARE_API_KEY_FILE` |
+| `electrosoftware_webhook_token.txt` | Apenas `api`: token de 256 bits no caminho do webhook WhatsApp | `ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE` |
+
+> **Canais sem conta activa (CTO #78):** quando um canal fica desligado (`EMAIL_EVENTS_PROVIDER=none`, `TELEGRAM_PROVIDER=none`, `WHATSAPP_PROVIDER=none` ou `EMAIL_PROVIDER=none`), o processo não lê o respectivo ficheiro de segredo e arranca normalmente (basta que o ficheiro exista no host para o Docker Compose o montar).
 
 Em `staging` e `production` a API recusa arrancar sem `session_secret`, `api_key_pepper` e `encryption_key` (`session_secret` e `api_key_pepper` exigem ≥ 32 caracteres). `encryption_key.txt` usa o formato de keyring `<key_id>:<64-hex>` (ex.: `k1:<64-hex>`, uma KEK por linha; a primeira é a activa — ver ADR-015) e é validado no arranque em qualquer ambiente quando definido.
 

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -515,25 +516,41 @@ func runAPI() error {
 			}
 			mountIngestion = ingestHandler.Mount
 
-			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7).
-			if encrypter != nil && cfg.ArtifactStore == "disk" {
-				if objStore, oErr := buildArtifactStore(cfg); oErr == nil {
-					if smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
+			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7, CTO #79).
+			if encrypter != nil {
+				objStore, oErr := openArtifactStore(cfg, os.Getenv, logger)
+				if oErr != nil {
+					return oErr
+				}
+				if objStore != nil {
+					smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
 						Pool:     pool,
 						Store:    objStore,
 						Cipher:   encrypter,
 						Enqueuer: sourcemaps.RiverBundleEnqueuer{Client: riverInsertClient},
 						Clock:    clk,
 						Logger:   logger,
-					}); smErr == nil {
-						if smHandler, hErr := sourcemaps.NewHandler(sourcemaps.HandlerConfig{
+					})
+					if smErr != nil {
+						if !cfg.IsDevelopment() {
+							return fmt.Errorf("init sourcemaps service: %w", smErr)
+						}
+						logger.Warn("sourcemaps service disabled in development", "error", smErr)
+					} else {
+						smHandler, hErr := sourcemaps.NewHandler(sourcemaps.HandlerConfig{
 							Service:        smSvc,
 							Auth:           credSvc,
 							Limiter:        limiter,
 							PublicBaseURL:  cfg.AppURL,
 							TrustedProxies: cfg.TrustedProxies,
 							Logger:         logger,
-						}); hErr == nil {
+						})
+						if hErr != nil {
+							if !cfg.IsDevelopment() {
+								return fmt.Errorf("init sourcemaps handler: %w", hErr)
+							}
+							logger.Warn("sourcemaps handler disabled in development", "error", hErr)
+						} else {
 							prevMount := mountIngestion
 							mountIngestion = func(r chi.Router) {
 								prevMount(r)
@@ -1259,7 +1276,7 @@ func enforceRuntimeDBRole(appEnv string, verifyErr error, logger *slog.Logger) e
 }
 
 func runMigrate(action string) error {
-	cfg, err := config.Load()
+	cfg, err := config.LoadDatabaseOnly()
 	if err != nil {
 		return err
 	}
@@ -1296,7 +1313,7 @@ func runMigrate(action string) error {
 // runEnsureRoles creates/updates cluster-global runtime roles (vigia_app, vigia_definer)
 // without executing schema migrations (required before pg_restore on a clean instance, CTO #31).
 func runEnsureRoles() error {
-	cfg, err := config.Load()
+	cfg, err := config.LoadDatabaseOnly()
 	if err != nil {
 		return err
 	}
@@ -1328,16 +1345,43 @@ func runEnsureRoles() error {
 // runRiverRole runs a River job processor (worker or dispatcher) with graceful
 // shutdown bounded by WORKER_SHUTDOWN_TIMEOUT (ADR-004 §3.2, TASKS 2.0).
 // newAccountMailer builds the SMTP mailer used for account and quota emails,
-// or nil when SMTP is not configured outside development.
+// or nil when email is disabled ("none") or SMTP is not configured outside development.
 func newAccountMailer(cfg config.Config) (*mailer.SMTPMailer, error) {
-	smtpURL := os.Getenv("SMTP_URL")
+	return newAccountMailerWithEnv(cfg, OSProviderEnv())
+}
+
+func newAccountMailerWithEnv(cfg config.Config, env ProviderEnv) (*mailer.SMTPMailer, error) {
+	if isDisabledProvider(cfg.EmailProvider) {
+		return nil, nil
+	}
+	env = normalizeProviderEnv(env)
+	smtpURL := strings.TrimSpace(env.Getenv("SMTP_URL"))
 	if smtpURL == "" && !cfg.IsDevelopment() {
 		return nil, nil
 	}
 	if smtpURL == "" {
 		smtpURL = "smtp://mailpit:1025"
 	}
-	fromAddr := os.Getenv("SMTP_FROM")
+	if pass, err := env.ReadSecret("SMTP_PASSWORD_FILE"); err != nil {
+		return nil, fmt.Errorf("account mailer: %w", err)
+	} else if pass != "" {
+		u, uErr := url.Parse(smtpURL)
+		if uErr != nil {
+			return nil, fmt.Errorf("account mailer: parse SMTP_URL: %w", uErr)
+		}
+		user := strings.TrimSpace(env.Getenv("SMTP_USER"))
+		if user == "" && u.User != nil {
+			user = u.User.Username()
+		}
+		if user != "" {
+			u.User = url.UserPassword(user, pass)
+			smtpURL = u.String()
+		}
+	}
+	fromAddr := strings.TrimSpace(env.Getenv("SMTP_FROM_ACCOUNT"))
+	if fromAddr == "" {
+		fromAddr = strings.TrimSpace(env.Getenv("SMTP_FROM"))
+	}
 	if fromAddr == "" {
 		fromAddr = "no-reply@vigia.ao"
 	}
@@ -1444,19 +1488,42 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))
 
-		// Optional source maps deminifier + async bundle assembler in worker (TASKS 2.4, ADR-017 §7).
+		// Source maps deminifier + async bundle assembler in worker (TASKS 2.4, ADR-017 §7, CTO #79).
+		// Outside development, storage/crypto errors fail startup instead of silently disabling deminification.
 		var deminifier issues.EventDeminifier
 		if !cfg.EncryptionKey.IsEmpty() {
-			if kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value())); kErr == nil {
-				if enc, eErr := crypto.NewEnvelopeEncrypter(kr); eErr == nil {
-					if objStore, oErr := buildArtifactStore(cfg); oErr == nil {
-						if smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
+			kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value()))
+			if kErr != nil {
+				if !cfg.IsDevelopment() {
+					return fmt.Errorf("%s parse encryption keyring: %w", serviceName, kErr)
+				}
+				logger.Warn("worker encryption keyring invalid in development; sourcemaps disabled", "error", kErr)
+			} else {
+				enc, eErr := crypto.NewEnvelopeEncrypter(kr)
+				if eErr != nil {
+					if !cfg.IsDevelopment() {
+						return fmt.Errorf("%s create envelope encrypter: %w", serviceName, eErr)
+					}
+					logger.Warn("worker envelope encrypter failed in development; sourcemaps disabled", "error", eErr)
+				} else {
+					objStore, oErr := openArtifactStore(cfg, os.Getenv, logger)
+					if oErr != nil {
+						return fmt.Errorf("%s: %w", serviceName, oErr)
+					}
+					if objStore != nil {
+						smSvc, smErr := sourcemaps.NewService(sourcemaps.ServiceConfig{
 							Pool:   pool,
 							Store:  objStore,
 							Cipher: enc,
 							Clock:  clock.System{},
 							Logger: logger,
-						}); smErr == nil {
+						})
+						if smErr != nil {
+							if !cfg.IsDevelopment() {
+								return fmt.Errorf("%s init sourcemaps service: %w", serviceName, smErr)
+							}
+							logger.Warn("worker sourcemaps service disabled in development", "error", smErr)
+						} else {
 							deminifier = smSvc
 							river.AddWorker(workers, sourcemaps.NewAssembleBundleWorker(smSvc))
 						}
@@ -1687,15 +1754,19 @@ func stopRiverGracefully(client riverStopper, timeout time.Duration, logger *slo
 
 // runHealthcheck probes /health/live inside the container without logging on success.
 func runHealthcheck() error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
+	adminPort := 9090
+	if raw := strings.TrimSpace(os.Getenv("ADMIN_PORT")); raw != "" {
+		var p int
+		if _, err := fmt.Sscanf(raw, "%d", &p); err != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("invalid ADMIN_PORT %q", raw)
+		}
+		adminPort = p
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/health/live", cfg.AdminPort), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/health/live", adminPort), nil)
 	if err != nil {
 		return fmt.Errorf("healthcheck request: %w", err)
 	}
@@ -1712,10 +1783,30 @@ func runHealthcheck() error {
 	return nil
 }
 
-func buildArtifactStore(cfg config.Config) (objectstore.ObjectStore, error) {
-	switch cfg.ArtifactStore {
+// openArtifactStore initializes the configured artifact store. Outside
+// development, any initialization failure prevents startup so source maps
+// cannot be silently disabled in staging or production (CTO #79).
+func openArtifactStore(cfg config.Config, getenv func(string) string, logger *slog.Logger) (objectstore.ObjectStore, error) {
+	if isDisabledProvider(cfg.ArtifactStore) {
+		return nil, nil
+	}
+	store, err := buildArtifactStoreWithEnv(cfg, getenv)
+	if err != nil {
+		if !cfg.IsDevelopment() {
+			return nil, fmt.Errorf("init ARTIFACT_STORE=%q: %w", cfg.ArtifactStore, err)
+		}
+		if logger != nil {
+			logger.Warn("artifact store disabled in development", "artifact_store", cfg.ArtifactStore, "error", err)
+		}
+		return nil, nil
+	}
+	return store, nil
+}
+
+func buildArtifactStoreWithEnv(cfg config.Config, getenv func(string) string) (objectstore.ObjectStore, error) {
+	switch strings.ToLower(strings.TrimSpace(cfg.ArtifactStore)) {
 	case "", "disk":
-		return disk.New(disk.LoadConfig(os.Getenv))
+		return disk.New(disk.LoadConfig(getenv))
 	default:
 		return nil, fmt.Errorf("unknown ARTIFACT_STORE=%q (registered: [disk])", cfg.ArtifactStore)
 	}

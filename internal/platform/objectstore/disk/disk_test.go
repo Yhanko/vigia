@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Yhanko/vigia/internal/platform/objectstore"
@@ -60,5 +62,30 @@ func TestDiskObjectStoreLifecycleAndTraversalProtection(t *testing.T) {
 		if _, err := st.Get(ctx, badKey); err == nil {
 			t.Fatalf("expected Get(%q) to fail", badKey)
 		}
+	}
+}
+
+func TestDiskObjectStoreFailsFastWhenUnwritable(t *testing.T) {
+	// Existing directory without write permission (simulates read_only rootfs or
+	// volume owned by root when running as UID 65532 — CTO #79).
+	roDir := filepath.Join(t.TempDir(), "readonly")
+	if err := os.MkdirAll(roDir, 0o500); err != nil {
+		t.Fatalf("mkdir roDir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+
+	if os.Geteuid() != 0 {
+		if _, err := disk.New(disk.Config{BaseDir: roDir}); err == nil {
+			t.Fatalf("expected disk.New to fail fast on unwritable directory %s", roDir)
+		}
+	}
+
+	// File blocking baseDir always fails even when running as root.
+	blocker := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatalf("write blocker: %v", err)
+	}
+	if _, err := disk.New(disk.Config{BaseDir: blocker}); err == nil {
+		t.Fatalf("expected disk.New to fail when baseDir is a regular file")
 	}
 }

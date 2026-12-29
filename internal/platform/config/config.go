@@ -108,6 +108,56 @@ func Load() (Config, error) {
 	return LoadFrom(os.Getenv)
 }
 
+// LoadDatabaseOnly reads only the subset of configuration required by database
+// maintenance subcommands (`migrate`, `db ensure-roles`), so least-privilege
+// containers never need Redis, session, pepper or encryption secrets in
+// staging/production (CTO #78).
+func LoadDatabaseOnly() (Config, error) {
+	return LoadDatabaseOnlyFrom(os.Getenv)
+}
+
+// LoadDatabaseOnlyFrom loads database-only configuration using getenv.
+func LoadDatabaseOnlyFrom(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		AppEnv:   "development",
+		LogLevel: "info",
+	}
+	if v := strings.TrimSpace(getenv("APP_ENV")); v != "" {
+		switch v {
+		case "development", "staging", "production":
+			cfg.AppEnv = v
+		default:
+			return Config{}, fmt.Errorf("invalid APP_ENV %q: must be development, staging, or production", v)
+		}
+	}
+	if v := strings.ToLower(strings.TrimSpace(getenv("LOG_LEVEL"))); v != "" {
+		switch v {
+		case "debug", "info", "warn", "error":
+			cfg.LogLevel = v
+		default:
+			return Config{}, fmt.Errorf("invalid LOG_LEVEL %q: must be debug, info, warn, or error", v)
+		}
+	}
+	if v := strings.TrimSpace(getenv("DATABASE_URL")); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
+			return Config{}, fmt.Errorf("invalid DATABASE_URL: must be a valid postgres(ql) URL")
+		}
+		cfg.DatabaseURL = v
+	}
+	var err error
+	if cfg.DatabasePassword, err = readSecretFile(getenv, "DATABASE_PASSWORD_FILE"); err != nil {
+		return Config{}, err
+	}
+	if cfg.DatabaseAppPassword, err = readSecretFile(getenv, "DATABASE_APP_PASSWORD_FILE"); err != nil {
+		return Config{}, err
+	}
+	if !cfg.IsDevelopment() && cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("APP_ENV=%s requires: DATABASE_URL", cfg.AppEnv)
+	}
+	return cfg, nil
+}
+
 // LoadFrom loads configuration using the supplied lookup function (useful for tests).
 func LoadFrom(getenv func(string) string) (Config, error) {
 	cfg := Config{

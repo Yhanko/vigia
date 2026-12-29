@@ -1736,29 +1736,33 @@ INGEST_MAX_PAYLOAD_BYTES=1048576
 INGEST_MAX_BATCH_ITEMS=500
 QUERY_MAX_RANGE_DAYS=31
 
-# Selecção de adaptadores (ADR-020; cada adaptador valida a sua própria config via LoadConfig)
-EMAIL_PROVIDER=smtp
-EMAIL_EVENTS_PROVIDER=brevo
-TELEGRAM_PROVIDER=botapi
-WHATSAPP_PROVIDER=electrosoftware
-ARTIFACT_STORE=disk
+# Selecção de adaptadores (ADR-020; cada adaptador valida a sua própria config via LoadConfig).
+# Qualquer canal ainda sem conta activa pode ficar em "none" sem impedir o arranque (CTO #78).
+EMAIL_PROVIDER=smtp                             # smtp | none
+EMAIL_EVENTS_PROVIDER=brevo                     # brevo | none (montado apenas na api)
+TELEGRAM_PROVIDER=none                          # botapi | none
+WHATSAPP_PROVIDER=none                          # electrosoftware | none
+ARTIFACT_STORE=disk                             # volume partilhado /var/lib/vigia/artifacts entre api e worker
 
 # Adaptador Email SMTP / Brevo (ADR-019)
 SMTP_URL=smtp://mailpit:1025
 SMTP_PASSWORD_FILE=/run/secrets/smtp_password
 SMTP_FROM_ALERTS=Vigia <alertas@mail.example.com>
 SMTP_FROM_ACCOUNT=Vigia <conta@mail.example.com>
-BREVO_WEBHOOK_TOKEN_FILE=/run/secrets/brevo_webhook_token
+SMTP_REQUIRE_STARTTLS=true
+BREVO_WEBHOOK_TOKEN_FILE=/run/secrets/brevo_webhook_token   # apenas api
 
 # Adaptador Telegram Bot API (TASKS 2.7; fora de dev só https://api.telegram.org)
-TELEGRAM_BOT_TOKEN_FILE=/run/secrets/telegram_bot_token
-TELEGRAM_WEBHOOK_SECRET_FILE=/run/secrets/telegram_webhook_secret
+TELEGRAM_BOT_USERNAME=
+TELEGRAM_BOT_TOKEN_FILE=/run/secrets/telegram_bot_token     # api e dispatcher
+TELEGRAM_WEBHOOK_SECRET_FILE=/run/secrets/telegram_webhook_secret # apenas api
 
 # Adaptador WhatsApp ElectroSoftware (ADR-018; fora de dev exige host confirmado na allowlist)
+WHATSAPP_SENDER_NUMBER=
 ELECTROSOFTWARE_BASE_URL=
 ELECTROSOFTWARE_INSTANCE=
-ELECTROSOFTWARE_API_KEY_FILE=/run/secrets/electrosoftware_api_key
-ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE=/run/secrets/electrosoftware_webhook_token
+ELECTROSOFTWARE_API_KEY_FILE=/run/secrets/electrosoftware_api_key         # api e dispatcher
+ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE=/run/secrets/electrosoftware_webhook_token # apenas api
 
 # Web Push (Fase 5)
 VAPID_PUBLIC_KEY=

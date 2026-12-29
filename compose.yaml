@@ -111,6 +111,8 @@ services:
       - session_secret
       - api_key_pepper
       - encryption_key
+    volumes:
+      - artifacts:/var/lib/vigia/artifacts
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     networks:
@@ -165,6 +167,8 @@ services:
       - session_secret
       - api_key_pepper
       - encryption_key
+    volumes:
+      - artifacts:/var/lib/vigia/artifacts
     networks:
       - backend
     depends_on:
@@ -455,6 +459,7 @@ volumes:
   pgdata:
   redisdata:
   backups:
+  artifacts:
 
 secrets:
   postgres_password:
