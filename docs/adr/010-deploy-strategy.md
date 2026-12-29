@@ -60,8 +60,9 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
 ### 3.1 Topologia de produção e staging (`compose.yaml` + `compose.prod.yaml`)
 - Produção e staging usam **o mesmo ficheiro base** `compose.yaml` acrescido do overlay `compose.prod.yaml`:
   - **`caddy`** (`caddy:2.11.2-alpine`, fixado por digest) é o **único** serviço que publica portas públicas (`80:80` e `443:443`), com `read_only: true`, `cap_drop: ALL`, `cap_add: [NET_BIND_SERVICE]`, `no-new-privileges:true`, limites de CPU/memória/PIDs e volumes dedicados para certificados/dados ACME.
-  - **`api`** e **`web`** deixam de publicar portas no host (`ports: !reset []`) e só recebem tráfego através do `caddy` na rede `edge`; `api` configura `APP_ENV=production` (ou `staging`) e `TRUSTED_PROXIES` restrito à sub-rede privada do Docker para o cálculo correcto de `ClientIP` (CTO #21).
-  - **`db`**, **`redis`**, **`worker`**, **`dispatcher`** e **`backup`** permanecem exclusivamente na rede `backend` (`internal: true`), sem portas publicadas e sem acesso directo de entrada.
+  - **`api`** e **`web`** deixam de publicar portas no host (`ports: !reset []`) e só recebem tráfego através do `caddy` na rede `edge` (`web` usa `networks: !override [edge]`); `api` configura `APP_ENV=production` (ou `staging`) e `TRUSTED_PROXIES` restrito à sub-rede privada do Docker para o cálculo correcto de `ClientIP` (CTO #21).
+  - **`db`**, **`redis`**, **`worker`**, **`migrate`** e **`backup`** permanecem exclusivamente na rede `backend` (`internal: true`), sem portas publicadas e sem acesso à internet.
+  - **`dispatcher`** liga-se à rede `backend` (para PostgreSQL e Redis) e à rede dedicada **`egress`** (com saída para a internet e sem portas publicadas) para entregar notificações por SMTP/Brevo, Telegram e ElectroSoftware (CTO #76).
   - **`mailpit`** é desactivado no overlay de produção (`profiles: ["dev-only"]`).
   - A porta de administração **`9090`** (`/health/live`, `/health/ready`, `/metrics`) nunca é publicada nem encaminhada pelo `Caddyfile`.
 
@@ -79,17 +80,19 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
 - Nenhum serviço interno publica portas no host (mesmo em `127.0.0.1` em produção), evitando o contorno de UFW pelo `iptables` do Docker.
 
 ### 3.4 Pipeline de deploy por SHA, staging e rollback
-- **Build imutável (`.github/workflows/deploy.yml`):**
-  - As imagens `vigia`, `vigia-web` e `vigia-backup` são construídas e publicadas no GHCR com tag igual ao **SHA completo** do commit (`ghcr.io/yhanko/vigia:<sha>`), nunca `:latest`.
-  - O job de deploy só executa em commits de `staging` (para staging) ou `main` (para produção) com o CI verde.
-- **Execução no servidor (`scripts/deploy.sh`):**
-  1. Regista o SHA actual em `/var/lib/vigia/previous_sha` antes de alterar qualquer serviço.
-  2. Faz `docker compose pull` das imagens fixadas pelo novo SHA.
-  3. Corre `docker compose run --rm migrate` (apenas migrations *expand/contract*, README §16.3).
-  4. Recria `api`, `worker`, `dispatcher`, `web` e `caddy` respeitando `stop_grace_period`.
-  5. Executa `scripts/smoke-test.sh` (estado público `/api/v1/status`, `/health/ready` interno, confirmação de que `/metrics` devolve `404` na borda, headers TLS/HSTS, e envio opcional de evento sintético de teste).
-  6. **Rollback automático:** se o smoke test falhar, `scripts/deploy.sh` reverte imediatamente os serviços para o `previous_sha` e termina com erro (não reverte migrations destrutivas automaticamente — README §16.3).
-- **Rollback manual ensaiado:** `scripts/deploy.sh rollback [sha]` repõe o SHA anterior em menos de 2 minutos.
+- **Build imutável e promoção por digest (`.github/workflows/deploy.yml`, CTO #81):**
+  - O job `prepare` valida todos os parâmetros via `env:` (`ACTION` em `deploy|rollback`, `TARGET_SHA` com exactamente 40 caracteres hexadecimais) e confirma que o workflow `ci.yml` concluiu com sucesso para esse SHA exacto antes de avançar.
+  - Em **`staging`** (`build-images`), faz checkout exacto do `TARGET_SHA`, recusa sobrescrever tags existentes (`imagetools inspect`), e constrói/publica `ghcr.io/yhanko/vigia:<sha>`, `vigia-web:<sha>` e `vigia-backup:<sha>` (nunca `:latest`).
+  - Em **`main` / `production`** (`promote-images`), **não há rebuild**: inspecciona o digest SHA-256 imutável das imagens já testadas em `staging`, recusa substituir tags existentes e promove exactamente esses digests (`imagetools create -t ...:prod-<sha> ...@sha256:...`).
+  - Antes de invocar `scripts/deploy.sh`, o job `deploy` faz checkout do `TARGET_SHA` e sincroniza para o servidor os ficheiros exactos desse commit (`compose.yaml`, `compose.prod.yaml`, `infrastructure/docker/caddy/Caddyfile`, `scripts/deploy.sh`, `scripts/smoke-test.sh`).
+- **Execução no servidor (`scripts/deploy.sh`, CTO #80):**
+  1. Faz `docker compose pull` das imagens fixadas pelo novo SHA; se falhar, aborta sem tocar nos serviços nem nos ficheiros de estado.
+  2. Corre `docker compose run --rm migrate` (apenas migrations *expand/contract*, README §16.3); se falhar, aborta sem tocar nos serviços nem nos ficheiros de estado.
+  3. Recria `api`, `worker`, `dispatcher`, `web` e `caddy` respeitando `stop_grace_period`.
+  4. Aguarda `/vigia healthcheck` e executa `scripts/smoke-test.sh` (estado público `/api/v1/status`, `/health/ready` interno, confirmação de que `/metrics` devolve `404` na borda, headers TLS/HSTS, e envio opcional de evento sintético de teste).
+  5. Só após sucesso completo actualiza `previous_sha` e `current_sha` de forma atómica.
+  6. **Rollback automático:** qualquer falha após o início de `up -d` (incluindo falha da nova `api` a ficar saudável, `wait_healthy` ou `smoke-test.sh`) dispara imediatamente rollback automático para o SHA anterior sem alterar `previous_sha` e sem reverter migrations (README §16.3).
+- **Rollback manual ensaiado:** `scripts/deploy.sh rollback [sha]` repõe o SHA anterior (ou o SHA pedido) em menos de 2 minutos.
 
 ### 3.5 Backups offsite
 - O serviço `backup` (já implementado em `compose.yaml`, encriptação streaming por chave pública `age`) escreve backups diários no volume `backups`.
