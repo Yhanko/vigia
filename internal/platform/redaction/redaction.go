@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -45,6 +46,16 @@ var sensitiveKeySubstrings = []string{
 	"mysql_pwd",
 }
 
+var sensitiveKeyWords = map[string]struct{}{
+	"pin": {},
+	"nif": {},
+	"bi":  {},
+	"cvv": {},
+	"cvc": {},
+	"ssn": {},
+	"pwd": {},
+}
+
 var sensitiveHeaderKeys = map[string]struct{}{
 	"authorization":       {},
 	"proxy-authorization": {},
@@ -66,27 +77,70 @@ var (
 	vigiaKeyRe = regexp.MustCompile(`\bvg_(?:ing|cli)_[0-9a-f]{12}_[0-9a-f]{64}\b`)
 	// Angolan BI (9 digits + 2 uppercase letters + 3 digits) and US SSN (XXX-XX-XXXX).
 	docIDRe = regexp.MustCompile(`\b(?:\d{9}[A-Z]{2}\d{3}|\d{3}-\d{2}-\d{4})\b`)
+	// Inline URL with embedded credentials (e.g. postgres://user:pass@host/db, redis://:pass@host).
+	urlCredsRe = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/]*:[^\s"'<>@/]+@[^\s"'<>]+`)
 	// Inline URL with query string inside free text.
 	urlQueryRe = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
+	// Free-text key=value credentials (e.g. password=..., passwd="...", pwd=..., ?token=..., secret=..., api_key=...).
+	inlineKVRe = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
 )
 
 // IsSensitiveKey reports whether a map/object key or query parameter name
-// matches the mandatory scrubbing list (TASKS 2.3).
+// matches the mandatory scrubbing list (TASKS 2.3, CTO #83, CTO #85).
+// Short tokens (pin, nif, bi, cvv, cvc, ssn, pwd) match whole words only so
+// benign keys like shipping_id, mapping, manifest and significant are preserved.
 func IsSensitiveKey(key string) bool {
-	lk := strings.ToLower(strings.TrimSpace(key))
-	if lk == "" {
+	trimmed := strings.TrimSpace(key)
+	if trimmed == "" {
 		return false
 	}
+	lk := strings.ToLower(trimmed)
 	for _, sub := range sensitiveKeySubstrings {
 		if strings.Contains(lk, sub) {
+			return true
+		}
+	}
+	for _, w := range splitKeyWords(trimmed) {
+		if _, ok := sensitiveKeyWords[w]; ok {
 			return true
 		}
 	}
 	return false
 }
 
+// splitKeyWords splits a key into lowercase words on non-alphanumeric separators
+// and camelCase boundaries (e.g. "userPin" -> ["user", "pin"], "companyNIF" -> ["company", "nif"]).
+func splitKeyWords(s string) []string {
+	runes := []rune(s)
+	var words []string
+	var cur []rune
+	flush := func() {
+		if len(cur) > 0 {
+			words = append(words, strings.ToLower(string(cur)))
+			cur = cur[:0]
+		}
+	}
+	for i, r := range runes {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			flush()
+			continue
+		}
+		if len(cur) > 0 && unicode.IsUpper(r) {
+			prev := runes[i-1]
+			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
+				flush()
+			}
+		}
+		cur = append(cur, r)
+	}
+	flush()
+	return words
+}
+
 // ScrubString redacts credit cards (Luhn-validated), Bearer/Basic credentials,
-// Vigia secret keys, document patterns, and sensitive URL query parameters.
+// Vigia secret keys, document patterns, URL credentials/queries, and inline
+// key=value secrets in free text (CTO #85).
 func ScrubString(s string) string {
 	if s == "" {
 		return s
@@ -106,7 +160,9 @@ func ScrubString(s string) string {
 		}
 		return match
 	})
+	s = urlCredsRe.ReplaceAllStringFunc(s, ScrubURL)
 	s = urlQueryRe.ReplaceAllStringFunc(s, ScrubURL)
+	s = inlineKVRe.ReplaceAllString(s, "${1}"+FilteredValue)
 	return s + truncatedSuffix
 }
 

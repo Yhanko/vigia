@@ -107,3 +107,117 @@ func TestScrubEventMapRemovesAllSensitiveFields(t *testing.T) {
 		t.Fatalf("safe_field was unexpectedly altered: %s", s)
 	}
 }
+
+// TestSharedRedactionCases_CTO85 verifies CTO #85 using the exact same case table
+// as the Go SDK (CTO #83): DB connection URLs without query strings, free-text
+// password=/passwd=/pwd=/token=/secret= assignments, relative ?token=... URLs,
+// and word-boundary matching so benign keys (shipping_id, mapping, manifest,
+// significant) are never over-redacted.
+func TestSharedRedactionCases_CTO85(t *testing.T) {
+	t.Parallel()
+
+	textCases := []struct {
+		name      string
+		in        string
+		forbidden []string
+		preserved []string
+	}{
+		{
+			name:      "postgres url without query string",
+			in:        "dial tcp: postgres://vigia_app:s3cr3tDbPass@db.internal:5432/vigia failed",
+			forbidden: []string{"s3cr3tDbPass"},
+			preserved: []string{"db.internal:5432/vigia"},
+		},
+		{
+			name:      "postgresql url with query string",
+			in:        "connect postgresql://admin:pgAdminSecret9@10.0.0.5:5432/prod?sslmode=require",
+			forbidden: []string{"pgAdminSecret9"},
+			preserved: []string{"10.0.0.5:5432/prod", "sslmode=require"},
+		},
+		{
+			name:      "redis url with password only",
+			in:        "redis://:redisTopSecret77@redis:6379/0 timeout",
+			forbidden: []string{"redisTopSecret77"},
+			preserved: []string{"redis:6379/0"},
+		},
+		{
+			name:      "mysql url without query string",
+			in:        "mysql://root:mysqlRootPw42@127.0.0.1:3306/app",
+			forbidden: []string{"mysqlRootPw42"},
+			preserved: []string{"127.0.0.1:3306/app"},
+		},
+		{
+			name:      "amqp url without query string",
+			in:        "amqp://worker:rabbitPass88@broker:5672/",
+			forbidden: []string{"rabbitPass88"},
+			preserved: []string{"broker:5672"},
+		},
+		{
+			name:      "free-text libpq password=",
+			in:        "failed to connect: host=db port=5432 user=vigia password=superSecretDbPass99 sslmode=disable",
+			forbidden: []string{"superSecretDbPass99"},
+			preserved: []string{"host=db", "port=5432", "sslmode=disable"},
+		},
+		{
+			name:      "free-text quoted passwd=",
+			in:        `auth error: passwd="quoted-secret-pw" user=alice`,
+			forbidden: []string{"quoted-secret-pw"},
+			preserved: []string{"user=alice"},
+		},
+		{
+			name:      "free-text pwd=",
+			in:        "dial failed: pwd=short_pw_42 host=db",
+			forbidden: []string{"short_pw_42"},
+			preserved: []string{"host=db"},
+		},
+		{
+			name:      "free-text relative query ?token=",
+			in:        "callback failed on /reset?token=resetTok987&page=2",
+			forbidden: []string{"resetTok987"},
+			preserved: []string{"page=2"},
+		},
+		{
+			name:      "free-text full url ?token=",
+			in:        "GET https://api.example.ao/cb?token=urlTok456&page=2",
+			forbidden: []string{"urlTok456"},
+			preserved: []string{"page=2"},
+		},
+		{
+			name:      "free-text api_key= and secret=",
+			in:        "webhook failed api_key=rawKeyVal789 secret=rawSecVal321 status=500",
+			forbidden: []string{"rawKeyVal789", "rawSecVal321"},
+			preserved: []string{"status=500"},
+		},
+	}
+
+	for _, tc := range textCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := redaction.ScrubString(tc.in)
+			for _, f := range tc.forbidden {
+				if strings.Contains(got, f) {
+					t.Errorf("ScrubString(%q) leaked %q -> %q", tc.in, f, got)
+				}
+			}
+			for _, p := range tc.preserved {
+				if !strings.Contains(got, p) {
+					t.Errorf("ScrubString(%q) lost benign text %q -> %q", tc.in, p, got)
+				}
+			}
+		})
+	}
+
+	// Word-boundary key checks: benign keys MUST NOT be redacted; sensitive keys MUST be redacted.
+	benignKeys := []string{"shipping_id", "mapping", "manifest", "significant", "billing_cycle", "cabinet", "service"}
+	for _, k := range benignKeys {
+		if redaction.IsSensitiveKey(k) {
+			t.Errorf("IsSensitiveKey(%q) = true, want false (false positive)", k)
+		}
+	}
+	sensitiveKeys := []string{"pin", "user_pin", "pin_code", "userPin", "nif", "tax_nif", "companyNIF", "bi", "user_bi", "password", "api_key", "refresh_token"}
+	for _, k := range sensitiveKeys {
+		if !redaction.IsSensitiveKey(k) {
+			t.Errorf("IsSensitiveKey(%q) = false, want true", k)
+		}
+	}
+}
