@@ -2,6 +2,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, APIError } from "../api/client";
 import type { components } from "../api/schema";
+import { ErrorState } from "./ViewState";
+import {
+  formatChannel,
+  formatDateTime,
+  formatDestinationStatus,
+  formatTriggerType,
+  getUserTimeZone,
+} from "../utils/format";
 
 type Destination = components["schemas"]["NotificationDestinationResponse"];
 type DestinationList =
@@ -59,6 +67,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
     undefined,
   );
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const destsQ = useQuery({
     queryKey: ["notification-destinations", orgId],
@@ -110,13 +119,15 @@ export function NotificationsView({ orgId }: { orgId: string }) {
       ),
     onSuccess: () => {
       setEmailInput("");
+      setErrMsg(null);
       setFeedback("Destino de email criado.");
       void qc.invalidateQueries({
         queryKey: ["notification-destinations", orgId],
       });
     },
     onError: (err) => {
-      setFeedback(
+      setFeedback(null);
+      setErrMsg(
         err instanceof APIError ? err.message : "Erro ao criar destino email.",
       );
     },
@@ -129,10 +140,17 @@ export function NotificationsView({ orgId }: { orgId: string }) {
         { method: "DELETE" },
       ),
     onSuccess: () => {
+      setErrMsg(null);
       setFeedback("Destino eliminado.");
       void qc.invalidateQueries({
         queryKey: ["notification-destinations", orgId],
       });
+    },
+    onError: (err) => {
+      setFeedback(null);
+      setErrMsg(
+        err instanceof APIError ? err.message : "Erro ao eliminar destino.",
+      );
     },
   });
 
@@ -147,11 +165,15 @@ export function NotificationsView({ orgId }: { orgId: string }) {
       ),
     onSuccess: (res) => {
       setTelegramLink(res);
-      setFeedback("Link de ligação Telegram gerado (válido 10 minutos).");
+      setErrMsg(null);
+      setFeedback("Ligação Telegram gerada (válida por 10 minutos).");
     },
     onError: (err) => {
-      setFeedback(
-        err instanceof APIError ? err.message : "Erro ao gerar link Telegram.",
+      setFeedback(null);
+      setErrMsg(
+        err instanceof APIError
+          ? err.message
+          : "Erro ao gerar ligação Telegram.",
       );
     },
   });
@@ -167,8 +189,9 @@ export function NotificationsView({ orgId }: { orgId: string }) {
       ),
     onSuccess: (res) => {
       setWaChallenge(res);
+      setErrMsg(null);
       setFeedback(
-        `Código gerado para ${res.maskedPhone}. Envie VIGIA ${res.code} pelo WhatsApp.`,
+        `Código gerado para ${res.maskedPhone}. Envia VIGIA ${res.code} pelo WhatsApp.`,
       );
       void qc.invalidateQueries({ queryKey: ["whatsapp-optin-status", orgId] });
       void qc.invalidateQueries({
@@ -176,8 +199,9 @@ export function NotificationsView({ orgId }: { orgId: string }) {
       });
     },
     onError: (err) => {
-      setFeedback(
-        err instanceof APIError ? err.message : "Erro ao iniciar opt-in.",
+      setFeedback(null);
+      setErrMsg(
+        err instanceof APIError ? err.message : "Erro ao iniciar verificação.",
       );
     },
   });
@@ -193,20 +217,21 @@ export function NotificationsView({ orgId }: { orgId: string }) {
             projectFilter: [],
             quietHoursStart: Number(quietStart),
             quietHoursEnd: Number(quietEnd),
-            quietHoursTz:
-              Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+            quietHoursTz: getUserTimeZone(),
             enabled: true,
           }),
         },
       ),
     onSuccess: () => {
+      setErrMsg(null);
       setFeedback("Preferências de notificação guardadas.");
       void qc.invalidateQueries({
         queryKey: ["notification-subscriptions", orgId],
       });
     },
     onError: (err) => {
-      setFeedback(
+      setFeedback(null);
+      setErrMsg(
         err instanceof APIError ? err.message : "Erro ao guardar preferências.",
       );
     },
@@ -214,13 +239,16 @@ export function NotificationsView({ orgId }: { orgId: string }) {
 
   const destinations = destsQ.data?.items ?? [];
   const activeDestId = selectedDestId || destinations[0]?.id || "";
+  const historyItems = historyQ.data?.items ?? [];
 
   return (
     <div className="space-y-6">
+      {errMsg && <ErrorState message={errMsg} />}
       {feedback && (
         <div
           role="status"
-          className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-200"
+          aria-live="polite"
+          className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-100"
         >
           {feedback}
         </div>
@@ -230,15 +258,23 @@ export function NotificationsView({ orgId }: { orgId: string }) {
         <h2 className="text-base font-semibold text-white">
           Canais de Notificação
         </h2>
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-slate-300">
           Nota: o estado &ldquo;Enviado&rdquo; indica que o alerta foi aceite
           pelo fornecedor externo, sem garantia de recepção no dispositivo.
         </p>
 
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (emailInput.trim() && !createEmailMut.isPending) {
+                createEmailMut.mutate();
+              }
+            }}
+            className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2"
+          >
             <div className="text-sm font-semibold text-white">Email</div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-300">
               Canal principal e de recurso automático (Brevo SMTP com STARTTLS).
             </p>
             <div className="flex gap-2">
@@ -251,20 +287,19 @@ export function NotificationsView({ orgId }: { orgId: string }) {
                 className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
               />
               <button
-                type="button"
+                type="submit"
                 disabled={!emailInput.trim() || createEmailMut.isPending}
-                onClick={() => createEmailMut.mutate()}
                 className="rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 Adicionar
               </button>
             </div>
-          </div>
+          </form>
 
           <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2">
             <div className="text-sm font-semibold text-white">Telegram</div>
-            <p className="text-xs text-slate-400">
-              Token CSPRNG de uso único (10 min). Envie /stop no Telegram para
+            <p className="text-xs text-slate-300">
+              Token CSPRNG de uso único (10 min). Envia /stop no Telegram para
               desactivar.
             </p>
             <button
@@ -273,7 +308,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
               onClick={() => telegramLinkMut.mutate()}
               className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
-              Ligar Telegram
+              {telegramLinkMut.isPending ? "A gerar…" : "Ligar Telegram"}
             </button>
             {telegramLink && (
               <div className="rounded bg-slate-900 p-2 text-xs text-indigo-300 break-all">
@@ -289,20 +324,32 @@ export function NotificationsView({ orgId }: { orgId: string }) {
             )}
           </div>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!waOptInMut.isPending) {
+                waOptInMut.mutate();
+              }
+            }}
+            className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2"
+          >
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-white">WhatsApp</span>
-              <span className="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              <span className="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
                 Beta
               </span>
             </div>
-            <p className="text-xs text-slate-400">
-              Opt-in iniciado por si: envie <code>VIGIA &lt;código&gt;</code>.
-              Responda PARAR ou STOP para cancelar.
+            <p className="text-xs text-slate-300">
+              Verificação iniciada por ti: envia{" "}
+              <code>VIGIA &lt;código&gt;</code>. Responde PARAR ou STOP para
+              cancelar.
             </p>
             {waStatusQ.data && waStatusQ.data.status !== "none" && (
-              <div className="text-xs text-slate-300">
-                Estado actual: <strong>{waStatusQ.data.status}</strong>
+              <div className="text-xs text-slate-200">
+                Estado actual:{" "}
+                <strong>
+                  {formatDestinationStatus(waStatusQ.data.status)}
+                </strong>
               </div>
             )}
             <div className="flex gap-2">
@@ -314,9 +361,8 @@ export function NotificationsView({ orgId }: { orgId: string }) {
                 className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
               />
               <button
-                type="button"
+                type="submit"
                 disabled={waOptInMut.isPending}
-                onClick={() => waOptInMut.mutate()}
                 className="rounded bg-slate-800 px-3 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
               >
                 Verificar
@@ -337,65 +383,92 @@ export function NotificationsView({ orgId }: { orgId: string }) {
                 </a>
               </div>
             )}
-          </div>
+          </form>
         </div>
       </section>
 
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-3">
         <h2 className="text-base font-semibold text-white">Os Meus Destinos</h2>
-        <div className="space-y-2">
-          {destinations.map((d) => (
-            <div
-              key={d.id}
-              className="flex items-center justify-between rounded-lg bg-slate-950 px-4 py-3 text-sm"
-            >
-              <div>
-                <div className="font-medium text-white">
-                  {d.name}{" "}
-                  <span className="ml-1 rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                    {d.channel}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-400">
-                  Estado: {d.status}
-                  {d.disabledReason ? ` (${d.disabledReason})` : ""}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => deleteDestMut.mutate(d.id)}
-                className="rounded border border-rose-800 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950"
+        {destsQ.isLoading ? (
+          <p role="status" className="text-sm text-slate-300">
+            A carregar destinos…
+          </p>
+        ) : destsQ.isError ? (
+          <ErrorState
+            message={
+              destsQ.error instanceof APIError
+                ? destsQ.error.message
+                : "Não foi possível carregar os destinos."
+            }
+            onRetry={() => void destsQ.refetch()}
+          />
+        ) : (
+          <div className="space-y-2">
+            {destinations.map((d) => (
+              <div
+                key={d.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950 px-4 py-3 text-sm"
               >
-                Apagar
-              </button>
-            </div>
-          ))}
-          {!destsQ.isLoading && destinations.length === 0 && (
-            <p className="text-sm text-slate-400">
-              Ainda não tem destinos configurados.
-            </p>
-          )}
-        </div>
+                <div>
+                  <div className="font-medium text-white">
+                    {d.name}{" "}
+                    <span className="ml-1 rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-200">
+                      {formatChannel(d.channel)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-300">
+                    Estado: {formatDestinationStatus(d.status)}
+                    {d.disabledReason ? ` (${d.disabledReason})` : ""}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={deleteDestMut.isPending}
+                  onClick={() => deleteDestMut.mutate(d.id)}
+                  className="rounded border border-rose-800 px-2.5 py-1 text-xs text-rose-200 hover:bg-rose-950 disabled:opacity-50"
+                >
+                  Apagar
+                </button>
+              </div>
+            ))}
+            {destinations.length === 0 && (
+              <p className="text-sm text-slate-300">
+                Ainda não tens destinos configurados.
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
         <h2 className="text-base font-semibold text-white">
           Preferências e Horário de Silêncio
         </h2>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (activeDestId && !upsertSubMut.isPending) {
+              upsertSubMut.mutate(activeDestId);
+            }
+          }}
+          className="flex flex-wrap items-center gap-3 text-sm"
+        >
           <select
             aria-label="Destino para preferências"
             value={activeDestId}
             onChange={(e) => setSelectedDestId(e.target.value)}
             className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
           >
+            {destinations.length === 0 && (
+              <option value="">Sem destinos disponíveis</option>
+            )}
             {destinations.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name} ({d.channel})
+                {d.name} ({formatChannel(d.channel)})
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-2 text-slate-300">
+          <label className="flex items-center gap-2 text-slate-200">
             Início (hora):
             <input
               type="number"
@@ -406,7 +479,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
               className="w-16 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
             />
           </label>
-          <label className="flex items-center gap-2 text-slate-300">
+          <label className="flex items-center gap-2 text-slate-200">
             Fim (hora):
             <input
               type="number"
@@ -418,16 +491,15 @@ export function NotificationsView({ orgId }: { orgId: string }) {
             />
           </label>
           <button
-            type="button"
+            type="submit"
             disabled={!activeDestId || upsertSubMut.isPending}
-            onClick={() => upsertSubMut.mutate(activeDestId)}
             className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
           >
-            Guardar preferências
+            {upsertSubMut.isPending ? "A guardar…" : "Guardar preferências"}
           </button>
-        </div>
+        </form>
         {(subsQ.data?.items ?? []).length > 0 && (
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-slate-300">
             {subsQ.data?.items.length} preferência(s) activa(s) sincronizada(s)
             com o servidor.
           </div>
@@ -443,37 +515,56 @@ export function NotificationsView({ orgId }: { orgId: string }) {
             <button
               type="button"
               onClick={() => setHistoryCursor(historyQ.data?.nextCursor)}
-              className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800"
+              className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:bg-slate-800"
             >
               Página seguinte
             </button>
           )}
         </div>
-        <div className="space-y-2 text-xs">
-          {(historyQ.data?.items ?? []).map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-950 px-3 py-2 text-slate-300"
-            >
-              <span>
-                <strong>{item.channel}</strong> · {item.destinationLabel} ·{" "}
-                {item.triggerType}
-              </span>
-              <span className="text-slate-400">
-                {formatDeliveryStatusLabel(
-                  item.status,
-                  item.deliveryReceiptsSupported,
-                )}{" "}
-                · {item.createdAt}
-              </span>
-            </div>
-          ))}
-          {!historyQ.isLoading && (historyQ.data?.items ?? []).length === 0 && (
-            <p className="text-sm text-slate-400">
-              Sem notificações registadas.
-            </p>
-          )}
-        </div>
+        {historyQ.isLoading ? (
+          <p role="status" className="text-sm text-slate-300">
+            A carregar histórico de envios…
+          </p>
+        ) : historyQ.isError ? (
+          <ErrorState
+            message={
+              historyQ.error instanceof APIError
+                ? historyQ.error.message
+                : "Não foi possível carregar o histórico de envios."
+            }
+            onRetry={() => void historyQ.refetch()}
+          />
+        ) : (
+          <div className="space-y-2 text-xs">
+            {historyItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-950 px-3 py-2 text-slate-200"
+              >
+                <span>
+                  <strong>{formatChannel(item.channel)}</strong> ·{" "}
+                  {item.destinationLabel} ·{" "}
+                  {formatTriggerType(item.triggerType)}
+                </span>
+                <span className="text-slate-300">
+                  {formatDeliveryStatusLabel(
+                    item.status,
+                    item.deliveryReceiptsSupported,
+                  )}{" "}
+                  ·{" "}
+                  <time dateTime={item.createdAt} title={item.createdAt}>
+                    {formatDateTime(item.createdAt)}
+                  </time>
+                </span>
+              </div>
+            ))}
+            {historyItems.length === 0 && (
+              <p className="text-sm text-slate-300">
+                Sem notificações registadas.
+              </p>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

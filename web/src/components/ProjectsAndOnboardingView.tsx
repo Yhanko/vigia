@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../api/client";
+import { apiFetch, APIError } from "../api/client";
 import { SDK_GUIDES } from "../data/sdkGuides";
+import { EmptyState, ErrorState, LoadingState } from "./ViewState";
 
 export interface ProjectItem {
   id: string;
@@ -25,6 +26,7 @@ export function ProjectsAndOnboardingView({
   const [slug, setSlug] = useState("");
   const [platform, setPlatform] = useState("node");
   const [createdDSN, setCreatedDSN] = useState<string>("");
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const projectsQ = useQuery({
     queryKey: ["projects", orgId],
@@ -71,9 +73,17 @@ export function ProjectsAndOnboardingView({
     onSuccess: ({ proj, dsn }) => {
       setName("");
       setSlug("");
+      setErrMsg(null);
       setCreatedDSN(dsn);
       onSelectProject(proj.id);
       void qc.invalidateQueries({ queryKey: ["projects", orgId] });
+    },
+    onError: (err) => {
+      setErrMsg(
+        err instanceof APIError
+          ? err.message
+          : "Não foi possível criar o projecto.",
+      );
     },
   });
 
@@ -81,14 +91,26 @@ export function ProjectsAndOnboardingView({
   const dsnDisplay =
     createdDSN || "https://<PUBLIC_KEY>@ingest.vigia.ao/<PROJECT_ID>";
   const hasFirstEvent = (firstEventQ.data?.items?.length ?? 0) > 0;
+  const projects = projectsQ.data?.items ?? [];
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+      {errMsg && <ErrorState message={errMsg} />}
+
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
         <h2 className="text-base font-semibold text-white">Criar projecto</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim() && slug.trim() && !createProjMut.isPending) {
+              createProjMut.mutate();
+            }
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-4"
+        >
           <input
             type="text"
+            aria-label="Nome do projecto"
             placeholder="Nome (ex. API Pagamentos)"
             value={name}
             onChange={(e) => {
@@ -104,12 +126,14 @@ export function ProjectsAndOnboardingView({
           />
           <input
             type="text"
+            aria-label="Identificador (slug) do projecto"
             placeholder="slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white font-mono"
           />
           <select
+            aria-label="Plataforma do projecto"
             value={platform}
             onChange={(e) => setPlatform(e.target.value)}
             className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
@@ -121,45 +145,51 @@ export function ProjectsAndOnboardingView({
             ))}
           </select>
           <button
-            type="button"
+            type="submit"
             disabled={!name.trim() || !slug.trim() || createProjMut.isPending}
-            onClick={() => createProjMut.mutate()}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
           >
-            Criar projecto
+            {createProjMut.isPending ? "A criar…" : "Criar projecto"}
           </button>
-        </div>
-      </div>
+        </form>
+      </section>
 
       {selectedProjectId && (
         <div
+          role="status"
+          aria-live="polite"
           className={`rounded-xl border p-4 text-sm ${
             hasFirstEvent
-              ? "border-emerald-700 bg-emerald-950/50 text-emerald-200"
-              : "border-amber-700 bg-amber-950/40 text-amber-200"
+              ? "border-emerald-700 bg-emerald-950/50 text-emerald-100"
+              : "border-amber-700 bg-amber-950/40 text-amber-100"
           }`}
         >
           {hasFirstEvent
             ? "Primeiro evento recebido com sucesso! Já podes explorar os issues deste projecto."
-            : "A aguardar o primeiro evento… envia um erro de teste usando o snippet abaixo (verificação automática a cada 5 s)."}
+            : "A aguardar o primeiro evento… envia um erro de teste usando o exemplo abaixo (verificação automática a cada 5 s)."}
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-white">
             Guia de instalação SDK ({guide.label})
           </h3>
-          <div className="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-label="Seleccionar plataforma do guia SDK"
+            className="flex flex-wrap gap-1.5"
+          >
             {SDK_GUIDES.map((g) => (
               <button
                 key={g.id}
                 type="button"
+                aria-pressed={platform === g.id}
                 onClick={() => setPlatform(g.id)}
                 className={`rounded px-2.5 py-1 text-xs ${
                   platform === g.id
                     ? "bg-indigo-600 text-white"
-                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    : "bg-slate-800 text-slate-200 hover:bg-slate-700"
                 }`}
               >
                 {g.label}
@@ -173,27 +203,45 @@ export function ProjectsAndOnboardingView({
         <pre className="overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs text-slate-200">
           {guide.snippet(dsnDisplay)}
         </pre>
-      </div>
+      </section>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {(projectsQ.data?.items ?? []).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => onSelectProject(p.id)}
-            className={`rounded-xl border p-4 text-left ${
-              selectedProjectId === p.id
-                ? "border-indigo-500 bg-slate-900"
-                : "border-slate-800 bg-slate-900/60"
-            }`}
-          >
-            <div className="font-semibold text-white">{p.name}</div>
-            <div className="text-xs text-slate-400 font-mono">
-              {p.slug} · {p.platform}
-            </div>
-          </button>
-        ))}
-      </div>
+      <section aria-label="Lista de projectos">
+        {projectsQ.isLoading ? (
+          <LoadingState message="A carregar projectos…" />
+        ) : projectsQ.isError ? (
+          <ErrorState
+            message={
+              projectsQ.error instanceof APIError
+                ? projectsQ.error.message
+                : "Não foi possível carregar os projectos."
+            }
+            onRetry={() => void projectsQ.refetch()}
+          />
+        ) : projects.length === 0 ? (
+          <EmptyState message="Ainda não existem projectos nesta organização. Cria o primeiro acima." />
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {projects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-current={selectedProjectId === p.id ? "true" : undefined}
+                onClick={() => onSelectProject(p.id)}
+                className={`rounded-xl border p-4 text-left ${
+                  selectedProjectId === p.id
+                    ? "border-indigo-500 bg-slate-900"
+                    : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                }`}
+              >
+                <div className="font-semibold text-white">{p.name}</div>
+                <div className="text-xs text-slate-400 font-mono">
+                  {p.slug} · {p.platform}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

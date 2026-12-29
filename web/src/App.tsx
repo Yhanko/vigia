@@ -11,6 +11,8 @@ import {
 import { MembersAndTeamsView } from "./components/MembersAndTeamsView";
 import { CredentialsView } from "./components/CredentialsView";
 import { NotificationsView } from "./components/NotificationsView";
+import { EmptyState, ErrorState, LoadingState } from "./components/ViewState";
+import { getUserTimeZone } from "./utils/format";
 
 type Tab =
   | "issues"
@@ -21,10 +23,23 @@ type Tab =
   | "members"
   | "governance";
 
+const NAV_TABS: ReadonlyArray<readonly [Tab, string]> = [
+  ["issues", "Issues"],
+  ["projects", "Projectos e SDK"],
+  ["alerts", "Alertas"],
+  ["notifications", "Notificações"],
+  ["credentials", "Credenciais"],
+  ["members", "Membros e Equipas"],
+  ["governance", "Quotas e Auditoria"],
+];
+
 export function App() {
   const [tab, setTab] = useState<Tab>("issues");
   const [selectedOrgId, setSelectedOrgId] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const timeZone = getUserTimeZone();
 
   const orgsQ = useQuery({
     queryKey: ["organizations"],
@@ -43,14 +58,31 @@ export function App() {
   const activeOrgId = selectedOrgId || orgs[0]?.id || "";
 
   const handleLogout = async () => {
-    await apiFetch("/api/v1/auth/logout", { method: "POST" });
-    void orgsQ.refetch();
+    setLogoutError(null);
+    setLoggingOut(true);
+    try {
+      await apiFetch("/api/v1/auth/logout", { method: "POST" });
+      void orgsQ.refetch();
+    } catch (err) {
+      setLogoutError(
+        err instanceof APIError ? err.message : "Erro ao terminar sessão.",
+      );
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/80 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Saltar para o conteúdo principal
+      </a>
+
+      <header className="border-b border-slate-800 bg-slate-900/90 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <span className="text-lg font-bold tracking-tight text-white">
             Vigia
           </span>
@@ -71,28 +103,28 @@ export function App() {
               ))}
             </select>
           )}
+          <span
+            className="text-xs text-slate-400"
+            title="As datas são guardadas em UTC e apresentadas no teu fuso horário local"
+          >
+            Fuso horário: {timeZone}
+          </span>
         </div>
 
-        <nav className="flex items-center gap-2 text-sm">
-          {(
-            [
-              ["issues", "Issues"],
-              ["projects", "Projectos & SDK"],
-              ["alerts", "Alertas"],
-              ["notifications", "Notificações"],
-              ["credentials", "Credenciais"],
-              ["members", "Membros & Equipas"],
-              ["governance", "Quotas & Auditoria"],
-            ] as const
-          ).map(([id, label]) => (
+        <nav
+          aria-label="Navegação principal"
+          className="flex flex-wrap items-center gap-2 text-sm"
+        >
+          {NAV_TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
+              aria-current={tab === id ? "page" : undefined}
               onClick={() => setTab(id)}
-              className={`rounded-lg px-3 py-1.5 ${
+              className={`rounded-lg px-3 py-1.5 font-medium ${
                 tab === id
                   ? "bg-indigo-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800"
+                  : "text-slate-200 hover:bg-slate-800"
               }`}
             >
               {label}
@@ -100,34 +132,63 @@ export function App() {
           ))}
           <button
             type="button"
+            disabled={loggingOut}
             onClick={() => void handleLogout()}
-            className="ml-2 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+            className="ml-2 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
           >
-            Sair
+            {loggingOut ? "A sair…" : "Sair"}
           </button>
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl p-6">
-        {tab === "issues" && (
-          <IssuesView orgId={activeOrgId} projectId={selectedProjectId} />
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl p-6">
+        {logoutError && (
+          <div className="mb-4">
+            <ErrorState message={logoutError} />
+          </div>
         )}
-        {tab === "projects" && (
-          <ProjectsAndOnboardingView
-            orgId={activeOrgId}
-            selectedProjectId={selectedProjectId}
-            onSelectProject={setSelectedProjectId}
+
+        {orgsQ.isLoading ? (
+          <LoadingState message="A carregar organizações…" />
+        ) : orgsQ.isError ? (
+          <ErrorState
+            message={
+              orgsQ.error instanceof APIError
+                ? orgsQ.error.message
+                : "Não foi possível carregar as organizações."
+            }
+            onRetry={() => void orgsQ.refetch()}
           />
+        ) : orgs.length === 0 ? (
+          <EmptyState message="Ainda não pertences a nenhuma organização." />
+        ) : (
+          <>
+            {tab === "issues" && (
+              <IssuesView orgId={activeOrgId} projectId={selectedProjectId} />
+            )}
+            {tab === "projects" && (
+              <ProjectsAndOnboardingView
+                orgId={activeOrgId}
+                selectedProjectId={selectedProjectId}
+                onSelectProject={setSelectedProjectId}
+              />
+            )}
+            {tab === "alerts" && (
+              <AlertsView orgId={activeOrgId} projectId={selectedProjectId} />
+            )}
+            {tab === "notifications" && (
+              <NotificationsView orgId={activeOrgId} />
+            )}
+            {tab === "credentials" && (
+              <CredentialsView
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+              />
+            )}
+            {tab === "members" && <MembersAndTeamsView orgId={activeOrgId} />}
+            {tab === "governance" && <OrgGovernanceView orgId={activeOrgId} />}
+          </>
         )}
-        {tab === "alerts" && (
-          <AlertsView orgId={activeOrgId} projectId={selectedProjectId} />
-        )}
-        {tab === "notifications" && <NotificationsView orgId={activeOrgId} />}
-        {tab === "credentials" && (
-          <CredentialsView orgId={activeOrgId} projectId={selectedProjectId} />
-        )}
-        {tab === "members" && <MembersAndTeamsView orgId={activeOrgId} />}
-        {tab === "governance" && <OrgGovernanceView orgId={activeOrgId} />}
       </main>
     </div>
   );

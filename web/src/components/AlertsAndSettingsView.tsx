@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../api/client";
+import { apiFetch, APIError } from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "./ViewState";
+import {
+  formatAuditResult,
+  formatDateTime,
+  formatLevel,
+  formatRuleType,
+} from "../utils/format";
 
 export function AlertsView({
   orgId,
@@ -16,6 +23,7 @@ export function AlertsView({
   >("new_issue");
   const [teamId, setTeamId] = useState("");
   const [testMsg, setTestMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const teamsQ = useQuery({
     queryKey: ["teams", orgId],
@@ -28,7 +36,7 @@ export function AlertsView({
   const teams = teamsQ.data?.items ?? [];
   const teamName = (id?: string) =>
     teams.find((t) => t.id === id)?.name ??
-    "equipa removida (vai para os owners)";
+    "equipa removida (vai para os proprietários)";
 
   const rulesQ = useQuery({
     queryKey: ["alert-rules", orgId, projectId],
@@ -68,9 +76,17 @@ export function AlertsView({
     onSuccess: () => {
       setName("");
       setTeamId("");
+      setErrMsg(null);
       void qc.invalidateQueries({
         queryKey: ["alert-rules", orgId, projectId],
       });
+    },
+    onError: (err) => {
+      setErrMsg(
+        err instanceof APIError
+          ? err.message
+          : "Não foi possível criar a regra de alerta.",
+      );
     },
   });
 
@@ -83,28 +99,59 @@ export function AlertsView({
         },
       ),
     onSuccess: (res) => {
+      setErrMsg(null);
       setTestMsg(
         `Teste enviado: ${res.queued} enfileirado(s), ${res.suppressed} suprimido(s).`,
       );
     },
+    onError: (err) => {
+      setErrMsg(
+        err instanceof APIError
+          ? err.message
+          : "Não foi possível testar a regra de alerta.",
+      );
+    },
   });
+
+  if (!projectId) {
+    return (
+      <EmptyState message='Selecciona um projecto em "Projectos e SDK" para gerir regras de alerta.' />
+    );
+  }
+
+  const rules = rulesQ.data?.items ?? [];
 
   return (
     <div className="space-y-4">
+      {errMsg && <ErrorState message={errMsg} />}
       {testMsg && (
-        <div className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-200">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-100"
+        >
           {testMsg}
         </div>
       )}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap gap-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim() && !createMut.isPending) {
+            createMut.mutate();
+          }
+        }}
+        className="rounded-xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap gap-3"
+      >
         <input
           type="text"
+          aria-label="Nome da regra de alerta"
           placeholder="Nome da regra"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="flex-1 min-w-48 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
         />
         <select
+          aria-label="Tipo de regra de alerta"
           value={ruleType}
           onChange={(e) =>
             setRuleType(e.target.value as "new_issue" | "regression" | "spike")
@@ -124,7 +171,7 @@ export function AlertsView({
           onChange={(e) => setTeamId(e.target.value)}
           className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
         >
-          <option value="">Owners da organização</option>
+          <option value="">Proprietários da organização</option>
           {teams.map((t) => (
             <option key={t.id} value={t.id}>
               Equipa: {t.name}
@@ -132,41 +179,57 @@ export function AlertsView({
           ))}
         </select>
         <button
-          type="button"
+          type="submit"
           disabled={!name.trim() || createMut.isPending}
-          onClick={() => createMut.mutate()}
           className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
         >
-          Criar regra
+          {createMut.isPending ? "A criar…" : "Criar regra"}
         </button>
-      </div>
+      </form>
 
-      <div className="space-y-2">
-        {(rulesQ.data?.items ?? []).map((r) => (
-          <div
-            key={r.id}
-            className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 p-4"
-          >
-            <div>
-              <div className="font-medium text-white">{r.name}</div>
-              <div className="text-xs text-slate-400">
-                {r.ruleType} · {r.environment || "todos"} · nível ≥ {r.minLevel}{" "}
-                · cooldown {r.cooldownMinutes} min ·{" "}
-                {r.targetKind === "team"
-                  ? `equipa ${teamName(r.teamId)}`
-                  : "owners"}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => testMut.mutate(r.id)}
-              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+      {rulesQ.isLoading ? (
+        <LoadingState message="A carregar regras de alerta…" />
+      ) : rulesQ.isError ? (
+        <ErrorState
+          message={
+            rulesQ.error instanceof APIError
+              ? rulesQ.error.message
+              : "Não foi possível carregar as regras de alerta."
+          }
+          onRetry={() => void rulesQ.refetch()}
+        />
+      ) : rules.length === 0 ? (
+        <EmptyState message="Ainda não existem regras de alerta para este projecto." />
+      ) : (
+        <div className="space-y-2">
+          {rules.map((r) => (
+            <div
+              key={r.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4"
             >
-              Testar regra
-            </button>
-          </div>
-        ))}
-      </div>
+              <div>
+                <div className="font-medium text-white">{r.name}</div>
+                <div className="text-xs text-slate-300">
+                  {formatRuleType(r.ruleType)} · {r.environment || "todos"} ·
+                  nível ≥ {formatLevel(r.minLevel)} · intervalo{" "}
+                  {r.cooldownMinutes} min ·{" "}
+                  {r.targetKind === "team"
+                    ? `equipa ${teamName(r.teamId)}`
+                    : "proprietários"}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={testMut.isPending}
+                onClick={() => testMut.mutate(r.id)}
+                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              >
+                Testar regra
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -199,48 +262,89 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
     enabled: Boolean(orgId),
   });
 
+  const auditItems = auditQ.data?.items ?? [];
+
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
         <h2 className="text-base font-semibold text-white">Uso e Quotas</h2>
-        {usageQ.data ? (
+        {usageQ.isLoading ? (
+          <p role="status" className="mt-2 text-sm text-slate-300">
+            A carregar quotas…
+          </p>
+        ) : usageQ.isError ? (
+          <div className="mt-3">
+            <ErrorState
+              message={
+                usageQ.error instanceof APIError
+                  ? usageQ.error.message
+                  : "Não foi possível carregar o uso e quotas."
+              }
+              onRetry={() => void usageQ.refetch()}
+            />
+          </div>
+        ) : usageQ.data ? (
           <div className="mt-3 grid gap-4 sm:grid-cols-2 text-sm">
             <div className="rounded-lg bg-slate-950 p-4">
-              <div className="text-slate-400">Eventos hoje (UTC)</div>
+              <div className="text-slate-300">Eventos hoje (UTC)</div>
               <div className="mt-1 text-xl font-bold text-white">
                 {usageQ.data.eventsToday} / {usageQ.data.maxEventsPerDay}
               </div>
             </div>
             <div className="rounded-lg bg-slate-950 p-4">
-              <div className="text-slate-400">Eventos este mês (UTC)</div>
+              <div className="text-slate-300">Eventos este mês (UTC)</div>
               <div className="mt-1 text-xl font-bold text-white">
                 {usageQ.data.eventsThisMonth} / {usageQ.data.maxEventsPerMonth}
               </div>
             </div>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-slate-400">A carregar quotas…</p>
+          <p className="mt-2 text-sm text-slate-300">
+            Sem dados de quotas disponíveis.
+          </p>
         )}
-      </div>
+      </section>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
         <h2 className="text-base font-semibold text-white">
           Registo de Auditoria
         </h2>
         <div className="mt-3 space-y-1.5 text-xs">
-          {(auditQ.data?.items ?? []).map((a) => (
-            <div
-              key={a.id}
-              className="flex justify-between rounded bg-slate-950 px-3 py-2 text-slate-300"
-            >
-              <span className="font-mono">{a.action}</span>
-              <span className="text-slate-400">
-                {a.resourceType} · {a.result} · {a.createdAt}
-              </span>
-            </div>
-          ))}
+          {auditQ.isLoading ? (
+            <p role="status" className="text-sm text-slate-300">
+              A carregar registo de auditoria…
+            </p>
+          ) : auditQ.isError ? (
+            <ErrorState
+              message={
+                auditQ.error instanceof APIError
+                  ? auditQ.error.message
+                  : "Não foi possível carregar o registo de auditoria."
+              }
+              onRetry={() => void auditQ.refetch()}
+            />
+          ) : auditItems.length === 0 ? (
+            <p className="text-sm text-slate-300">
+              Sem registos de auditoria recentes.
+            </p>
+          ) : (
+            auditItems.map((a) => (
+              <div
+                key={a.id}
+                className="flex flex-wrap justify-between gap-2 rounded bg-slate-950 px-3 py-2 text-slate-200"
+              >
+                <span className="font-mono">{a.action}</span>
+                <span className="text-slate-300">
+                  {a.resourceType} · {formatAuditResult(a.result)} ·{" "}
+                  <time dateTime={a.createdAt} title={a.createdAt}>
+                    {formatDateTime(a.createdAt)}
+                  </time>
+                </span>
+              </div>
+            ))
+          )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

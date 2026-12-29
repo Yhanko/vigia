@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../api/client";
+import { apiFetch, APIError } from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "./ViewState";
+import {
+  formatChartLabel,
+  formatDateTime,
+  formatIssueStatus,
+  formatLevel,
+} from "../utils/format";
 
 export interface IssueItem {
   id: string;
@@ -44,12 +51,6 @@ export function OccurrencesChart({
   const width = 280;
   const height = 64;
   const barW = buckets.length > 0 ? width / buckets.length : width;
-  const label = (iso: string) => {
-    const d = new Date(iso);
-    return range === "24h"
-      ? d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" });
-  };
   const period =
     range === "24h" ? "nas últimas 24 horas" : "nos últimos 14 dias";
   return (
@@ -72,16 +73,20 @@ export function OccurrencesChart({
               height={h}
               className={b.count > 0 ? "fill-indigo-500" : "fill-slate-800"}
             >
-              <title>{`${label(b.start)}: ${b.count}`}</title>
+              <title>{`${formatChartLabel(b.start, range)}: ${b.count}`}</title>
             </rect>
           );
         })}
       </svg>
-      <figcaption className="mt-1 flex justify-between text-[10px] text-slate-500">
-        <span>{buckets[0] ? label(buckets[0].start) : ""}</span>
+      <figcaption className="mt-1 flex justify-between text-xs text-slate-400">
+        <span>
+          {buckets[0] ? formatChartLabel(buckets[0].start, range) : ""}
+        </span>
         <span>{total} no período</span>
         <span>
-          {buckets.length > 0 ? label(buckets[buckets.length - 1].start) : ""}
+          {buckets.length > 0
+            ? formatChartLabel(buckets[buckets.length - 1].start, range)
+            : ""}
         </span>
       </figcaption>
     </figure>
@@ -139,6 +144,9 @@ export function IssueDetailCard({
   members = [],
   onAssign,
   onResolveInRelease,
+  eventsLoading = false,
+  eventsError,
+  actionPending = false,
 }: {
   issue: IssueItem;
   events: IssueEventItem[];
@@ -149,6 +157,9 @@ export function IssueDetailCard({
   members?: MemberOption[];
   onAssign?: (userId: string) => void;
   onResolveInRelease?: (release: string) => void;
+  eventsLoading?: boolean;
+  eventsError?: string | null;
+  actionPending?: boolean;
 }) {
   const latest = events[0];
   const frames =
@@ -160,49 +171,64 @@ export function IssueDetailCard({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <span className="inline-block rounded bg-slate-800 px-2 py-0.5 text-xs uppercase text-amber-300">
-            {issue.level} · {issue.status}
+            {formatLevel(issue.level)} · {formatIssueStatus(issue.status)}
           </span>
           <h2 className="mt-2 text-lg font-semibold text-white break-all">
             {issue.title}
           </h2>
-          <p className="text-xs text-slate-400">{issue.culprit}</p>
+          <p className="text-xs text-slate-300">{issue.culprit}</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Primeira ocorrência:{" "}
+            <time dateTime={issue.firstSeen} title={issue.firstSeen}>
+              {formatDateTime(issue.firstSeen)}
+            </time>{" "}
+            · Última:{" "}
+            <time dateTime={issue.lastSeen} title={issue.lastSeen}>
+              {formatDateTime(issue.lastSeen)}
+            </time>
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            disabled={actionPending}
             onClick={() => onAction("resolve")}
-            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-600"
+            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
           >
             Resolver
           </button>
           {onResolveInRelease && issue.lastRelease && (
             <button
               type="button"
+              disabled={actionPending}
               onClick={() => onResolveInRelease(issue.lastRelease)}
               title="Só reabre se o erro voltar numa release mais recente"
-              className="rounded-lg bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+              className="rounded-lg bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               Resolver na release {issue.lastRelease}
             </button>
           )}
           <button
             type="button"
+            disabled={actionPending}
             onClick={() => onAction("ignore")}
-            className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-600"
+            className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-600 disabled:opacity-50"
           >
             Ignorar
           </button>
           <button
             type="button"
+            disabled={actionPending}
             onClick={() => onAction("unresolve")}
-            className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-600"
+            className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-600 disabled:opacity-50"
           >
             Reabrir
           </button>
           <button
             type="button"
+            disabled={actionPending}
             onClick={() => onAction("delete")}
-            className="rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+            className="rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
           >
             Eliminar
           </button>
@@ -218,7 +244,7 @@ export function IssueDetailCard({
 
       {onAssign && (
         <div className="flex items-center gap-2 text-xs">
-          <label htmlFor="issue-assignee" className="text-slate-400">
+          <label htmlFor="issue-assignee" className="text-slate-300">
             Atribuído a
           </label>
           <select
@@ -240,7 +266,7 @@ export function IssueDetailCard({
       {occurrences && (
         <div className="rounded-lg bg-slate-950 p-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-slate-400">Ocorrências</span>
+            <span className="text-slate-300">Ocorrências</span>
             {onRangeChange && (
               <div
                 className="flex gap-1"
@@ -256,7 +282,7 @@ export function IssueDetailCard({
                     className={
                       range === r
                         ? "rounded bg-indigo-600 px-2 py-0.5 text-white"
-                        : "rounded bg-slate-800 px-2 py-0.5 text-slate-300"
+                        : "rounded bg-slate-800 px-2 py-0.5 text-slate-200 hover:bg-slate-700"
                     }
                   >
                     {r === "24h" ? "24 horas" : "14 dias"}
@@ -296,20 +322,42 @@ export function IssueDetailCard({
         </div>
       </div>
 
+      {eventsLoading && (
+        <p role="status" className="text-xs text-slate-300">
+          A carregar eventos do issue…
+        </p>
+      )}
+      {eventsError && <ErrorState message={eventsError} />}
+
       {latest && (
         <>
+          <p className="text-xs text-slate-400">
+            Último evento recebido em{" "}
+            <time dateTime={latest.receivedAt} title={latest.receivedAt}>
+              {formatDateTime(latest.receivedAt)}
+            </time>
+          </p>
+
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-200">Tags</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-200">
+              Etiquetas (Tags)
+            </h3>
             <div className="flex flex-wrap gap-2">
-              {Object.entries(latest.tags ?? {}).map(([k, v]) => (
-                <span
-                  key={k}
-                  className="rounded-md bg-slate-950 border border-slate-800 px-2 py-1 text-xs font-mono"
-                >
-                  <span className="text-slate-400">{k}:</span>{" "}
-                  <span className="text-indigo-300">{v}</span>
-                </span>
-              ))}
+              {Object.entries(latest.tags ?? {}).length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Sem etiquetas neste evento.
+                </p>
+              ) : (
+                Object.entries(latest.tags ?? {}).map(([k, v]) => (
+                  <span
+                    key={k}
+                    className="rounded-md bg-slate-950 border border-slate-800 px-2 py-1 text-xs font-mono"
+                  >
+                    <span className="text-slate-400">{k}:</span>{" "}
+                    <span className="text-indigo-300">{v}</span>
+                  </span>
+                ))
+              )}
             </div>
           </div>
 
@@ -327,7 +375,7 @@ export function IssueDetailCard({
                   className={
                     f.in_app
                       ? "rounded border border-indigo-700/70 bg-indigo-950/40 p-2 text-slate-100"
-                      : "rounded border border-slate-800 bg-slate-950 p-2 text-slate-400"
+                      : "rounded border border-slate-800 bg-slate-950 p-2 text-slate-300"
                   }
                 >
                   <div>
@@ -343,7 +391,7 @@ export function IssueDetailCard({
                     )}
                   </div>
                   {f.context_line && (
-                    <pre className="mt-1 overflow-x-auto text-slate-300">
+                    <pre className="mt-1 overflow-x-auto text-slate-200">
                       {f.context_line}
                     </pre>
                   )}
@@ -361,9 +409,9 @@ export function IssueDetailCard({
                 {breadcrumbs.slice(-10).map((b, i) => (
                   <li
                     key={i}
-                    className="rounded bg-slate-950 px-3 py-1.5 text-slate-300"
+                    className="rounded bg-slate-950 px-3 py-1.5 text-slate-200"
                   >
-                    <span className="font-mono text-slate-500">
+                    <span className="font-mono text-slate-400">
                       [{b.category || "info"}]
                     </span>{" "}
                     {b.message || ""}
@@ -390,6 +438,7 @@ export function IssuesView({
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [range, setRange] = useState<"24h" | "14d">("24h");
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const issuesQ = useQuery({
     queryKey: ["issues", orgId, projectId, status, search],
@@ -441,7 +490,12 @@ export function IssuesView({
   );
 
   const refreshIssues = () => {
+    setActionError(null);
     void qc.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+  };
+
+  const onMutError = (err: unknown, fallback: string) => {
+    setActionError(err instanceof APIError ? err.message : fallback);
   };
 
   const assignMut = useMutation({
@@ -451,6 +505,7 @@ export function IssuesView({
         body: JSON.stringify({ userId }),
       }),
     onSuccess: refreshIssues,
+    onError: (err) => onMutError(err, "Não foi possível atribuir o issue."),
   });
 
   const resolveInReleaseMut = useMutation({
@@ -460,6 +515,8 @@ export function IssuesView({
         body: JSON.stringify({ inRelease: release }),
       }),
     onSuccess: refreshIssues,
+    onError: (err) =>
+      onMutError(err, "Não foi possível resolver o issue na release."),
   });
 
   const actionMut = useMutation({
@@ -480,10 +537,20 @@ export function IssuesView({
       );
     },
     onSuccess: refreshIssues,
+    onError: (err) =>
+      onMutError(err, "Não foi possível executar a acção sobre o issue."),
   });
+
+  if (!projectId) {
+    return (
+      <EmptyState message='Selecciona um projecto em "Projectos e SDK" para ver e investigar os issues.' />
+    );
+  }
 
   return (
     <div className="space-y-4">
+      {actionError && <ErrorState message={actionError} />}
+
       <div className="flex flex-wrap items-center gap-3">
         <select
           aria-label="Filtrar por estado"
@@ -499,67 +566,100 @@ export function IssuesView({
         </select>
         <input
           type="search"
-          placeholder="Pesquisar erro ou ficheiro..."
+          aria-label="Pesquisar erro ou ficheiro"
+          placeholder="Pesquisar erro ou ficheiro…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="flex-1 min-w-48 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-5 space-y-2">
-          {items.length === 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-              Sem issues para os filtros seleccionados.
-            </div>
-          )}
-          {items.map((iss) => (
-            <button
-              key={iss.id}
-              type="button"
-              onClick={() => setSelectedId(iss.id)}
-              className={`w-full text-left rounded-xl border p-4 transition ${
-                selected?.id === iss.id
-                  ? "border-indigo-500 bg-slate-900"
-                  : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-                <span className="uppercase text-amber-300">{iss.level}</span>
-                <span>{iss.eventCount} eventos</span>
-              </div>
-              <div className="mt-1 font-medium text-sm text-white line-clamp-2">
-                {iss.title}
-              </div>
-              <div className="mt-1 text-xs text-slate-400 truncate">
-                {iss.culprit}
-              </div>
-            </button>
-          ))}
-        </div>
+      {issuesQ.isLoading ? (
+        <LoadingState message="A carregar issues…" />
+      ) : issuesQ.isError ? (
+        <ErrorState
+          message={
+            issuesQ.error instanceof APIError
+              ? issuesQ.error.message
+              : "Não foi possível carregar os issues."
+          }
+          onRetry={() => void issuesQ.refetch()}
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-5 space-y-2">
+            {items.length === 0 && (
+              <EmptyState message="Sem issues para os filtros seleccionados." />
+            )}
+            {items.map((iss) => (
+              <button
+                key={iss.id}
+                type="button"
+                aria-current={selected?.id === iss.id ? "true" : undefined}
+                onClick={() => setSelectedId(iss.id)}
+                className={`w-full text-left rounded-xl border p-4 transition ${
+                  selected?.id === iss.id
+                    ? "border-indigo-500 bg-slate-900"
+                    : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                  <span className="uppercase text-amber-300">
+                    {formatLevel(iss.level)} · {formatIssueStatus(iss.status)}
+                  </span>
+                  <span>{iss.eventCount} eventos</span>
+                </div>
+                <div className="mt-1 font-medium text-sm text-white line-clamp-2">
+                  {iss.title}
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-400">
+                  <span className="truncate">{iss.culprit}</span>
+                  <time
+                    dateTime={iss.lastSeen}
+                    title={iss.lastSeen}
+                    className="shrink-0"
+                  >
+                    {formatDateTime(iss.lastSeen)}
+                  </time>
+                </div>
+              </button>
+            ))}
+          </div>
 
-        <div className="lg:col-span-7">
-          {selected ? (
-            <IssueDetailCard
-              issue={selected}
-              events={eventsQ.data?.items ?? []}
-              onAction={(a) => actionMut.mutate(a)}
-              occurrences={occurrencesQ.data?.buckets}
-              range={range}
-              onRangeChange={setRange}
-              members={activeMembers}
-              onAssign={(userId) => assignMut.mutate(userId)}
-              onResolveInRelease={(release) =>
-                resolveInReleaseMut.mutate(release)
-              }
-            />
-          ) : (
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
-              Selecciona um issue para ver o stack trace e os eventos.
-            </div>
-          )}
+          <div className="lg:col-span-7">
+            {selected ? (
+              <IssueDetailCard
+                issue={selected}
+                events={eventsQ.data?.items ?? []}
+                eventsLoading={eventsQ.isLoading}
+                eventsError={
+                  eventsQ.isError
+                    ? eventsQ.error instanceof APIError
+                      ? eventsQ.error.message
+                      : "Não foi possível carregar os eventos deste issue."
+                    : null
+                }
+                actionPending={
+                  actionMut.isPending ||
+                  assignMut.isPending ||
+                  resolveInReleaseMut.isPending
+                }
+                onAction={(a) => actionMut.mutate(a)}
+                occurrences={occurrencesQ.data?.buckets}
+                range={range}
+                onRangeChange={setRange}
+                members={activeMembers}
+                onAssign={(userId) => assignMut.mutate(userId)}
+                onResolveInRelease={(release) =>
+                  resolveInReleaseMut.mutate(release)
+                }
+              />
+            ) : (
+              <EmptyState message="Selecciona um issue para ver o stack trace e os eventos." />
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
