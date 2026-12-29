@@ -1,0 +1,40 @@
+# Monitorização externa independente do Vigia (README §14.3, ADR-010, TASKS 2.9).
+#
+# Corre nos runners do GitHub (fora do VPS do Vigia) a cada 10 minutos.
+# Se `vars.VIGIA_PUBLIC_URL` não estiver definida (antes do go-live), sai com sucesso sem erro.
+name: external-watchdog
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-watchdog
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: probe Vigia public edge & TLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: run external watchdog
+        env:
+          VIGIA_PUBLIC_URL: ${{ vars.VIGIA_PUBLIC_URL }}
+          TLS_MIN_DAYS: ${{ vars.VIGIA_TLS_MIN_DAYS || '14' }}
+          ALERT_TELEGRAM_BOT_TOKEN: ${{ secrets.WATCHDOG_TELEGRAM_BOT_TOKEN }}
+          ALERT_TELEGRAM_CHAT_ID: ${{ secrets.WATCHDOG_TELEGRAM_CHAT_ID }}
+          ALERT_WEBHOOK_URL: ${{ secrets.WATCHDOG_ALERT_WEBHOOK_URL }}
+        run: |
+          if [ -z "${VIGIA_PUBLIC_URL}" ]; then
+            echo "vars.VIGIA_PUBLIC_URL não configurado (pré go-live); verificação ignorada."
+            exit 0
+          fi
+          bash infrastructure/monitoring/external-watchdog.sh

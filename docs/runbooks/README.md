@@ -16,6 +16,7 @@ O diagnóstico vem a seguir.
 | [postgres-backup-restore.md](postgres-backup-restore.md) | backup, restore e verificação |
 | [email-dns-spf-dkim-dmarc.md](email-dns-spf-dkim-dmarc.md) | configuração e verificação de DNS (SPF, DKIM, DMARC) e Brevo |
 | [whatsapp-electrosoftware.md](whatsapp-electrosoftware.md) | operação do fornecedor de WhatsApp |
+| [alerta-externo.md](alerta-externo.md) | monitorização externa independente e ensaio de alerta (§14.3) |
 
 ## Regras comuns
 
@@ -31,9 +32,9 @@ O diagnóstico vem a seguir.
   `backup`, `web`. Os endpoints `/health/*` e `/metrics` ficam na porta de
   administração `9090`, só na rede interna (nunca publicada).
 
-## Pendente antes do go-live
+## Deploy, rollback e alerta externo (ADR-010)
 
-Os runbooks assumem o deploy em Docker Compose (README §22). Falta
-o ADR-010 (estratégia de deploy, rollback por SHA, staging) e o **canal de
-alerta externo independente** (§14.3). Quando existirem, os passos marcados
-_"(ADR-010)"_ e _"(alerta externo)"_ passam a ter o comando exacto.
+- **Deploy por SHA:** `VIGIA_DOMAIN=<domínio> bash scripts/deploy.sh deploy <sha-40-hex>` (aplica migrations, sobe serviços e corre `scripts/smoke-test.sh`, com rollback automático em caso de falha).
+- **Rollback manual:** `VIGIA_DOMAIN=<domínio> bash scripts/deploy.sh rollback [sha-40-hex]` (não reverte migrations destrutivas).
+- **Alerta externo independente:** ver [alerta-externo.md](alerta-externo.md) (workflow `.github/workflows/external-watchdog.yml`).
+- *(Proposta em [ADR-010](../adr/010-deploy-strategy.md); aguarda revisão final 🧭 CTO e ensaio em `staging`.)*

@@ -7,13 +7,16 @@ isso **cada minuto em baixo são erros dos clientes perdidos**).
 
 ## Primeiros 5 minutos
 
-1. Confirmar de fora (o alerta externo) e de dentro:
+1. Confirmar de fora (ver [alerta-externo.md](alerta-externo.md)) e de dentro:
    ```bash
-   docker compose ps
-   docker compose exec api /vigia healthcheck; echo "exit=$?"
+   docker compose -f compose.yaml -f compose.prod.yaml ps
+   docker compose -f compose.yaml -f compose.prod.yaml exec api /vigia healthcheck; echo "exit=$?"
    ```
 2. Se houve um deploy na última hora: **rollback para a imagem anterior**
-   (por SHA, _ADR-010_) antes de investigar.
+   antes de investigar (ADR-010):
+   ```bash
+   VIGIA_DOMAIN=<domínio> bash scripts/deploy.sh rollback
+   ```
 3. Se o container está em restart loop, ver o motivo:
    ```bash
    docker compose logs --since 15m api | tail -200

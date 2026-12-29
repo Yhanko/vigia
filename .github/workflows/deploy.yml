@@ -1,0 +1,127 @@
+# Pipeline de build de imagens imutáveis por SHA e deploy em staging/produção (ADR-010, TASKS 2.9).
+#
+# Regras:
+#   - Imagens publicadas no GHCR com tag igual ao commit SHA completo (nunca :latest).
+#   - A mesma imagem validada em staging é promovida para produção sem rebuild.
+#   - Deploy de produção exige GitHub Environment `production` com aprovação manual.
+name: deploy
+
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Ambiente de destino"
+        required: true
+        type: choice
+        options: [staging, production]
+      action:
+        description: "Acção a executar no servidor"
+        required: true
+        type: choice
+        default: deploy
+        options: [deploy, rollback]
+      sha:
+        description: "SHA completo (40 hex) a promover/reverter (vazio = SHA actual no deploy, ou previous_sha no rollback)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-images:
+    name: build & push immutable SHA images
+    if: github.event.inputs.action != 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: resolve image SHA
+        id: meta
+        run: |
+          SHA="${{ github.event.inputs.sha || github.sha }}"
+          if ! echo "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "SHA inválido: $SHA" >&2
+            exit 1
+          fi
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - name: login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: build and push vigia (api/worker/dispatcher/migrate)
+        run: |
+          IMG="${{ steps.meta.outputs.registry }}/vigia:${{ steps.meta.outputs.sha }}"
+          docker buildx build --push --target runtime \
+            --build-arg VERSION="${{ steps.meta.outputs.sha }}" \
+            --build-arg COMMIT="${{ steps.meta.outputs.sha }}" \
+            -t "$IMG" .
+      - name: build and push vigia-web
+        run: |
+          IMG="${{ steps.meta.outputs.registry }}/vigia-web:${{ steps.meta.outputs.sha }}"
+          docker buildx build --push --target runtime -f web/Dockerfile -t "$IMG" .
+      - name: build and push vigia-backup
+        run: |
+          IMG="${{ steps.meta.outputs.registry }}/vigia-backup:${{ steps.meta.outputs.sha }}"
+          docker buildx build --push --target runtime -f infrastructure/docker/backup/Dockerfile -t "$IMG" .
+
+  deploy:
+    name: deploy / rollback via SSH
+    needs: [build-images]
+    if: always() && (github.event.inputs.action == 'rollback' || needs.build-images.result == 'success') && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/staging')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    steps:
+      - name: check deploy configuration
+        id: check
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "Segredos de deploy (DEPLOY_HOST/DEPLOY_USER/DEPLOY_SSH_KEY/DEPLOY_KNOWN_HOSTS) ainda não configurados neste ambiente; deploy ignorado."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: run deploy.sh on target host
+        if: steps.check.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/vigia' }}
+          VIGIA_DOMAIN: ${{ vars.VIGIA_DOMAIN }}
+          ACTION: ${{ github.event.inputs.action || 'deploy' }}
+          TARGET_SHA: ${{ needs.build-images.outputs.sha || github.event.inputs.sha }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "cd '${DEPLOY_DIR}' && VIGIA_DOMAIN='${VIGIA_DOMAIN}' bash scripts/deploy.sh '${ACTION}' '${TARGET_SHA}'"

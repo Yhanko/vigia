@@ -14,8 +14,9 @@ pessoais e segredos dos clientes dos nossos clientes (README §8,
 ## Primeiros 15 minutos
 
 1. **Conter antes de investigar:**
-   - se é um defeito da aplicação: rollback para a versão anterior (por SHA,
-     _ADR-010_). Se o defeito for antigo, pôr a funcionalidade afectada
+   - se é um defeito da aplicação: rollback para a versão anterior
+     (`VIGIA_DOMAIN=<domínio> bash scripts/deploy.sh rollback`, ADR-010). Se o
+     defeito for antigo, pôr a funcionalidade afectada
      fora do ar (ou toda a `api`) até haver correcção. **A indisponibilidade
      é preferível à exposição contínua;**
    - se é um ficheiro, backup ou bucket acessível: retirar o acesso já;
