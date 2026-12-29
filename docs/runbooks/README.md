@@ -14,6 +14,7 @@ O diagnóstico vem a seguir.
 | [compromisso-de-credencial.md](compromisso-de-credencial.md) | um segredo, token, DSN ou conta pode ter sido exposto |
 | [exposicao-de-dados-de-tenant.md](exposicao-de-dados-de-tenant.md) | dados de uma organização podem ter sido vistos por outra pessoa ou organização |
 | [postgres-backup-restore.md](postgres-backup-restore.md) | backup, restore e verificação |
+| [email-dns-spf-dkim-dmarc.md](email-dns-spf-dkim-dmarc.md) | configuração e verificação de DNS (SPF, DKIM, DMARC) e Brevo |
 | [whatsapp-electrosoftware.md](whatsapp-electrosoftware.md) | operação do fornecedor de WhatsApp |
 
 ## Regras comuns
