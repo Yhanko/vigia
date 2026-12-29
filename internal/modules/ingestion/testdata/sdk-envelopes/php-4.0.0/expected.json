@@ -1,0 +1,56 @@
+[
+  {
+    "file": "001.envelope",
+    "sdk": "sentry.php",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "MatrixAlpha",
+        "frames": 4,
+        "in_app_frames": 4,
+        "platform": "php",
+        "level": "error",
+        "release": "matrix-php@1.0.0",
+        "title": "MatrixAlpha: order 1001 failed",
+        "culprit": "app.php in chargeCard",
+        "fingerprint": "v1:8fa3a22ac13d3dab"
+      }
+    ]
+  },
+  {
+    "file": "002.envelope",
+    "sdk": "sentry.php",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "MatrixAlpha",
+        "frames": 4,
+        "in_app_frames": 4,
+        "platform": "php",
+        "level": "error",
+        "release": "matrix-php@1.0.0",
+        "title": "MatrixAlpha: order 1002 failed",
+        "culprit": "app.php in chargeCard",
+        "fingerprint": "v1:8fa3a22ac13d3dab"
+      }
+    ]
+  },
+  {
+    "file": "003.envelope",
+    "sdk": "sentry.php",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "MatrixBeta",
+        "frames": 4,
+        "in_app_frames": 4,
+        "platform": "php",
+        "level": "error",
+        "release": "matrix-php@1.0.0",
+        "title": "MatrixBeta: cart service unavailable",
+        "culprit": "app.php in loadCart",
+        "fingerprint": "v1:db3966a2bf10c9f5"
+      }
+    ]
+  }
+]

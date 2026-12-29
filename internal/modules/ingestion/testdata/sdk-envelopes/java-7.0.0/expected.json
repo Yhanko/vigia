@@ -1,0 +1,56 @@
+[
+  {
+    "file": "001.envelope",
+    "sdk": "sentry.java",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "App$MatrixAlpha",
+        "frames": 9,
+        "in_app_frames": 4,
+        "platform": "java",
+        "level": "error",
+        "release": "matrix-java@1.0.0",
+        "title": "App$MatrixAlpha: order 1001 failed",
+        "culprit": "App in chargeCard",
+        "fingerprint": "v1:10ac6fc7d67e162f"
+      }
+    ]
+  },
+  {
+    "file": "002.envelope",
+    "sdk": "sentry.java",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "App$MatrixAlpha",
+        "frames": 9,
+        "in_app_frames": 4,
+        "platform": "java",
+        "level": "error",
+        "release": "matrix-java@1.0.0",
+        "title": "App$MatrixAlpha: order 1002 failed",
+        "culprit": "App in chargeCard",
+        "fingerprint": "v1:10ac6fc7d67e162f"
+      }
+    ]
+  },
+  {
+    "file": "003.envelope",
+    "sdk": "sentry.java",
+    "total_items": 1,
+    "events": [
+      {
+        "exception_type": "App$MatrixBeta",
+        "frames": 8,
+        "in_app_frames": 3,
+        "platform": "java",
+        "level": "error",
+        "release": "matrix-java@1.0.0",
+        "title": "App$MatrixBeta: cart service unavailable",
+        "culprit": "App in loadCart",
+        "fingerprint": "v1:4f20c1c1b5d28296"
+      }
+    ]
+  }
+]

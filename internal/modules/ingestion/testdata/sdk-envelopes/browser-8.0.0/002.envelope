@@ -1,0 +1,3 @@
+{"sent_at":"2026-12-29T11:15:33.260Z","sdk":{"name":"sentry.javascript.browser","version":"8.0.0"}}
+{"type":"session"}
+{"sid":"860b667838314f94b3556c916d447a3e","init":false,"started":"2026-12-29T11:15:33.250Z","timestamp":"2026-12-29T11:15:33.260Z","status":"ok","errors":1,"attrs":{"release":"matrix-browser@1.0.0","environment":"production","user_agent":"Mozilla/5.0 (linux) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/25.0.1"}}

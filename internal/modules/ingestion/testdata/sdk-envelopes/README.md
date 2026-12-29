@@ -8,7 +8,11 @@ oficial enviou de facto, com a app da matriz (`tests/contract/sentry/<sdk>`):
 | Pasta | SDK | Versão |
 |---|---|---|
 | `node-8.0.0`, `node-11.22.0` | `@sentry/node` | mínima e a mais recente em 2026-12-01 |
+| `browser-8.0.0` | `@sentry/browser` | mínima da matriz (ADR-017 §3.10) |
 | `python-2.0.0`, `python-3.0.2` | `sentry-sdk` | mínima e a mais recente em 2026-12-01 |
+| `php-4.0.0` | `sentry/sentry` (`sentry-laravel`) | mínima da matriz (ADR-017 §3.10) |
+| `java-7.0.0` | `io.sentry:sentry` (`sentry-java`) | mínima da matriz (ADR-017 §3.10) |
+| `dotnet-4.0.0` | `Sentry` (`sentry-dotnet`) | mínima da matriz (ADR-017 §3.10) |
 | `go-0.27.0`, `go-0.50.0` | `sentry-go` | mínima e a mais recente em 2026-12-01 |
 
 Os ficheiros:
