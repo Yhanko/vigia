@@ -188,6 +188,30 @@ func TestSharedRedactionCases_CTO85(t *testing.T) {
 			forbidden: []string{"rawKeyVal789", "rawSecVal321"},
 			preserved: []string{"status=500"},
 		},
+		{
+			name:      "invalid postgres url with # in password (CTO #89)",
+			in:        "connect error: postgres://user:p#ss@db:5432/x",
+			forbidden: []string{"p#ss"},
+			preserved: []string{"db:5432/x"},
+		},
+		{
+			name:      "invalid postgres url with invalid percent escape in password (CTO #89)",
+			in:        "connect error: postgres://user:pa%ss@db/x",
+			forbidden: []string{"pa%ss"},
+			preserved: []string{"db/x"},
+		},
+		{
+			name:      "postgres url with digits before # in password (CTO #89)",
+			in:        "connect error: postgres://user:123#secret@db:5432/x",
+			forbidden: []string{"123#secret"},
+			preserved: []string{"db:5432/x"},
+		},
+		{
+			name:      "prefixed env keys DB_PASSWORD, POSTGRES_PASSWORD, APP_SECRET (CTO #89)",
+			in:        "env dump DB_PASSWORD=dbPass123 POSTGRES_PASSWORD=pgPass456 APP_SECRET=appSec789 shipping_id=SHIP-1 mapping=m1 manifest=v2 significant=true",
+			forbidden: []string{"dbPass123", "pgPass456", "appSec789"},
+			preserved: []string{"shipping_id=SHIP-1", "mapping=m1", "manifest=v2", "significant=true"},
+		},
 	}
 
 	for _, tc := range textCases {

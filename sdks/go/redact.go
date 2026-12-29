@@ -34,7 +34,7 @@ var (
 	reCardDigits   = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
 	reURLWithCreds = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/]*:[^\s"'<>@/]+@[^\s"'<>]+`)
 	reURLWithQuery = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
-	reInlineKV     = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
+	reInlineKV     = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:[A-Za-z0-9_.-]*[_.-])?(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
 
 	// Substring matches for unambiguous multi-character secret terms.
 	sensitiveKeySubstrings = []string{

@@ -81,8 +81,10 @@ var (
 	urlCredsRe = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/]*:[^\s"'<>@/]+@[^\s"'<>]+`)
 	// Inline URL with query string inside free text.
 	urlQueryRe = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
-	// Free-text key=value credentials (e.g. password=..., passwd="...", pwd=..., ?token=..., secret=..., api_key=...).
-	inlineKVRe = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
+	// Free-text key=value credentials including prefixed env/config keys
+	// (e.g. password=..., DB_PASSWORD=..., POSTGRES_PASSWORD=..., APP_SECRET=...,
+	// passwd="...", pwd=..., ?token=..., secret=..., api_key=...) (CTO #85, #89).
+	inlineKVRe = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:[A-Za-z0-9_.-]*[_.-])?(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
 )
 
 // IsSensitiveKey reports whether a map/object key or query parameter name
@@ -140,7 +142,7 @@ func splitKeyWords(s string) []string {
 
 // ScrubString redacts credit cards (Luhn-validated), Bearer/Basic credentials,
 // Vigia secret keys, document patterns, URL credentials/queries, and inline
-// key=value secrets in free text (CTO #85).
+// key=value secrets in free text (CTO #85, #88, #89).
 func ScrubString(s string) string {
 	if s == "" {
 		return s
@@ -151,6 +153,17 @@ func ScrubString(s string) string {
 		truncatedSuffix = "…"
 	}
 
+	s = urlCredsRe.ReplaceAllStringFunc(s, ScrubURL)
+	s = urlQueryRe.ReplaceAllStringFunc(s, ScrubURL)
+	return scrubNonURL(s) + truncatedSuffix
+}
+
+// scrubNonURL applies all non-URL patterns so ScrubURL/ScrubQueryString can
+// never recurse back into URL matching (CTO #88).
+func scrubNonURL(s string) string {
+	if s == "" {
+		return s
+	}
 	s = vigiaKeyRe.ReplaceAllString(s, FilteredValue)
 	s = bearerRe.ReplaceAllString(s, FilteredValue)
 	s = docIDRe.ReplaceAllString(s, FilteredValue)
@@ -160,17 +173,21 @@ func ScrubString(s string) string {
 		}
 		return match
 	})
-	s = urlCredsRe.ReplaceAllStringFunc(s, ScrubURL)
-	s = urlQueryRe.ReplaceAllStringFunc(s, ScrubURL)
 	s = inlineKVRe.ReplaceAllString(s, "${1}"+FilteredValue)
-	return s + truncatedSuffix
+	return s
 }
 
 // ScrubURL redacts sensitive query parameters and embedded userinfo in rawURL.
+// If rawURL cannot be parsed cleanly (or contains '#' before '@'), everything
+// between "://" and the last '@' is redacted without recursing (CTO #88, #89).
 func ScrubURL(rawURL string) string {
+	schemeIdx := strings.Index(rawURL, "://")
+	lastAt := strings.LastIndex(rawURL, "@")
+	hasCredsWithHash := schemeIdx >= 0 && lastAt > schemeIdx+3 && strings.Contains(rawURL[schemeIdx+3:lastAt], "#")
+
 	u, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
+	if err != nil || hasCredsWithHash || (schemeIdx >= 0 && lastAt > schemeIdx+3 && u.User == nil) {
+		return scrubInvalidURL(rawURL)
 	}
 	if u.User != nil {
 		u.User = url.User(FilteredValue)
@@ -181,6 +198,19 @@ func ScrubURL(rawURL string) string {
 	return u.String()
 }
 
+func scrubInvalidURL(rawURL string) string {
+	out := rawURL
+	if schemeIdx := strings.Index(out, "://"); schemeIdx >= 0 {
+		if lastAt := strings.LastIndex(out, "@"); lastAt > schemeIdx+3 {
+			out = out[:schemeIdx+3] + FilteredValue + "@" + out[lastAt+1:]
+		}
+	}
+	if qIdx := strings.IndexByte(out, '?'); qIdx >= 0 {
+		out = out[:qIdx+1] + ScrubQueryString(out[qIdx+1:])
+	}
+	return scrubNonURL(out)
+}
+
 // ScrubQueryString redacts values of sensitive query parameters while preserving
 // non-sensitive parameter names and values.
 func ScrubQueryString(rawQuery string) string {
@@ -189,7 +219,7 @@ func ScrubQueryString(rawQuery string) string {
 	}
 	q, err := url.ParseQuery(rawQuery)
 	if err != nil {
-		return FilteredValue
+		return scrubNonURL(rawQuery)
 	}
 	for k, vals := range q {
 		if IsSensitiveKey(k) || strings.EqualFold(k, "sentry_key") || strings.EqualFold(k, "key") {
@@ -200,7 +230,7 @@ func ScrubQueryString(rawQuery string) string {
 			continue
 		}
 		for i, v := range vals {
-			vals[i] = ScrubString(v)
+			vals[i] = scrubNonURL(v)
 		}
 		q[k] = vals
 	}
