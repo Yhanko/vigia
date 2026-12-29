@@ -1,0 +1,15 @@
+# Allowlist exclusiva para web/Dockerfile (mantém o contexto do build Go isolado).
+*
+
+!web/
+web/node_modules/
+web/dist/
+web/.vite/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/secrets/
+**/.DS_Store
