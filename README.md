@@ -746,49 +746,65 @@ As regras de isolamento entre tenants estão na secção 11.1.
 ### 8.3 TimescaleDB (telemetria)
 
 ```sql
+-- Partição por `time` (validado estritamente na fronteira em [now - 24h, now + 5m]).
+-- Tipos V1: apenas 'gauge' e 'counter' (delta) (ADR-007, CTO #86).
 CREATE TABLE metrics (
   time            timestamptz       NOT NULL,
+  received_at     timestamptz       NOT NULL DEFAULT now(),
   organization_id uuid              NOT NULL,
   project_id      uuid              NOT NULL,
   environment_id  uuid,
   name            text              NOT NULL,
   value           double precision  NOT NULL,
-  type            text              NOT NULL DEFAULT 'gauge',
+  type            text              NOT NULL DEFAULT 'gauge' CHECK (type IN ('gauge', 'counter')),
   unit            text,
-  labels          jsonb             NOT NULL DEFAULT '{}'
+  labels          jsonb             NOT NULL DEFAULT '{}',
+  series_hash     bytea             NOT NULL
 );
 
-SELECT create_hypertable('metrics', 'time');
+SELECT create_hypertable('metrics', 'time',
+  chunk_time_interval    => INTERVAL '1 day',
+  associated_schema_name => 'vigia_metric_chunks');
 
 CREATE INDEX metrics_lookup_idx
   ON metrics (organization_id, project_id, environment_id, name, time DESC);
 
-CREATE INDEX metrics_labels_idx ON metrics USING GIN (labels);
+CREATE INDEX metrics_series_idx
+  ON metrics (organization_id, project_id, series_hash, time DESC);
 
--- Agregação contínua por minuto, por série (name + labels),
--- para responder a groupBy/filter por label (9.2).
--- Viável porque a cardinalidade de labels é limitada (7.1).
-CREATE MATERIALIZED VIEW metrics_1m
-WITH (timescaledb.continuous) AS
-SELECT time_bucket('1 minute', time) AS bucket,
-       organization_id, project_id, environment_id, name, labels,
-       avg(value) AS avg, min(value) AS min, max(value) AS max, count(*) AS n
-FROM metrics
-GROUP BY bucket, organization_id, project_id, environment_id, name, labels;
+-- Agregação de 1 minuto (ADR-007, CTO #86):
+-- No TimescaleDB 2.32.1 continuous aggregates são incompatíveis com RLS
+-- ("cannot create continuous aggregate on hypertable with row security").
+-- Por isso `metrics_1m` é uma hypertable normal com RLS e chunks privados,
+-- actualizada pelo worker via INSERT ... ON CONFLICT DO UPDATE na mesma
+-- transacção e com a mesma deduplicação dos pontos brutos (mantendo pontos
+-- atrasados até 24 h exactos). A média (sum / count) calcula-se na leitura.
+CREATE TABLE metrics_1m (
+  bucket          timestamptz       NOT NULL,
+  organization_id uuid              NOT NULL,
+  project_id      uuid              NOT NULL,
+  environment_id  uuid,
+  name            text              NOT NULL,
+  type            text              NOT NULL CHECK (type IN ('gauge', 'counter')),
+  labels          jsonb             NOT NULL DEFAULT '{}',
+  series_hash     bytea             NOT NULL,
+  sum             double precision  NOT NULL,
+  count           bigint            NOT NULL,
+  min             double precision  NOT NULL,
+  max             double precision  NOT NULL
+);
 
--- Política de actualização obrigatória do continuous aggregate (sem ela a view não actualiza)
-SELECT add_continuous_aggregate_policy('metrics_1m',
-  start_offset      => INTERVAL '2 hours',
-  end_offset        => INTERVAL '1 minute',
-  schedule_interval => INTERVAL '1 minute');
+SELECT create_hypertable('metrics_1m', 'bucket',
+  chunk_time_interval    => INTERVAL '7 days',
+  associated_schema_name => 'vigia_metric_chunks');
 
 -- Retenção e storage (ADR-003 §7 e ADR-007):
 -- Em TimescaleDB 2.32.1 o columnstore é incompatível com RLS; por isso as hypertables
--- com RLS usam chunks em schemas privados (sem USAGE para vigia_app), compressão TOAST lz4
--- nas colunas JSONB e remoção diária por drop_chunks no job de manutenção (30 dias no beta).
--- Caso o columnstore seja usado no futuro sem RLS, segmentar por tenant e série:
---   timescaledb.compress_segmentby = 'organization_id, project_id, environment_id, name'
+-- com RLS usam chunks em schemas privados (REVOKE ALL ON SCHEMA vigia_metric_chunks FROM PUBLIC),
+-- compressão TOAST lz4 nas colunas JSONB e remoção diária por drop_chunks no job de manutenção
+-- (30 dias em `metrics`, 90 dias em `metrics_1m` no beta).
 SELECT drop_chunks('metrics', older_than => INTERVAL '30 days');
+SELECT drop_chunks('metrics_1m', older_than => INTERVAL '90 days');
 ```
 
 Tabela `logs` (fase 9) análoga: `time, organization_id, project_id, environment_id, severity, body, service, trace_id, span_id, attributes`.

@@ -499,14 +499,14 @@
 
 > ⚠ §17: retenção, privacidade e quotas de métricas definidas **antes** de abrir esta ingestão (ADR-007, ADR-009). Reutiliza fila, worker, redaction e quotas da Fase 2.
 
-- [ ] Hypertable `metrics` + índices + continuous aggregate `metrics_1m` **com `add_continuous_aggregate_policy`** + retenção + compressão com `segmentby` por tenant/série (§8.3)
+- [ ] Hypertables `metrics` (partição por `time`, tipos V1 `gauge` e `counter` delta) e `metrics_1m` (hypertable normal com RLS, chunks privados em `vigia_metric_chunks`, sem continuous aggregate nem columnstore — ADR-007, CTO #86), actualizada pelo worker via `INSERT ... ON CONFLICT DO UPDATE` (`sum`, `count`, `min`, `max`; `avg` calculada na leitura) na mesma transacção e deduplicação dos pontos brutos + retenção (`drop_chunks` 30 d / 90 d) + TOAST `lz4` (§8.3)
 - [ ] Armazenamento de `events` conforme ADR-016 (§7.1)
 - [ ] Camada de acesso à telemetria abstraída (interface `TelemetryStore`) para permitir ClickHouse no futuro (§8.5)
-- [ ] Quotas de métricas: séries activas, eventos/minuto, payload/batch/profundidade/descomprimido, política de cardinalidade (§7.1, §17.1)
+- [ ] Quotas de métricas: séries activas, eventos/minuto, payload/batch/profundidade/descomprimido, política de cardinalidade (ponto com label proibido **rejeitado** com erro claro, CTO #86) (§7.1, §17.1)
 - [ ] Rate limit por key, por tenant e por IP na ingestão de telemetria (§7.1)
 - [ ] `ingestion`: `POST /api/v1/ingest/metrics` e `/events` com `vg_ing_` key, envelope comum (`event_id`, `schema_version`, `received_at`, `source`) (§8.4), dedup, `202 Accepted`, backpressure `429`/`503` + `Retry-After` (§7.1)
-- [ ] Escrita em lote (`COPY` / multi-row) no worker (§13.4)
-- [ ] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo/step/séries/pontos/timeout (§9.2)
+- [ ] Escrita em lote (`COPY` / multi-row + upsert pré-agregado em `metrics_1m`) no worker (§13.4)
+- [ ] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo (`≤ 31 d`), `step` mínimo (`1m` ≤ 24 h, `10m` ≤ 7 d, `1h` ≤ 31 d), máximo 50 séries e 1 500 pontos/série, `statement_timeout` 3 s (§9.2, ADR-007)
 - [ ] Cache de leitura Redis com prefixo de tenant e TTL curto (§13.7)
 - [ ] Métricas de host/aplicação/BD/infra da §7.4: exemplos de envio (script/exporter) (§7.4, §24.2 #7)
 - [ ] Load test base + comportamento sob sobrecarga + validação da retenção (§15.4, §20.1)
