@@ -200,7 +200,7 @@
 - [ ] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3*
 - [x] ADR-008: Isolamento de tenant (aplicação + RLS) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2; aceite (2026-11-27)*
-- [ ] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9)*
+- [~] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9); proposta escrita em `docs/adr/010-deploy-strategy.md`, aguarda revisão e aprovação 🧭 CTO*
 - [ ] ADR-011: SSE vs WebSocket; autenticação do stream; fan-out entre réplicas — *antes da Fase 4*
 - [ ] ADR-012: Segurança dos collectors pull (BD e endpoints) — *antes da Fase 6*
 - [x] ADR-013: Go como linguagem do backend — *aceite (2026-11-26) e fundido na `main`*
@@ -472,12 +472,12 @@
 - [x] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP) *(`docs/public/`, `d63cd3d`)*
 - [ ] **Go-live mínimo** (subconjunto da Fase 8, ADR-010):
   - [ ] **Branch protection** em `staging` e `main` activa (adiada da Fase 1 por decisão do CEO em 2026-11-27) — *acção manual 👔 no GitHub*
-  - [ ] Servidor de produção com Docker Compose, TLS 1.2+ automático (Caddy/Traefik), firewall, BD e Redis sem portas públicas
+  - [~] Servidor de produção com Docker Compose, TLS 1.2+ automático (Caddy/Traefik), firewall, BD e Redis sem portas públicas *(`compose.prod.yaml`, `infrastructure/docker/caddy/Caddyfile`, `infrastructure/host/firewall-ufw.sh` e testes em `tests/deploy/compose_test.go` feitos; falta revisão 🧭 CTO do ADR-010 e aprovisionamento do VPS 👔 CEO)*
   - [x] Graceful shutdown e resource limits (CPU/memória/processos) em todos os processos: `api`, `worker`, `scheduler`, `dispatcher` (§22) *(`df6d833`; o `scheduler` não existe desde o ADR-004 (River); limites guardados por `tests/deploy`)*
-  - [ ] Pipeline de deploy com imagem por SHA, staging com dados sintéticos e smoke test; rollback ensaiado
+  - [~] Pipeline de deploy com imagem por SHA, staging com dados sintéticos e smoke test; rollback ensaiado *(`.github/workflows/deploy.yml`, `scripts/deploy.sh` e `scripts/smoke-test.sh` feitos e validados localmente; falta revisão 🧭 CTO e ensaio real no servidor de staging 👔 CEO)*
   - [x] Backups automáticos encriptados + **restore testado** *(`f90b98c`; serviço `backup` com `age`, restore no teste de integração, verde no CI de `906fa6e`)*
   - [x] `/metrics` e `/health/*` só na rede interna; monitorização mínima da ingestão, fila, dispatcher e entregas por canal *(`df6d833`; métricas na porta de administração 9090, nunca publicada; os alertas sobre elas entram com o canal de alerta externo)*
-  - [ ] **Canal de alerta externo independente** para a própria plataforma (§14.3)
+  - [~] **Canal de alerta externo independente** para a própria plataforma (§14.3) *(`infrastructure/monitoring/external-watchdog.sh`, `.github/workflows/external-watchdog.yml` e `docs/runbooks/alerta-externo.md` feitos e validados localmente; falta revisão 🧭 CTO e configurar os segredos/URL do ambiente no GitHub 👔 CEO)*
   - [x] Runbooks: API em baixo, BD em baixo, backlog da fila, falha de fornecedor de notificação, abuso de ingestão, compromisso de credencial, exposição de dados de tenant *(2026-12-01: `docs/runbooks/`; os comandos de rollback e do alerta externo entram com o ADR-010 e o canal de alerta externo)*
   - [x] Scan de imagem (Trivy) e SBOM *(2026-12-01: job `docker` do CI, Trivy 0.69.3 nas imagens `vigia` e `vigia-backup`, falha em HIGH/CRITICAL com correcção; SBOM CycloneDX como artefacto; aceitações em `.trivyignore`)*
   - [ ] Revisão de segurança 🧭
