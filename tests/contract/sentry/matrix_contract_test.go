@@ -41,7 +41,7 @@ var matrix = []sdkCase{
 	{"php", "composer:2@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365", "4.0.0", "php"},
 	{"java", "eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13", "7.0.0", "java"},
 	{"dotnet", "mcr.microsoft.com/dotnet/sdk:8.0-alpine@sha256:4f4992f8f302150e4adb5e78c324731e968493a30c0638985ba29cb42a858cd6", "4.0.0", "csharp"},
-	{"go", "golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280", "0.27.0", "go"},
+	{"go", "golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868", "0.27.0", "go"},
 }
 
 func selected(name string) bool {
