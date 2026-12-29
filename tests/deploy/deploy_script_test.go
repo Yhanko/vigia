@@ -1,0 +1,335 @@
+package deploy_test
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	sha0 = "0000000000000000000000000000000000000000"
+	sha1 = "1111111111111111111111111111111111111111"
+	sha2 = "2222222222222222222222222222222222222222"
+)
+
+type fakeDeployEnv struct {
+	workDir    string
+	binDir     string
+	stateDir   string
+	runningF   string
+	logFile    string
+	scriptPath string
+}
+
+func newFakeDeployEnv(t *testing.T, initialCurrent, initialPrevious string) *fakeDeployEnv {
+	t.Helper()
+
+	repoRoot, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+
+	workDir := t.TempDir()
+	binDir := filepath.Join(workDir, "bin")
+	stateDir := filepath.Join(workDir, "state")
+	scriptsDir := filepath.Join(workDir, "scripts")
+	for _, d := range []string{binDir, stateDir, scriptsDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", d, err)
+		}
+	}
+
+	// Copy real deploy.sh and smoke-test.sh into workDir.
+	for _, name := range []string{"deploy.sh", "smoke-test.sh"} {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, "scripts", name))
+		if err != nil {
+			t.Fatalf("read scripts/%s: %v", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(scriptsDir, name), raw, 0o755); err != nil {
+			t.Fatalf("write scripts/%s: %v", name, err)
+		}
+	}
+
+	runningF := filepath.Join(workDir, "running_sha")
+	logFile := filepath.Join(workDir, "docker.log")
+	if initialCurrent != "" {
+		if err := os.WriteFile(filepath.Join(stateDir, "current_sha"), []byte(initialCurrent+"\n"), 0o644); err != nil {
+			t.Fatalf("write current_sha: %v", err)
+		}
+		if err := os.WriteFile(runningF, []byte(initialCurrent+"\n"), 0o644); err != nil {
+			t.Fatalf("write running_sha: %v", err)
+		}
+	}
+	if initialPrevious != "" {
+		if err := os.WriteFile(filepath.Join(stateDir, "previous_sha"), []byte(initialPrevious+"\n"), 0o644); err != nil {
+			t.Fatalf("write previous_sha: %v", err)
+		}
+	}
+
+	// Fake docker binary recording invocations and simulating pull/migrate/up/healthcheck failures.
+	fakeDocker := `#!/usr/bin/env bash
+set -euo pipefail
+tag="${VIGIA_IMAGE_TAG:-}"
+printf '%s %s\n' "$tag" "$*" >> "${FAKE_DOCKER_LOG}"
+
+# Find compose subcommand (skip "-f <file>" pairs after "compose").
+subcmd=""
+skip_next=0
+for arg in "$@"; do
+  if [ "$skip_next" = "1" ]; then
+    skip_next=0
+    continue
+  fi
+  case "$arg" in
+    compose) ;;
+    -f) skip_next=1 ;;
+    *) subcmd="$arg"; break ;;
+  esac
+done
+
+case "$subcmd" in
+  pull)
+    if [ -n "${FAKE_FAIL_PULL_SHA:-}" ] && [ "$tag" = "$FAKE_FAIL_PULL_SHA" ]; then
+      echo "fake docker: pull failed for $tag" >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+  run)
+    if [ -n "${FAKE_FAIL_MIGRATE_SHA:-}" ] && [ "$tag" = "$FAKE_FAIL_MIGRATE_SHA" ]; then
+      echo "fake docker: migrate failed for $tag" >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+  up)
+    # Record that services started changing to $tag.
+    printf '%s\n' "$tag" > "${FAKE_RUNNING_FILE}"
+    if [ -n "${FAKE_FAIL_UP_SHA:-}" ] && [ "$tag" = "$FAKE_FAIL_UP_SHA" ]; then
+      echo "fake docker: dependency api failed to become healthy for $tag" >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+  exec)
+    cur="$(cat "${FAKE_RUNNING_FILE}" 2>/dev/null || true)"
+    if [ -n "${FAKE_FAIL_HEALTH_SHA:-}" ] && [ "$cur" = "$FAKE_FAIL_HEALTH_SHA" ]; then
+      exit 1
+    fi
+    exit 0
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(binDir, "docker"), []byte(fakeDocker), 0o755); err != nil {
+		t.Fatalf("write fake docker: %v", err)
+	}
+
+	// Fake curl binary used by the real scripts/smoke-test.sh.
+	fakeCurl := `#!/usr/bin/env bash
+set -euo pipefail
+headers_out=""
+body_out=""
+url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -D) headers_out="$2"; shift 2 ;;
+    -o) body_out="$2"; shift 2 ;;
+    -w|--max-time|-X|-H|--data-binary) shift 2 ;;
+    -sS|-s|-S) shift ;;
+    http://*|https://*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+
+cur="$(cat "${FAKE_RUNNING_FILE}" 2>/dev/null || true)"
+if [[ "$url" == */api/v1/status ]]; then
+  if [ -n "$headers_out" ]; then
+    printf 'HTTP/2 200\r\nStrict-Transport-Security: max-age=63072000\r\nX-Content-Type-Options: nosniff\r\n\r\n' > "$headers_out"
+  fi
+  if [ -n "${FAKE_FAIL_SMOKE_SHA:-}" ] && [ "$cur" = "$FAKE_FAIL_SMOKE_SHA" ]; then
+    [ -n "$body_out" ] && printf '{"error":"down"}' > "$body_out"
+    printf '503'
+    exit 0
+  fi
+  [ -n "$body_out" ] && printf '{"service":"vigia","status":"ok"}' > "$body_out"
+  printf '200'
+  exit 0
+fi
+
+# /metrics, /health/ready, /health/live blocked at edge -> 404.
+printf '404'
+`
+	if err := os.WriteFile(filepath.Join(binDir, "curl"), []byte(fakeCurl), 0o755); err != nil {
+		t.Fatalf("write fake curl: %v", err)
+	}
+
+	return &fakeDeployEnv{
+		workDir:    workDir,
+		binDir:     binDir,
+		stateDir:   stateDir,
+		runningF:   runningF,
+		logFile:    logFile,
+		scriptPath: filepath.Join(scriptsDir, "deploy.sh"),
+	}
+}
+
+func (e *fakeDeployEnv) run(extraEnv map[string]string, args ...string) (string, error) {
+	cmd := exec.Command("bash", append([]string{e.scriptPath}, args...)...)
+	cmd.Dir = e.workDir
+	env := []string{
+		"PATH=" + e.binDir + ":" + os.Getenv("PATH"),
+		"VIGIA_STATE_DIR=" + e.stateDir,
+		"VIGIA_DOMAIN=staging.vigia.example",
+		"VIGIA_HEALTH_ATTEMPTS=2",
+		"VIGIA_HEALTH_INTERVAL=0",
+		"FAKE_DOCKER_LOG=" + e.logFile,
+		"FAKE_RUNNING_FILE=" + e.runningF,
+	}
+	for k, v := range extraEnv {
+		env = append(env, fmt.Sprintf("%s=%s", k, v))
+	}
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (e *fakeDeployEnv) readTrim(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (e *fakeDeployEnv) runningSHA() string  { return e.readTrim(e.runningF) }
+func (e *fakeDeployEnv) currentSHA() string  { return e.readTrim(filepath.Join(e.stateDir, "current_sha")) }
+func (e *fakeDeployEnv) previousSHA() string { return e.readTrim(filepath.Join(e.stateDir, "previous_sha")) }
+func (e *fakeDeployEnv) dockerLog() string   { return e.readTrim(e.logFile) }
+
+// TestDeployScriptBehavior proves CTO #80 using a fake docker & curl binary:
+//   - successful deploy updates current_sha and previous_sha;
+//   - failure during pull or migrate leaves running services and state untouched;
+//   - failure during up -d or smoke-test automatically rolls back to the prior SHA
+//     without corrupting previous_sha or re-running migrations;
+//   - manual rollback restores previous_sha and updates current_sha.
+func TestDeployScriptBehavior(t *testing.T) {
+	t.Run("successful deploy updates current_sha and previous_sha", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+		out, err := env.run(nil, "deploy", sha2)
+		if err != nil {
+			t.Fatalf("deploy %s failed: %v\n%s", sha2, err, out)
+		}
+		if got := env.runningSHA(); got != sha2 {
+			t.Errorf("running SHA = %q, want %q", got, sha2)
+		}
+		if got := env.currentSHA(); got != sha2 {
+			t.Errorf("current_sha = %q, want %q", got, sha2)
+		}
+		if got := env.previousSHA(); got != sha1 {
+			t.Errorf("previous_sha = %q, want %q", got, sha1)
+		}
+		if !strings.Contains(env.dockerLog(), sha2+" compose -f compose.yaml -f compose.prod.yaml run --rm migrate") {
+			t.Errorf("expected migrate to run for %s, docker log:\n%s", sha2, env.dockerLog())
+		}
+	})
+
+	t.Run("failure during pull leaves running services and state untouched", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+		out, err := env.run(map[string]string{"FAKE_FAIL_PULL_SHA": sha2}, "deploy", sha2)
+		if err == nil {
+			t.Fatalf("expected deploy to fail on pull error, output:\n%s", out)
+		}
+		if got := env.runningSHA(); got != sha1 {
+			t.Errorf("running SHA = %q, want %q (unchanged)", got, sha1)
+		}
+		if got := env.currentSHA(); got != sha1 {
+			t.Errorf("current_sha = %q, want %q (unchanged)", got, sha1)
+		}
+		if got := env.previousSHA(); got != sha0 {
+			t.Errorf("previous_sha = %q, want %q (must NOT change on failed deploy)", got, sha0)
+		}
+		if strings.Contains(env.dockerLog(), " up ") || strings.Contains(env.dockerLog(), " run ") {
+			t.Errorf("pull failure must not touch migrate or running services, docker log:\n%s", env.dockerLog())
+		}
+	})
+
+	t.Run("failure during migration leaves running services and state untouched", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+		out, err := env.run(map[string]string{"FAKE_FAIL_MIGRATE_SHA": sha2}, "deploy", sha2)
+		if err == nil {
+			t.Fatalf("expected deploy to fail on migrate error, output:\n%s", out)
+		}
+		if got := env.runningSHA(); got != sha1 {
+			t.Errorf("running SHA = %q, want %q (unchanged)", got, sha1)
+		}
+		if got := env.currentSHA(); got != sha1 {
+			t.Errorf("current_sha = %q, want %q (unchanged)", got, sha1)
+		}
+		if got := env.previousSHA(); got != sha0 {
+			t.Errorf("previous_sha = %q, want %q (must NOT change on failed deploy)", got, sha0)
+		}
+		if strings.Contains(env.dockerLog(), " up ") {
+			t.Errorf("migrate failure must not run up -d, docker log:\n%s", env.dockerLog())
+		}
+	})
+
+	t.Run("failure during up -d triggers automatic rollback without losing previous_sha", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+		out, err := env.run(map[string]string{"FAKE_FAIL_UP_SHA": sha2}, "deploy", sha2)
+		if err == nil {
+			t.Fatalf("expected deploy to fail on up -d error, output:\n%s", out)
+		}
+		if got := env.runningSHA(); got != sha1 {
+			t.Errorf("running SHA after failed up = %q, want rollback to %q\noutput:\n%s\ndocker log:\n%s", got, sha1, out, env.dockerLog())
+		}
+		if got := env.currentSHA(); got != sha1 {
+			t.Errorf("current_sha = %q, want %q", got, sha1)
+		}
+		if got := env.previousSHA(); got != sha0 {
+			t.Errorf("previous_sha = %q, want %q (must NOT be overwritten by failed deploy)", got, sha0)
+		}
+		if strings.Contains(env.dockerLog(), sha1+" compose -f compose.yaml -f compose.prod.yaml run --rm migrate") {
+			t.Errorf("automatic rollback must not run migrations for %s", sha1)
+		}
+	})
+
+	t.Run("failure during smoke test triggers automatic rollback without losing previous_sha", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+		out, err := env.run(map[string]string{"FAKE_FAIL_SMOKE_SHA": sha2}, "deploy", sha2)
+		if err == nil {
+			t.Fatalf("expected deploy to fail on smoke-test error, output:\n%s", out)
+		}
+		if got := env.runningSHA(); got != sha1 {
+			t.Errorf("running SHA after failed smoke = %q, want rollback to %q", got, sha1)
+		}
+		if got := env.currentSHA(); got != sha1 {
+			t.Errorf("current_sha = %q, want %q", got, sha1)
+		}
+		if got := env.previousSHA(); got != sha0 {
+			t.Errorf("previous_sha = %q, want %q (must NOT be overwritten by failed deploy)", got, sha0)
+		}
+	})
+
+	t.Run("manual rollback restores previous_sha and updates current_sha", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha2, sha1)
+		out, err := env.run(nil, "rollback")
+		if err != nil {
+			t.Fatalf("manual rollback failed: %v\n%s", err, out)
+		}
+		if got := env.runningSHA(); got != sha1 {
+			t.Errorf("running SHA after rollback = %q, want %q", got, sha1)
+		}
+		if got := env.currentSHA(); got != sha1 {
+			t.Errorf("current_sha after rollback = %q, want %q", got, sha1)
+		}
+		if strings.Contains(env.dockerLog(), " run --rm migrate") {
+			t.Errorf("manual rollback must not run migrations, docker log:\n%s", env.dockerLog())
+		}
+	})
+}
