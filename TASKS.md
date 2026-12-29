@@ -197,7 +197,7 @@
 - [x] ADR-004: Asynq vs River vs RabbitMQ/NATS; semântica de entrega (at-least-once + dedup) — *antes da Fase 2; aceite (2026-11-27): River (PostgreSQL), jobs na mesma transacção como outbox*
 - [x] ADR-005: Autenticação (sessões, cookies, CSRF) e formato/hash das API keys, **incluindo o tipo "DSN key" pública** (2.1) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [ ] ADR-006: Ingestão OpenTelemetry — *antes da Fase 9*
-- [ ] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3*
+- [~] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3; proposta escrita em `docs/adr/007-metrics-model-and-cardinality.md`, aguarda revisão e aprovação 🧭 CTO*
 - [x] ADR-008: Isolamento de tenant (aplicação + RLS) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2; aceite (2026-11-27)*
 - [~] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9); proposta escrita em `docs/adr/010-deploy-strategy.md`, aguarda revisão e aprovação 🧭 CTO*
@@ -206,7 +206,7 @@
 - [x] ADR-013: Go como linguagem do backend — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-014: Acesso a dados (`sqlc` + `pgx` vs ORM) — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-015: Gestão de chaves de encriptação (envelope encryption, KEK/DEK, rotação) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
-- [ ] ADR-016: Armazenamento de "events" genéricos (`/ingest/events`) — *antes da Fase 3*
+- [~] ADR-016: Armazenamento de "events" genéricos (`/ingest/events`) — *antes da Fase 3; proposta escrita em `docs/adr/016-generic-events-storage.md`, aguarda revisão e aprovação 🧭 CTO*
 - [x] **ADR-017: Compatibilidade com o protocolo de ingestão dos SDKs Sentry** — *antes da Fase 2; aceite (2026-11-27)*. Tem de fixar:
   - versão do protocolo (`sentry_version=7`), endpoints (`/api/<project_id>/envelope/` e `/store/`) e formatos de autenticação (`X-Sentry-Auth`, query `sentry_key`);
   - tipos de item suportados no MVP (`event`) e os aceites-e-descartados (`transaction`, `session(s)`, `client_report`, `attachment`, `replay_*`, `profile`, `check_in`, `span`, `log`, `statsd`), sempre com `200` para não partir os SDKs;
@@ -647,8 +647,8 @@
 
 - [x] §26 desactualizada face ao código (corrigido)
 - [x] §3 e §20 reflectem o novo roadmap com o MVP de error tracking (corrigido)
-- [ ] §8.3 sem `add_continuous_aggregate_policy` para `metrics_1m` (sem ela o agregado não é actualizado)
-- [ ] §8.2 sem tabela para `events` genéricos nem para `dashboards`; sem `projects.public_id` nem `api_credentials.kind = dsn`
-- [ ] §7.8 e §9.2 sem a especificação da ingestão compatível Sentry (fica no ADR-017; resumir no README quando aprovado)
-- [ ] §26.4 sem `ADMIN_PORT`, parâmetros de pool da BD, `TELEGRAM_BOT_TOKEN_FILE` e credenciais do WhatsApp
-- [ ] §5.1 indica `caarlos0/env` mas o código usa parsing manual — decidir e alinhar
+- [x] §8.3 sem `add_continuous_aggregate_policy` para `metrics_1m` (sem ela o agregado não é actualizado) *(corrigido no README §8.3 com nota ADR-003 §7/ADR-007)*
+- [x] §8.2 sem tabela para `events` genéricos nem para `dashboards`; sem `projects.public_id` nem `api_credentials.kind = dsn` *(corrigido no README §8.2)*
+- [x] §7.8 e §9.2 sem a especificação da ingestão compatível Sentry (fica no ADR-017; resumir no README quando aprovado) *(resumido no README §7.8 e §9.2)*
+- [x] §26.4 sem `ADMIN_PORT`, parâmetros de pool da BD, `TELEGRAM_BOT_TOKEN_FILE` e credenciais do WhatsApp *(alinhado no README §26.4 com ADR-020)*
+- [x] §5.1 indica `caarlos0/env` mas o código usa parsing manual — decidir e alinhar *(alinhado no README §5.1: parsing manual em stdlib sem dependência externa)*

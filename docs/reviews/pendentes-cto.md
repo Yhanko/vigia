@@ -166,8 +166,8 @@
 >
 > **ADR-018 e ADR-019 já estão aceites** (commit `0f1517f`): a ElectroSoftware e a Brevo **não estão bloqueadas**. **2.4 decidida pelo CTO** no ADR-017 §7: Debug IDs compatíveis com o `sentry-cli`, `ObjectStore` com `disk` no beta, desminificação síncrona antes do agrupamento.
 
-- [ ] **63. Retenção das notificações:** `notifications` e `telegram_link_tokens` crescem sem fim. Acrescentar ao `purge_retention_batch`: `notifications` com mais de 90 dias; `telegram_link_tokens` usados ou expirados há mais de 7 dias. Mesmo ciclo do #47; teste.
-- [ ] **64. Configuração dos adaptadores fora do `config` central (ADR-020 §3.5):** os campos `TELEGRAM_*` e `SMTP_*` estão em `internal/platform/config`, por isso um fornecedor novo obriga a mexer na plataforma. Cada adaptador passa a ter o seu `LoadConfig(getenv, readSecret)` no próprio pacote, com o seu prefixo e a sua validação; o registo chama-o no arranque. O `config` central só guarda os nomes (`*_PROVIDER`). **Fazer antes de criar os adaptadores da Brevo e da ElectroSoftware.** Teste: um adaptador falso com configuração própria regista-se sem mexer em `internal/platform/config`.
+- [x] **63. Retenção das notificações:** `notifications` e `telegram_link_tokens` crescem sem fim. Acrescentar ao `purge_retention_batch`: `notifications` com mais de 90 dias; `telegram_link_tokens` usados ou expirados há mais de 7 dias. Mesmo ciclo do #47; teste. *(aprovado pelo CTO em 2026-11-28 abaixo)*
+- [x] **64. Configuração dos adaptadores fora do `config` central (ADR-020 §3.5):** os campos `TELEGRAM_*` e `SMTP_*` estão em `internal/platform/config`, por isso um fornecedor novo obriga a mexer na plataforma. Cada adaptador passa a ter o seu `LoadConfig(getenv, readSecret)` no próprio pacote, com o seu prefixo e a sua validação; o registo chama-o no arranque. O `config` central só guarda os nomes (`*_PROVIDER`). **Fazer antes de criar os adaptadores da Brevo e da ElectroSoftware.** Teste: um adaptador falso com configuração própria regista-se sem mexer em `internal/platform/config`. *(aprovado pelo CTO em 2026-11-28 abaixo)*
 
 ## Revisão de #63, #64, Brevo, ElectroSoftware, 2.4 e ecrãs da 2.8 — 2026-11-28
 

@@ -275,7 +275,7 @@ Domínios iniciais:
 | Cache / coordenação | Redis | Rate limit, quotas, deduplicação rápida, cache de credenciais e idempotência |
 | Tempo real | **SSE** primeiro; WebSocket se houver canal bidireccional | Alertas são unidireccionais |
 | Logging | `log/slog` (stdlib), saída JSON | Ver 14.2 |
-| Configuração | Variáveis de ambiente validadas no arranque (`caarlos0/env`) | Falha rápida com config inválida |
+| Configuração | Variáveis de ambiente validadas no arranque (parsing manual em stdlib, `internal/platform/config` + `LoadConfig` por adaptador) | Falha rápida com config inválida; sem dependência externa (ADR-013, ADR-020) |
 | Criptografia | `crypto/*` da stdlib + `golang.org/x/crypto/argon2` | Argon2id, HMAC, CSPRNG (`crypto/rand`) |
 | Frontend | React + TypeScript + Tailwind + TanStack Query | Gráficos com uPlot ou ApexCharts; tipos gerados da spec OpenAPI |
 | Formulários | React Hook Form + Zod | Validação no cliente; o servidor valida sempre |
@@ -636,7 +636,7 @@ Campos: severidade, título, projecto/ambiente afectado, origem (regra/monitor/i
 
 ### 7.8 Error tracking (fase 2 — MVP)
 
-**Captura pelos SDKs oficiais Sentry (secção 19):** o Vigia implementa o protocolo de ingestão dos SDKs Sentry (`POST /api/<project_id>/envelope/` e o legado `/store/`, autenticação `X-Sentry-Auth` com `sentry_version=7`). O cliente aponta o DSN ao Vigia e os SDKs enviam excepções, unhandled exceptions/rejections, tipo e mensagem, stack trace, ambiente, release, contexto (OS, runtime, browser, device), utilizador, request minimizado, tags e breadcrumbs. Detalhes (itens suportados, limites, matriz de SDKs) no ADR-017.
+**Captura pelos SDKs oficiais Sentry (secção 19) e SDK Go próprio (`sdks/go/`, ADR-021):** o Vigia implementa o protocolo de ingestão dos SDKs Sentry (`POST`/`OPTIONS /api/{public_id}/envelope/` e o legado `/store/`, com e sem barra final; autenticação por ordem de precedência: `X-Sentry-Auth`, `Authorization: Sentry`, `?sentry_key=` ou `dsn` no cabeçalho do envelope, `sentry_version=7`). O cliente aponta o DSN ao Vigia e os SDKs enviam excepções, unhandled exceptions/rejections, tipo e mensagem, stack trace, ambiente, release, contexto (OS, runtime, browser, device), utilizador, request minimizado, tags e breadcrumbs. Limites aplicados na fronteira: compressão `gzip`/`deflate`/`br`/`zstd` em streaming até 1 MiB comprimido / 10 MiB descomprimido, profundidade JSON ≤ 64, payload normalizado ≤ 256 KiB. Source maps (Debug IDs) entram via `/api/0/organizations/{orgId}/chunk-upload/` e `assemble` (ADR-017 §7). Detalhes completos no ADR-017.
 
 - Itens que não são erros (`transaction`, `session`, `replay`, `profile`, `attachment`, `client_report`, …) são aceites com `200` e descartados no MVP, para os SDKs não falharem.
 - Rate limit e quotas respondem `429` com `Retry-After` e `X-Sentry-Rate-Limits`, que os SDKs respeitam.
@@ -721,9 +721,9 @@ As regras de isolamento entre tenants estão na secção 11.1.
 | `memberships` | id, organization_id, user_id, role, status; único `(organization_id, user_id)` |
 | `invitations` | id, organization_id, email, role, token_hash, expires_at, invited_by, accepted_at |
 | `teams` / `team_members` | id, organization_id, name, slug; team_id, user_id, organization_id; único `(team_id, user_id)` |
-| `projects` | id, organization_id, name, slug, platform, status |
+| `projects` | id, organization_id, public_id (numérico 53 bits, único), name, slug, platform, status |
 | `environments` | id, organization_id, project_id, name, is_protected; único `(project_id, name)` |
-| `api_credentials` | id, organization_id, project_id, environment_id?, kind (`ingest`/`client`), name, prefix, secret_hash, scopes, expires_at, last_used_at, revoked_at, created_by |
+| `api_credentials` | id, organization_id, project_id, environment_id?, kind (`dsn`/`ingest`/`client`), name, prefix, secret_hash, scopes, allowed_origins?, expires_at, last_used_at, revoked_at, created_by |
 | `collectors` | id, organization_id, project_id, type, config_encrypted, mapping, cursor, interval_seconds, enabled, last_run_at, last_status |
 | `monitors` | id, organization_id, project_id, environment_id, target, method, interval_seconds, timeout_ms, expected_statuses, enabled |
 | `monitor_check_results` | id, monitor_id, organization_id, checked_at, status, http_status, latency_ms, error_code |
@@ -735,9 +735,11 @@ As regras de isolamento entre tenants estão na secção 11.1.
 | `notification_destinations` | id, organization_id, type, name, config_encrypted, status |
 | `notification_subscriptions` | id, organization_id, user_id, destination_id, severity_filter, project_filter, enabled |
 | `notifications` | id, organization_id, incident_id?, event_id, channel, destination_id, status, attempt_count, next_attempt_at, sent_at, last_error_code |
-| `notification_outbox` | id, organization_id, event_type, aggregate_type, aggregate_id, payload, status, created_at, published_at, attempt_count |
+| `notification_outbox` | *(substituída pelos jobs transaccionais do River em PostgreSQL — ADR-004)* |
 | `silences` / `maintenance_windows` | id, organization_id, scope, starts_at, ends_at, created_by |
-| `issues` / `issue_events` | id, organization_id, project_id, environment_id, fingerprint, title, level, status, first/last_seen, occurrence_count, release; único `(project_id, fingerprint)`; eventos com organization_id, issue_id e stack sanitizado |
+| `issues` / `issue_events` | id, organization_id, project_id, environment_id, fingerprint, title, level, status, first/last_seen, occurrence_count, release; único `(project_id, fingerprint)`; `issue_events` em hypertable com chunks em schema privado e RLS (ADR-003) |
+| `telemetry_events` | id, organization_id, project_id, environment_id?, event_id, schema_version, source, event_type, severity, title, occurred_at, received_at, attributes (hypertable com RLS, ADR-016) |
+| `dashboards` | id, organization_id, project_id?, name, config (JSONB versionada de widgets), created_by (Fase 7) |
 | `audit_logs` | id, organization_id, actor, action, resource, result, ip, user_agent, request_id, changes |
 | `quotas` / `usage_aggregates` | id, organization_id, recurso, limite / consumo, período |
 
@@ -774,9 +776,19 @@ SELECT time_bucket('1 minute', time) AS bucket,
 FROM metrics
 GROUP BY bucket, organization_id, project_id, environment_id, name, labels;
 
--- Retenção e compressão (valores de exemplo; ajustar por plano)
-SELECT add_retention_policy('metrics', INTERVAL '30 days');
-SELECT add_compression_policy('metrics', INTERVAL '7 days');
+-- Política de actualização obrigatória do continuous aggregate (sem ela a view não actualiza)
+SELECT add_continuous_aggregate_policy('metrics_1m',
+  start_offset      => INTERVAL '2 hours',
+  end_offset        => INTERVAL '1 minute',
+  schedule_interval => INTERVAL '1 minute');
+
+-- Retenção e storage (ADR-003 §7 e ADR-007):
+-- Em TimescaleDB 2.32.1 o columnstore é incompatível com RLS; por isso as hypertables
+-- com RLS usam chunks em schemas privados (sem USAGE para vigia_app), compressão TOAST lz4
+-- nas colunas JSONB e remoção diária por drop_chunks no job de manutenção (30 dias no beta).
+-- Caso o columnstore seja usado no futuro sem RLS, segmentar por tenant e série:
+--   timescaledb.compress_segmentby = 'organization_id, project_id, environment_id, name'
+SELECT drop_chunks('metrics', older_than => INTERVAL '30 days');
 ```
 
 Tabela `logs` (fase 9) análoga: `time, organization_id, project_id, environment_id, severity, body, service, trace_id, span_id, attributes`.
@@ -861,9 +873,9 @@ Prefixo `/api/v1`. JSON, timestamps UTC ISO-8601, IDs opacos, OpenAPI gerado e v
 
 **Ingestão:** `POST /ingest/metrics` · `/ingest/events` (fase 3) · `/ingest/logs` e `/ingest/otel` (fase 9)
 
-**Ingestão compatível com SDKs Sentry (fora de `/api/v1`, contrato dos SDKs; fase 2):** `POST /api/<project_id>/envelope/` · `POST /api/<project_id>/store/`
+**Ingestão compatível com SDKs Sentry (fora de `/api/v1`, contrato dos SDKs; fase 2, ADR-017):** `POST`/`OPTIONS /api/{public_id}/envelope/` · `POST`/`OPTIONS /api/{public_id}/store/` (com e sem barra final; auth `X-Sentry-Auth`, `Authorization: Sentry`, `?sentry_key=` ou `dsn` do envelope; `429` + `X-Sentry-Rate-Limits` + `Retry-After`) · Source maps (`sentry-cli`): `GET`/`POST /api/0/organizations/{orgId}/chunk-upload/` e `POST /api/0/organizations/{orgId}/artifactbundle/assemble/`
 
-**Integrações de entrada (fase 2):** `POST /integrations/telegram/webhook` · `GET|POST /integrations/whatsapp/webhook`
+**Integrações de entrada (fase 2, ADR-020):** `POST /integrations/telegram/botapi/webhook` · `POST /integrations/whatsapp/electrosoftware/webhook/{token}` · `POST /integrations/email/brevo/events`
 
 **Collectors:** `GET|POST /projects/:id/collectors` · `GET|PATCH|DELETE /collectors/:id` · `POST /collectors/:id/test` · `POST /collectors/:id/run`
 
@@ -1526,6 +1538,7 @@ Cada decisão que altera a arquitectura tem um ADR em `docs/adr/` com: contexto,
 | 018 | Fornecedor de WhatsApp — aceite: ElectroSoftware (Evolution API) |
 | 019 | Fornecedor de email transaccional em produção — aceite: Brevo |
 | 020 | Fornecedores externos trocáveis (portas e adaptadores, SOLID) |
+| 021 | SDK Go próprio (`sdks/go`, módulo autónomo sem dependências externas) |
 
 ### 24.2 Perguntas a validar antes de codar
 
@@ -1695,7 +1708,13 @@ APP_ENV=development
 PORT=8080
 ADMIN_PORT=9090
 APP_URL=http://127.0.0.1:8080
+INGEST_PUBLIC_URL=http://127.0.0.1:8080
+INGEST_ADVERTISE_UNSUPPORTED=true
 LOG_LEVEL=info
+MFA_REQUIRED_FOR_PRIVILEGED=false          # default true fora de development
+API_SHUTDOWN_TIMEOUT=10s
+WORKER_SHUTDOWN_TIMEOUT=30s
+SHUTDOWN_DRAIN_DELAY=0s                    # 2s em produção (compose.prod.yaml)
 
 DATABASE_URL=postgresql://vigia_app@db:5432/vigia?sslmode=disable
 DATABASE_PASSWORD_FILE=/run/secrets/postgres_app_password
@@ -1710,13 +1729,38 @@ SESSION_SECRET_FILE=/run/secrets/session_secret
 API_KEY_PEPPER_FILE=/run/secrets/api_key_pepper
 ENCRYPTION_KEY_FILE=/run/secrets/encryption_key # keyring "<key_id>:<64-hex>" (ADR-015)
 CORS_ORIGINS=http://127.0.0.1:5173
+TRUSTED_PROXIES=                                # CIDRs do reverse proxy em staging/prod
 
 API_MAX_BODY_BYTES=262144
 INGEST_MAX_PAYLOAD_BYTES=1048576
 INGEST_MAX_BATCH_ITEMS=500
 QUERY_MAX_RANGE_DAYS=31
 
+# Selecção de adaptadores (ADR-020; cada adaptador valida a sua própria config via LoadConfig)
+EMAIL_PROVIDER=smtp
+EMAIL_EVENTS_PROVIDER=brevo
+TELEGRAM_PROVIDER=botapi
+WHATSAPP_PROVIDER=electrosoftware
+ARTIFACT_STORE=disk
+
+# Adaptador Email SMTP / Brevo (ADR-019)
 SMTP_URL=smtp://mailpit:1025
+SMTP_PASSWORD_FILE=/run/secrets/smtp_password
+SMTP_FROM_ALERTS=Vigia <alertas@mail.example.com>
+SMTP_FROM_ACCOUNT=Vigia <conta@mail.example.com>
+BREVO_WEBHOOK_TOKEN_FILE=/run/secrets/brevo_webhook_token
+
+# Adaptador Telegram Bot API (TASKS 2.7; fora de dev só https://api.telegram.org)
+TELEGRAM_BOT_TOKEN_FILE=/run/secrets/telegram_bot_token
+TELEGRAM_WEBHOOK_SECRET_FILE=/run/secrets/telegram_webhook_secret
+
+# Adaptador WhatsApp ElectroSoftware (ADR-018; fora de dev exige host confirmado na allowlist)
+ELECTROSOFTWARE_BASE_URL=
+ELECTROSOFTWARE_INSTANCE=
+ELECTROSOFTWARE_API_KEY_FILE=/run/secrets/electrosoftware_api_key
+ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE=/run/secrets/electrosoftware_webhook_token
+
+# Web Push (Fase 5)
 VAPID_PUBLIC_KEY=
 VAPID_PRIVATE_KEY_FILE=/run/secrets/vapid_private_key
 VAPID_SUBJECT=mailto:ops@example.com
