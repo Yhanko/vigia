@@ -55,16 +55,22 @@ http://127.0.0.1:8081 {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
-	# Bloquear endpoints operacionais internos na borda pública (README §9.3).
+	# Bloquear endpoints operacionais internos na borda pública (README §9.3, CTO #75).
+	# Cada bloqueio tem de estar num bloco `handle` próprio antes dos outros `handle`,
+	# pois o Caddy executa `handle` antes de `respond` de topo.
 	@internal_ops path /metrics /metrics/* /health /health/*
-	respond @internal_ops 404
+	handle @internal_ops {
+		respond 404
+	}
 
-	# ADR-019 §3.4: eventos Brevo restritos aos IPs oficiais (fail-closed se não configurado).
+	# ADR-019 §3.4: eventos Brevo restritos aos IPs oficiais (fail-closed se não configurado, CTO #75).
 	@brevo_denied {
 		path /integrations/email/brevo/events
 		not remote_ip {$BREVO_WEBHOOK_ALLOWED_IPS:127.0.0.1/32}
 	}
-	respond @brevo_denied 403
+	handle @brevo_denied {
+		respond 403
+	}
 
 	# Backend Go: API /api/v1/*, ingestão Sentry /api/{public_id}/envelope|store,
 	# uploads de source maps /api/0/* e webhooks /integrations/*.

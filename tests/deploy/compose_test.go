@@ -247,7 +247,8 @@ func TestCaddyfileSecurityInvariants(t *testing.T) {
 		"/integrations/email/brevo/events",
 		"BREVO_WEBHOOK_ALLOWED_IPS",
 		"path /metrics /metrics/* /health /health/*",
-		"respond @internal_ops 404",
+		"handle @internal_ops",
+		"handle @brevo_denied",
 		"reverse_proxy api:8080",
 		"reverse_proxy web:8080",
 	}
