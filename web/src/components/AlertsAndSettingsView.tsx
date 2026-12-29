@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, APIError } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "./ViewState";
+import { apiFetch, getErrorMessage } from "../api/client";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  LocalDateTime,
+  StatusBanner,
+} from "./ViewState";
 import {
   formatAuditResult,
-  formatDateTime,
   formatLevel,
   formatRuleType,
 } from "../utils/format";
@@ -83,9 +88,7 @@ export function AlertsView({
     },
     onError: (err) => {
       setErrMsg(
-        err instanceof APIError
-          ? err.message
-          : "Não foi possível criar a regra de alerta.",
+        getErrorMessage(err, "Não foi possível criar a regra de alerta."),
       );
     },
   });
@@ -106,9 +109,7 @@ export function AlertsView({
     },
     onError: (err) => {
       setErrMsg(
-        err instanceof APIError
-          ? err.message
-          : "Não foi possível testar a regra de alerta.",
+        getErrorMessage(err, "Não foi possível testar a regra de alerta."),
       );
     },
   });
@@ -124,15 +125,7 @@ export function AlertsView({
   return (
     <div className="space-y-4">
       {errMsg && <ErrorState message={errMsg} />}
-      {testMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-100"
-        >
-          {testMsg}
-        </div>
-      )}
+      {testMsg && <StatusBanner message={testMsg} />}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -191,11 +184,10 @@ export function AlertsView({
         <LoadingState message="A carregar regras de alerta…" />
       ) : rulesQ.isError ? (
         <ErrorState
-          message={
-            rulesQ.error instanceof APIError
-              ? rulesQ.error.message
-              : "Não foi possível carregar as regras de alerta."
-          }
+          message={getErrorMessage(
+            rulesQ.error,
+            "Não foi possível carregar as regras de alerta.",
+          )}
           onRetry={() => void rulesQ.refetch()}
         />
       ) : rules.length === 0 ? (
@@ -275,11 +267,10 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
         ) : usageQ.isError ? (
           <div className="mt-3">
             <ErrorState
-              message={
-                usageQ.error instanceof APIError
-                  ? usageQ.error.message
-                  : "Não foi possível carregar o uso e quotas."
-              }
+              message={getErrorMessage(
+                usageQ.error,
+                "Não foi possível carregar o uso e quotas.",
+              )}
               onRetry={() => void usageQ.refetch()}
             />
           </div>
@@ -316,11 +307,10 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
             </p>
           ) : auditQ.isError ? (
             <ErrorState
-              message={
-                auditQ.error instanceof APIError
-                  ? auditQ.error.message
-                  : "Não foi possível carregar o registo de auditoria."
-              }
+              message={getErrorMessage(
+                auditQ.error,
+                "Não foi possível carregar o registo de auditoria.",
+              )}
               onRetry={() => void auditQ.refetch()}
             />
           ) : auditItems.length === 0 ? (
@@ -336,9 +326,7 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
                 <span className="font-mono">{a.action}</span>
                 <span className="text-slate-300">
                   {a.resourceType} · {formatAuditResult(a.result)} ·{" "}
-                  <time dateTime={a.createdAt} title={a.createdAt}>
-                    {formatDateTime(a.createdAt)}
-                  </time>
+                  <LocalDateTime iso={a.createdAt} />
                 </span>
               </div>
             ))

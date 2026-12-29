@@ -1,8 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, APIError } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "./ViewState";
-import { formatCredentialKind, formatDateTime } from "../utils/format";
+import { apiFetch, getErrorMessage } from "../api/client";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  LocalDateTime,
+} from "./ViewState";
+import { formatCredentialKind } from "../utils/format";
 
 export function CredentialsView({
   orgId,
@@ -65,9 +70,10 @@ export function CredentialsView({
     },
     onError: (err) => {
       setErrMsg(
-        err instanceof APIError
-          ? err.message
-          : "Erro ao criar credencial (pode exigir re-autenticação recente).",
+        getErrorMessage(
+          err,
+          "Erro ao criar credencial (pode exigir re-autenticação recente).",
+        ),
       );
     },
   });
@@ -86,9 +92,7 @@ export function CredentialsView({
       });
     },
     onError: (err) => {
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao rodar credencial.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao rodar credencial."));
     },
   });
 
@@ -104,9 +108,7 @@ export function CredentialsView({
       });
     },
     onError: (err) => {
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao revogar credencial.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao revogar credencial."));
     },
   });
 
@@ -203,11 +205,10 @@ export function CredentialsView({
           <LoadingState message="A carregar credenciais…" />
         ) : credsQ.isError ? (
           <ErrorState
-            message={
-              credsQ.error instanceof APIError
-                ? credsQ.error.message
-                : "Não foi possível carregar as credenciais."
-            }
+            message={getErrorMessage(
+              credsQ.error,
+              "Não foi possível carregar as credenciais.",
+            )}
             onRetry={() => void credsQ.refetch()}
           />
         ) : credentials.length === 0 ? (
@@ -232,10 +233,7 @@ export function CredentialsView({
                   {c.dsn ? ` · ${c.dsn}` : ""}
                 </div>
                 <div className="mt-1 text-xs text-slate-400">
-                  Criada em{" "}
-                  <time dateTime={c.createdAt} title={c.createdAt}>
-                    {formatDateTime(c.createdAt)}
-                  </time>
+                  Criada em <LocalDateTime iso={c.createdAt} />
                 </div>
               </div>
               <div className="flex items-center gap-2">

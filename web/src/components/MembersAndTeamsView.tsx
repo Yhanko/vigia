@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, APIError } from "../api/client";
-import { ErrorState } from "./ViewState";
-import { formatDateTime, formatMemberRole } from "../utils/format";
+import { apiFetch, getErrorMessage } from "../api/client";
+import { ErrorState, LocalDateTime, StatusBanner } from "./ViewState";
+import { formatMemberRole } from "../utils/format";
 
 export function MembersAndTeamsView({ orgId }: { orgId: string }) {
   const qc = useQueryClient();
@@ -67,9 +67,7 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao enviar convite.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao enviar convite."));
     },
   });
 
@@ -85,9 +83,7 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao revogar convite.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao revogar convite."));
     },
   });
 
@@ -105,9 +101,7 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao criar equipa.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao criar equipa."));
     },
   });
 
@@ -123,9 +117,7 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao eliminar equipa.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao eliminar equipa."));
     },
   });
 
@@ -136,15 +128,7 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
   return (
     <div className="space-y-6">
       {errMsg && <ErrorState message={errMsg} />}
-      {feedback && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-100"
-        >
-          {feedback}
-        </div>
-      )}
+      {feedback && <StatusBanner message={feedback} />}
 
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
         <h2 className="text-base font-semibold text-white">
@@ -156,11 +140,10 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
           </p>
         ) : membersQ.isError ? (
           <ErrorState
-            message={
-              membersQ.error instanceof APIError
-                ? membersQ.error.message
-                : "Não foi possível carregar os membros."
-            }
+            message={getErrorMessage(
+              membersQ.error,
+              "Não foi possível carregar os membros.",
+            )}
             onRetry={() => void membersQ.refetch()}
           />
         ) : (
@@ -231,11 +214,10 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
           </p>
         ) : invitesQ.isError ? (
           <ErrorState
-            message={
-              invitesQ.error instanceof APIError
-                ? invitesQ.error.message
-                : "Não foi possível carregar os convites."
-            }
+            message={getErrorMessage(
+              invitesQ.error,
+              "Não foi possível carregar os convites.",
+            )}
             onRetry={() => void invitesQ.refetch()}
           />
         ) : invites.length === 0 ? (
@@ -249,9 +231,7 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
               >
                 <span>
                   {inv.email} · {formatMemberRole(inv.role)} · expira em{" "}
-                  <time dateTime={inv.expiresAt} title={inv.expiresAt}>
-                    {formatDateTime(inv.expiresAt)}
-                  </time>
+                  <LocalDateTime iso={inv.expiresAt} />
                 </span>
                 <button
                   type="button"
@@ -300,11 +280,10 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
           </p>
         ) : teamsQ.isError ? (
           <ErrorState
-            message={
-              teamsQ.error instanceof APIError
-                ? teamsQ.error.message
-                : "Não foi possível carregar as equipas."
-            }
+            message={getErrorMessage(
+              teamsQ.error,
+              "Não foi possível carregar as equipas.",
+            )}
             onRetry={() => void teamsQ.refetch()}
           />
         ) : teams.length === 0 ? (

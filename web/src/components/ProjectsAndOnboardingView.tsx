@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, APIError } from "../api/client";
+import { apiFetch, getErrorMessage } from "../api/client";
 import { SDK_GUIDES } from "../data/sdkGuides";
 import { EmptyState, ErrorState, LoadingState } from "./ViewState";
 
@@ -79,11 +79,7 @@ export function ProjectsAndOnboardingView({
       void qc.invalidateQueries({ queryKey: ["projects", orgId] });
     },
     onError: (err) => {
-      setErrMsg(
-        err instanceof APIError
-          ? err.message
-          : "Não foi possível criar o projecto.",
-      );
+      setErrMsg(getErrorMessage(err, "Não foi possível criar o projecto."));
     },
   });
 
@@ -210,11 +206,10 @@ export function ProjectsAndOnboardingView({
           <LoadingState message="A carregar projectos…" />
         ) : projectsQ.isError ? (
           <ErrorState
-            message={
-              projectsQ.error instanceof APIError
-                ? projectsQ.error.message
-                : "Não foi possível carregar os projectos."
-            }
+            message={getErrorMessage(
+              projectsQ.error,
+              "Não foi possível carregar os projectos.",
+            )}
             onRetry={() => void projectsQ.refetch()}
           />
         ) : projects.length === 0 ? (

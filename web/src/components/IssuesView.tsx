@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, APIError } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "./ViewState";
+import { apiFetch, getErrorMessage } from "../api/client";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  LocalDateTime,
+} from "./ViewState";
 import {
   formatChartLabel,
-  formatDateTime,
   formatIssueStatus,
   formatLevel,
 } from "../utils/format";
@@ -178,14 +182,8 @@ export function IssueDetailCard({
           </h2>
           <p className="text-xs text-slate-300">{issue.culprit}</p>
           <p className="mt-1 text-xs text-slate-400">
-            Primeira ocorrência:{" "}
-            <time dateTime={issue.firstSeen} title={issue.firstSeen}>
-              {formatDateTime(issue.firstSeen)}
-            </time>{" "}
-            · Última:{" "}
-            <time dateTime={issue.lastSeen} title={issue.lastSeen}>
-              {formatDateTime(issue.lastSeen)}
-            </time>
+            Primeira ocorrência: <LocalDateTime iso={issue.firstSeen} /> ·
+            Última: <LocalDateTime iso={issue.lastSeen} />
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -332,10 +330,7 @@ export function IssueDetailCard({
       {latest && (
         <>
           <p className="text-xs text-slate-400">
-            Último evento recebido em{" "}
-            <time dateTime={latest.receivedAt} title={latest.receivedAt}>
-              {formatDateTime(latest.receivedAt)}
-            </time>
+            Último evento recebido em <LocalDateTime iso={latest.receivedAt} />
           </p>
 
           <div>
@@ -495,7 +490,7 @@ export function IssuesView({
   };
 
   const onMutError = (err: unknown, fallback: string) => {
-    setActionError(err instanceof APIError ? err.message : fallback);
+    setActionError(getErrorMessage(err, fallback));
   };
 
   const assignMut = useMutation({
@@ -578,11 +573,10 @@ export function IssuesView({
         <LoadingState message="A carregar issues…" />
       ) : issuesQ.isError ? (
         <ErrorState
-          message={
-            issuesQ.error instanceof APIError
-              ? issuesQ.error.message
-              : "Não foi possível carregar os issues."
-          }
+          message={getErrorMessage(
+            issuesQ.error,
+            "Não foi possível carregar os issues.",
+          )}
           onRetry={() => void issuesQ.refetch()}
         />
       ) : (
@@ -614,13 +608,7 @@ export function IssuesView({
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-400">
                   <span className="truncate">{iss.culprit}</span>
-                  <time
-                    dateTime={iss.lastSeen}
-                    title={iss.lastSeen}
-                    className="shrink-0"
-                  >
-                    {formatDateTime(iss.lastSeen)}
-                  </time>
+                  <LocalDateTime iso={iss.lastSeen} className="shrink-0" />
                 </div>
               </button>
             ))}
@@ -634,9 +622,10 @@ export function IssuesView({
                 eventsLoading={eventsQ.isLoading}
                 eventsError={
                   eventsQ.isError
-                    ? eventsQ.error instanceof APIError
-                      ? eventsQ.error.message
-                      : "Não foi possível carregar os eventos deste issue."
+                    ? getErrorMessage(
+                        eventsQ.error,
+                        "Não foi possível carregar os eventos deste issue.",
+                      )
                     : null
                 }
                 actionPending={

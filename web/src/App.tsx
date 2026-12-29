@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiFetch, APIError } from "./api/client";
+import { apiFetch, APIError, getErrorMessage } from "./api/client";
 import { AuthView } from "./components/AuthView";
 import { IssuesView } from "./components/IssuesView";
 import { ProjectsAndOnboardingView } from "./components/ProjectsAndOnboardingView";
@@ -64,9 +64,7 @@ export function App() {
       await apiFetch("/api/v1/auth/logout", { method: "POST" });
       void orgsQ.refetch();
     } catch (err) {
-      setLogoutError(
-        err instanceof APIError ? err.message : "Erro ao terminar sessão.",
-      );
+      setLogoutError(getErrorMessage(err, "Erro ao terminar sessão."));
     } finally {
       setLoggingOut(false);
     }
@@ -152,11 +150,10 @@ export function App() {
           <LoadingState message="A carregar organizações…" />
         ) : orgsQ.isError ? (
           <ErrorState
-            message={
-              orgsQ.error instanceof APIError
-                ? orgsQ.error.message
-                : "Não foi possível carregar as organizações."
-            }
+            message={getErrorMessage(
+              orgsQ.error,
+              "Não foi possível carregar as organizações.",
+            )}
             onRetry={() => void orgsQ.refetch()}
           />
         ) : orgs.length === 0 ? (

@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, APIError } from "../api/client";
+import { apiFetch, getErrorMessage } from "../api/client";
 import type { components } from "../api/schema";
-import { ErrorState } from "./ViewState";
+import { ErrorState, LocalDateTime, StatusBanner } from "./ViewState";
 import {
   formatChannel,
-  formatDateTime,
   formatDestinationStatus,
   formatTriggerType,
   getUserTimeZone,
@@ -127,9 +126,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao criar destino email.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao criar destino email."));
     },
   });
 
@@ -148,9 +145,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao eliminar destino.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao eliminar destino."));
     },
   });
 
@@ -170,11 +165,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError
-          ? err.message
-          : "Erro ao gerar ligação Telegram.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao gerar ligação Telegram."));
     },
   });
 
@@ -200,9 +191,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao iniciar verificação.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao iniciar verificação."));
     },
   });
 
@@ -231,9 +220,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
     },
     onError: (err) => {
       setFeedback(null);
-      setErrMsg(
-        err instanceof APIError ? err.message : "Erro ao guardar preferências.",
-      );
+      setErrMsg(getErrorMessage(err, "Erro ao guardar preferências."));
     },
   });
 
@@ -244,15 +231,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
   return (
     <div className="space-y-6">
       {errMsg && <ErrorState message={errMsg} />}
-      {feedback && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-lg border border-indigo-700 bg-indigo-950/50 p-3 text-sm text-indigo-100"
-        >
-          {feedback}
-        </div>
-      )}
+      {feedback && <StatusBanner message={feedback} />}
 
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
         <h2 className="text-base font-semibold text-white">
@@ -395,11 +374,10 @@ export function NotificationsView({ orgId }: { orgId: string }) {
           </p>
         ) : destsQ.isError ? (
           <ErrorState
-            message={
-              destsQ.error instanceof APIError
-                ? destsQ.error.message
-                : "Não foi possível carregar os destinos."
-            }
+            message={getErrorMessage(
+              destsQ.error,
+              "Não foi possível carregar os destinos.",
+            )}
             onRetry={() => void destsQ.refetch()}
           />
         ) : (
@@ -527,11 +505,10 @@ export function NotificationsView({ orgId }: { orgId: string }) {
           </p>
         ) : historyQ.isError ? (
           <ErrorState
-            message={
-              historyQ.error instanceof APIError
-                ? historyQ.error.message
-                : "Não foi possível carregar o histórico de envios."
-            }
+            message={getErrorMessage(
+              historyQ.error,
+              "Não foi possível carregar o histórico de envios.",
+            )}
             onRetry={() => void historyQ.refetch()}
           />
         ) : (
@@ -551,10 +528,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
                     item.status,
                     item.deliveryReceiptsSupported,
                   )}{" "}
-                  ·{" "}
-                  <time dateTime={item.createdAt} title={item.createdAt}>
-                    {formatDateTime(item.createdAt)}
-                  </time>
+                  · <LocalDateTime iso={item.createdAt} />
                 </span>
               </div>
             ))}

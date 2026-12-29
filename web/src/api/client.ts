@@ -21,6 +21,10 @@ export class APIError extends Error {
   }
 }
 
+export function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof APIError ? err.message : fallback;
+}
+
 export function readCSRFCookie(cookieString: string = document.cookie): string {
   const parts = cookieString.split(";");
   for (const part of parts) {

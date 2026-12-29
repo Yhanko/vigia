@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { apiFetch, APIError } from "../api/client";
+import { apiFetch, getErrorMessage } from "../api/client";
 
 const loginSchema = z.object({
   email: z.string().email("Email inválido"),
@@ -68,9 +68,7 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
       }
       onAuthenticated();
     } catch (err) {
-      setErrorMsg(
-        err instanceof APIError ? err.message : "Falha ao iniciar sessão.",
-      );
+      setErrorMsg(getErrorMessage(err, "Falha ao iniciar sessão."));
     }
   });
 
@@ -87,7 +85,7 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
       );
       setMode("login");
     } catch (err) {
-      setErrorMsg(err instanceof APIError ? err.message : "Falha no registo.");
+      setErrorMsg(getErrorMessage(err, "Falha no registo."));
     }
   });
 
@@ -101,9 +99,7 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
       });
       setFeedback("Se o email existir, enviámos instruções de recuperação.");
     } catch (err) {
-      setErrorMsg(
-        err instanceof APIError ? err.message : "Erro ao pedir recuperação.",
-      );
+      setErrorMsg(getErrorMessage(err, "Erro ao pedir recuperação."));
     }
   });
 
@@ -116,9 +112,7 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
       });
       onAuthenticated();
     } catch (err) {
-      setErrorMsg(
-        err instanceof APIError ? err.message : "Código MFA inválido.",
-      );
+      setErrorMsg(getErrorMessage(err, "Código MFA inválido."));
     }
   });
 
