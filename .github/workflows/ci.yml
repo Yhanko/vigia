@@ -66,6 +66,11 @@ jobs:
           go-version-file: go.mod
       - name: go test -race
         run: go test -race -count=1 -coverprofile=coverage.out ./...
+      - name: go sdk test -race (sdks/go)
+        working-directory: sdks/go
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
       - name: cobertura
         run: go tool cover -func=coverage.out | tail -1
 

@@ -67,7 +67,7 @@ if [ -n "${SMOKE_SENTRY_DSN:-}" ]; then
   host_part="${host_and_id%%/*}"
   project_id="${host_and_id#*/}"
   event_id="$(openssl rand -hex 16)"
-  payload="{\"event_id\":\"${event_id}\",\"platform\":\"other\",\"level\":\"info\",\"environment\":\"smoke\",\"message\":{\"formatted\":\"vigia-smoke-test\"}}"
+  payload="{\"event_id\":\"${event_id}\",\"platform\":\"other\",\"level\":\"info\",\"environment\":\"smoke\",\"message\":\"vigia-smoke-test\"}"
   envelope="$(printf '{"event_id":"%s"}\n{"type":"event","length":%d}\n%s\n' "$event_id" "${#payload}" "$payload")"
   ingest_code="$(printf '%s' "$envelope" | curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
     -X POST "${scheme}://${host_part}/api/${project_id}/envelope/" \
