@@ -197,16 +197,16 @@
 - [x] ADR-004: Asynq vs River vs RabbitMQ/NATS; semântica de entrega (at-least-once + dedup) — *antes da Fase 2; aceite (2026-11-27): River (PostgreSQL), jobs na mesma transacção como outbox*
 - [x] ADR-005: Autenticação (sessões, cookies, CSRF) e formato/hash das API keys, **incluindo o tipo "DSN key" pública** (2.1) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [ ] ADR-006: Ingestão OpenTelemetry — *antes da Fase 9*
-- [~] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3; proposta escrita em `docs/adr/007-metrics-model-and-cardinality.md`, aguarda revisão e aprovação 🧭 CTO*
+- [~] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3; **devolvido pelo CTO em 2026-12-29** (CTO #86: o continuous aggregate não é possível com RLS)*
 - [x] ADR-008: Isolamento de tenant (aplicação + RLS) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2; aceite (2026-11-27)*
-- [~] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9); proposta escrita em `docs/adr/010-deploy-strategy.md`, aguarda revisão e aprovação 🧭 CTO*
+- [~] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9); proposta escrita em `docs/adr/010-deploy-strategy.md`, **aprovado com alterações em 2026-12-29** (CTO #75–#81)*
 - [ ] ADR-011: SSE vs WebSocket; autenticação do stream; fan-out entre réplicas — *antes da Fase 4*
 - [ ] ADR-012: Segurança dos collectors pull (BD e endpoints) — *antes da Fase 6*
 - [x] ADR-013: Go como linguagem do backend — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-014: Acesso a dados (`sqlc` + `pgx` vs ORM) — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-015: Gestão de chaves de encriptação (envelope encryption, KEK/DEK, rotação) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
-- [~] ADR-016: Armazenamento de "events" genéricos (`/ingest/events`) — *antes da Fase 3; proposta escrita em `docs/adr/016-generic-events-storage.md`, aguarda revisão e aprovação 🧭 CTO*
+- [x] ADR-016: Armazenamento de "events" genéricos (`/ingest/events`) — *antes da Fase 3; aprovado pelo CTO em 2026-12-29, `docs/adr/016-generic-events-storage.md`*
 - [x] **ADR-017: Compatibilidade com o protocolo de ingestão dos SDKs Sentry** — *antes da Fase 2; aceite (2026-11-27)*. Tem de fixar:
   - versão do protocolo (`sentry_version=7`), endpoints (`/api/<project_id>/envelope/` e `/store/`) e formatos de autenticação (`X-Sentry-Auth`, query `sentry_key`);
   - tipos de item suportados no MVP (`event`) e os aceites-e-descartados (`transaction`, `session(s)`, `client_report`, `attachment`, `replay_*`, `profile`, `check_in`, `span`, `log`, `statsd`), sempre com `200` para não partir os SDKs;
@@ -487,9 +487,9 @@
 ### 2.10 SDK Go próprio (logo a seguir ao go-live, por decisão do CEO) 🧭
 > Só começa depois de a 2.9 estar fechada; não bloqueia o lançamento. Os clientes Go continuam a poder usar o `sentry-go` com o DSN do Vigia.
 
-- [~] ADR curto: âmbito do SDK Go (só erros e mensagens no início; métricas quando a Fase 3 existir), protocolo de envio (envelope compatível com a ingestão da 2.2) e o que o distingue do `sentry-go` *(escrito em `docs/adr/021-go-sdk.md`; aguarda revisão/aprovação 🧭 CTO)*
+- [~] ADR curto: âmbito do SDK Go (só erros e mensagens no início; métricas quando a Fase 3 existir), protocolo de envio (envelope compatível com a ingestão da 2.2) e o que o distingue do `sentry-go` *(escrito em `docs/adr/021-go-sdk.md`; aprovado com alterações em 2026-12-29, CTO #82–#84)*
 - [x] `sdks/go/` como módulo Go separado (`go.mod` próprio, sem depender de `internal/`): `Init(dsn)`, `CaptureException`, `CaptureMessage`, `Recover` (middleware `net/http`), `Flush`, `Close` *(zero dependências externas; implementado em `sdks/go/` com `NewClient` + API de pacote)*
-- [x] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente *(implementado em `sdks/go/redact.go`, `ratelimit.go`, `transport.go`, `client.go` e validado em `sdk_test.go`)*
+- [~] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente *(implementado em `sdks/go/redact.go`, `ratelimit.go`, `transport.go`, `client.go`; **reaberto pelo CTO em 2026-12-29**: fuga de segredos, data race, panics e perda silenciosa, CTO #82–#84)*
 - [x] Testes de contrato contra a ingestão real (`tests/contract/`), testes de resiliência (plataforma em baixo, lenta, 429) e `-race` *(`tests/contract/gosdk/gosdk_contract_test.go` contra `ingestion.Handler` e `issues.ComputeGrouping`, `sdks/go/sdk_test.go` com `-race` e step no `ci.yml`)*
 - [~] Publicação com versionamento semântico (tags `sdks/go/vX.Y.Z`), documentação e exemplos *(`sdks/go/README.md` e `sdks/go/examples/http-server/main.go` prontos; falta aprovação 🧭 CTO e criação/push da tag `sdks/go/v0.1.0`)*
 

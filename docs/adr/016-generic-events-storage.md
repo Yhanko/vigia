@@ -1,9 +1,9 @@
 # ADR-016: Armazenamento de Eventos Genéricos (`/api/v1/ingest/events`)
 
-- **Estado:** Proposto (aguarda revisão do CTO)
+- **Estado:** Aceite
 - **Data:** 2026-12-29
 - **Responsável:** Desenvolvedor (Gemini)
-- **Revisão CTO:** Pendente
+- **Revisão CTO:** Aprovado (2026-12-29)
 - **Fase bloqueada:** Antes da Fase 3 (Métricas e Ingestão de Telemetria)
 - **Referências:** README §7.1, §7.2, §7.10, §8.2, §8.4, §17.2, §17.3; TASKS 0.2, Fase 3, Fase 6; ADR-003 (incl. emenda §7), ADR-004, ADR-008, ADR-009, ADR-014
 
