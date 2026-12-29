@@ -612,8 +612,8 @@ func TestErrorAlertsEndToEndWithFakeClock(t *testing.T) {
 		agedDispatchID := uuid.New()
 		if _, err := adminPool.Exec(ctx, `
 			INSERT INTO alert_dispatches (id, organization_id, project_id, alert_rule_id, trigger_type, destination_key, status, event_count, created_at)
-			VALUES ($1, $2, $3, $4, 'new_issue', 'user:aged:email', 'queued', 1, now() - INTERVAL '95 days')
-		`, agedDispatchID, orgA, projA.ID, delRule.ID); err != nil {
+			VALUES ($1, $2, $3, $4, 'new_issue', 'user:aged:email', 'queued', 1, $5)
+		`, agedDispatchID, orgA, projA.ID, delRule.ID, fakeClock.Now().Add(-95*24*time.Hour)); err != nil {
 			t.Fatalf("seed aged alert_dispatch: %v", err)
 		}
 		repRet, err := issueSvc.RunRetentionSweep(ctx)
