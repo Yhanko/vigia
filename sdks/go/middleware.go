@@ -25,12 +25,15 @@ func (c *Client) Recover(next http.Handler) http.Handler {
 				panic(http.ErrAbortHandler)
 			}
 			c.capturePanic(rec, buildRequestInfo(r))
-			if !sw.wroteHeader {
-				sw.Header().Set("Content-Type", "application/json; charset=utf-8")
-				sw.Header().Set("X-Content-Type-Options", "nosniff")
-				sw.WriteHeader(http.StatusInternalServerError)
-				_, _ = sw.Write([]byte(genericInternalErrorBody))
+			if sw.wroteHeader {
+				// Response headers/body already started: re-panic http.ErrAbortHandler
+				// so net/http aborts the connection instead of delivering a truncated 200 (CTO #84).
+				panic(http.ErrAbortHandler)
 			}
+			sw.Header().Set("Content-Type", "application/json; charset=utf-8")
+			sw.Header().Set("X-Content-Type-Options", "nosniff")
+			sw.WriteHeader(http.StatusInternalServerError)
+			_, _ = sw.Write([]byte(genericInternalErrorBody))
 		}()
 		next.ServeHTTP(sw, r)
 	})

@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"sync"
@@ -225,17 +227,24 @@ func NewClient(rawDSN string, opts ...Option) (*Client, error) {
 
 // CaptureException captures a Go error with its stack trace asynchronously.
 // Returns the generated event ID (or empty string if err is nil or dropped).
-// Never blocks the caller.
-func (c *Client) CaptureException(err error, opts ...EventOption) string {
-	if c == nil || err == nil || c.closed.Load() {
+// Never blocks or panics into the caller (CTO #82).
+func (c *Client) CaptureException(err error, opts ...EventOption) (eventID string) {
+	if c == nil || isNilInterfaceValue(err) || c.closed.Load() {
 		return ""
 	}
+	defer func() {
+		if r := recover(); r != nil {
+			c.dropped.Add(1)
+			c.reportError(fmt.Errorf("vigia: capture exception panic: %v", r))
+			eventID = ""
+		}
+	}()
 	ev := c.newBaseEvent(LevelError)
 	ev.Exception = &ExceptionGroup{
 		Values: []ExceptionValue{
 			{
 				Type:       errorTypeName(err),
-				Value:      err.Error(),
+				Value:      safeErrorString(err),
 				Mechanism:  &Mechanism{Type: "generic", Handled: true},
 				Stacktrace: captureStacktrace(3),
 			},
@@ -251,11 +260,18 @@ func (c *Client) CaptureException(err error, opts ...EventOption) string {
 
 // CaptureMessage captures a plain diagnostic message asynchronously.
 // Returns the generated event ID (or empty string if msg is empty or dropped).
-// Never blocks the caller.
-func (c *Client) CaptureMessage(msg string, level Level, opts ...EventOption) string {
+// Never blocks or panics into the caller (CTO #82).
+func (c *Client) CaptureMessage(msg string, level Level, opts ...EventOption) (eventID string) {
 	if c == nil || msg == "" || c.closed.Load() {
 		return ""
 	}
+	defer func() {
+		if r := recover(); r != nil {
+			c.dropped.Add(1)
+			c.reportError(fmt.Errorf("vigia: capture message panic: %v", r))
+			eventID = ""
+		}
+	}()
 	if level == "" {
 		level = LevelInfo
 	}
@@ -270,14 +286,21 @@ func (c *Client) CaptureMessage(msg string, level Level, opts ...EventOption) st
 	return c.enqueue(ev)
 }
 
-func (c *Client) capturePanic(recovered any, req *RequestInfo) string {
+func (c *Client) capturePanic(recovered any, req *RequestInfo) (eventID string) {
 	if c == nil || recovered == nil || c.closed.Load() {
 		return ""
 	}
+	defer func() {
+		if r := recover(); r != nil {
+			c.dropped.Add(1)
+			c.reportError(fmt.Errorf("vigia: capture panic internal error: %v", r))
+			eventID = ""
+		}
+	}()
 	var errType, errVal string
-	if e, ok := recovered.(error); ok {
+	if e, ok := recovered.(error); ok && !isNilInterfaceValue(e) {
 		errType = errorTypeName(e)
-		errVal = e.Error()
+		errVal = safeErrorString(e)
 	} else {
 		errType = "panic"
 		errVal = formatPanicValue(recovered)
@@ -311,9 +334,21 @@ func (c *Client) newBaseEvent(level Level) *Event {
 }
 
 func (c *Client) enqueue(ev *Event) string {
+	// Detach caller-owned maps/slices/structs on the caller goroutine BEFORE
+	// scrubbing and queueing so concurrent caller mutations can never race or
+	// trigger fatal concurrent map iteration in the worker (CTO #82).
+	freezeEvent(ev)
 	if c.scrubber != nil {
 		c.scrubber.Scrub(ev)
 	}
+	encoded, err := json.Marshal(ev)
+	if err != nil {
+		c.dropped.Add(1)
+		c.reportError(fmt.Errorf("vigia: marshal event at capture: %w", err))
+		return ""
+	}
+	ev.encodedPayload = encoded
+
 	if c.closed.Load() {
 		c.dropped.Add(1)
 		return ""
@@ -324,6 +359,22 @@ func (c *Client) enqueue(ev *Event) string {
 	default:
 		c.dropped.Add(1)
 		return ""
+	}
+}
+
+func freezeEvent(ev *Event) {
+	if ev == nil {
+		return
+	}
+	if len(ev.Extra) > 0 {
+		ev.Extra = snapshotMap(ev.Extra)
+	}
+	if ev.Breadcrumbs != nil {
+		for i := range ev.Breadcrumbs.Values {
+			if len(ev.Breadcrumbs.Values[i].Data) > 0 {
+				ev.Breadcrumbs.Values[i].Data = snapshotMap(ev.Breadcrumbs.Values[i].Data)
+			}
+		}
 	}
 }
 
@@ -455,6 +506,14 @@ func (c *Client) deliverBatch(batch []*Event) {
 	if len(batch) == 0 {
 		return
 	}
+	// Isolate any panic inside delivery so a single bad batch or panicking
+	// Transport never kills the background worker goroutine (CTO #82).
+	defer func() {
+		if r := recover(); r != nil {
+			c.dropped.Add(int64(len(batch)))
+			c.reportError(fmt.Errorf("vigia: worker batch panic: %v", r))
+		}
+	}()
 	if c.limiter.IsBlocked() {
 		c.dropped.Add(int64(len(batch)))
 		return
@@ -466,16 +525,23 @@ func (c *Client) deliverBatch(batch []*Event) {
 			c.dropped.Add(int64(len(batch)))
 			return
 		}
-		res := c.transport.Send(c.workerCtx, batch)
+		res := c.safeTransportSend(c.workerCtx, batch)
 		c.limiter.ApplyHeaders(res.StatusCode, res.RateLimitHeader, res.RetryAfterHeader)
 
 		if res.Err == nil {
+			if res.Dropped > 0 {
+				c.dropped.Add(int64(res.Dropped))
+			}
 			return
 		}
 		c.reportError(res.Err)
 
 		if !res.Retryable || c.limiter.IsBlocked() || attempt == attempts-1 {
-			c.dropped.Add(int64(len(batch)))
+			unsent := len(batch) - res.Sent
+			if unsent < 0 {
+				unsent = 0
+			}
+			c.dropped.Add(int64(unsent))
 			return
 		}
 
@@ -489,6 +555,18 @@ func (c *Client) deliverBatch(batch []*Event) {
 			return
 		}
 	}
+}
+
+func (c *Client) safeTransportSend(ctx context.Context, batch []*Event) (res SendResult) {
+	defer func() {
+		if r := recover(); r != nil {
+			res = SendResult{
+				Retryable: false,
+				Err:       fmt.Errorf("vigia: transport panic: %v", r),
+			}
+		}
+	}()
+	return c.transport.Send(ctx, batch)
 }
 
 func (c *Client) reportError(err error) {

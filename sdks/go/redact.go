@@ -1,9 +1,14 @@
 package vigia
 
 import (
+	"fmt"
+	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
+	"time"
+	"unicode"
 )
 
 const (
@@ -19,15 +24,19 @@ type Scrubber interface {
 }
 
 // DefaultScrubber applies conservative local redaction aligned with Vigia's
-// data classification policy (README §17.3, ADR-021 §3.3).
+// data classification policy (README §17.3, ADR-021 §3.3, CTO #83).
 type DefaultScrubber struct{}
 
 var (
 	// Pure RE2 patterns (guaranteed linear time, no catastrophic backtracking).
-	reAuthScheme = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}`)
-	reVigiaKey   = regexp.MustCompile(`\bvg_(?:ing|cli)_[A-Za-z0-9_-]{8,}\b`)
-	reCardDigits = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
+	reAuthScheme   = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}`)
+	reVigiaKey     = regexp.MustCompile(`\bvg_(?:ing|cli)_[A-Za-z0-9_-]{8,}\b`)
+	reCardDigits   = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
+	reURLWithCreds = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/]*:[^\s"'<>@/]+@[^\s"'<>]+`)
+	reURLWithQuery = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
+	reInlineKV     = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
 
+	// Substring matches for unambiguous multi-character secret terms.
 	sensitiveKeySubstrings = []string{
 		"password",
 		"passwd",
@@ -40,14 +49,21 @@ var (
 		"private_key",
 		"credit_card",
 		"card_number",
-		"cvv",
-		"cvc",
-		"pin",
-		"ssn",
-		"nif",
 		"passport",
 		"passaporte",
 		"bilhete",
+	}
+
+	// Whole-word matches for short sensitive terms so benign keys like
+	// shipping_id, mapping, manifest, significant and billing_cycle are NOT redacted (CTO #83).
+	sensitiveKeyWords = map[string]struct{}{
+		"pin": {},
+		"nif": {},
+		"bi":  {},
+		"cvv": {},
+		"cvc": {},
+		"ssn": {},
+		"pwd": {},
 	}
 
 	sensitiveHeaders = map[string]struct{}{
@@ -114,8 +130,7 @@ func scrubRequest(req *RequestInfo) {
 	if len(req.Headers) > 0 {
 		clean := make(map[string]string, len(req.Headers))
 		for k, v := range req.Headers {
-			lower := strings.ToLower(strings.TrimSpace(k))
-			if _, blocked := sensitiveHeaders[lower]; blocked || isSensitiveKey(lower) {
+			if isSensitiveHeaderOrKey(k) {
 				clean[k] = redactedPlaceholder
 			} else {
 				clean[k] = scrubText(v)
@@ -125,12 +140,22 @@ func scrubRequest(req *RequestInfo) {
 	}
 }
 
+func isSensitiveHeaderOrKey(k string) bool {
+	lower := strings.ToLower(strings.TrimSpace(k))
+	if _, blocked := sensitiveHeaders[lower]; blocked {
+		return true
+	}
+	return isSensitiveKey(k)
+}
+
 func sanitizeURLString(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return scrubText(raw)
 	}
-	u.User = nil
+	if u.User != nil {
+		u.User = url.User(redactedPlaceholder)
+	}
 	if u.RawQuery != "" {
 		u.RawQuery = sanitizeQueryString(u.RawQuery)
 	}
@@ -143,7 +168,7 @@ func sanitizeQueryString(raw string) string {
 		return redactedPlaceholder
 	}
 	for k, vs := range vals {
-		if isSensitiveKey(k) {
+		if isSensitiveKey(k) || strings.EqualFold(k, "sentry_key") || strings.EqualFold(k, "key") {
 			vals[k] = []string{redactedPlaceholder}
 			continue
 		}
@@ -160,7 +185,7 @@ func scrubMap(m map[string]any, depth int) map[string]any {
 	}
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		if isSensitiveKey(k) {
+		if isSensitiveHeaderOrKey(k) {
 			out[k] = redactedPlaceholder
 			continue
 		}
@@ -170,18 +195,29 @@ func scrubMap(m map[string]any, depth int) map[string]any {
 }
 
 func scrubAny(v any, depth int) any {
+	if v == nil {
+		return nil
+	}
 	if depth >= maxScrubDepth {
 		return redactedPlaceholder
 	}
 	switch val := v.(type) {
 	case string:
 		return scrubText(val)
+	case bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		return val
+	case time.Time:
+		return val.UTC().Format(time.RFC3339Nano)
+	case http.Header:
+		return scrubStringSliceMap(val)
+	case map[string][]string:
+		return scrubStringSliceMap(val)
 	case map[string]any:
 		return scrubMap(val, depth)
 	case map[string]string:
 		out := make(map[string]string, len(val))
 		for k, s := range val {
-			if isSensitiveKey(k) {
+			if isSensitiveHeaderOrKey(k) {
 				out[k] = redactedPlaceholder
 			} else {
 				out[k] = scrubText(s)
@@ -201,21 +237,223 @@ func scrubAny(v any, depth int) any {
 		}
 		return out
 	default:
-		return v
+		// Convert arbitrary Go structs, pointers, maps and slices into detached
+		// JSON-safe values so struct fields and custom map types are scrubbed (CTO #83).
+		snap := snapshotValue(v, depth, make(map[uintptr]struct{}))
+		if snap == nil {
+			return nil
+		}
+		switch snap.(type) {
+		case string, map[string]any, []any:
+			return scrubAny(snap, depth)
+		default:
+			return snap
+		}
 	}
 }
 
-func isSensitiveKey(key string) bool {
-	lower := strings.ToLower(strings.TrimSpace(key))
-	if lower == "bi" {
-		return true
+func scrubStringSliceMap(m map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(m))
+	for k, vals := range m {
+		if isSensitiveHeaderOrKey(k) {
+			out[k] = []string{redactedPlaceholder}
+			continue
+		}
+		clean := make([]string, len(vals))
+		for i, s := range vals {
+			clean[i] = scrubText(s)
+		}
+		out[k] = clean
 	}
+	return out
+}
+
+// snapshotValue produces a detached, JSON-safe deep copy of arbitrary Go values
+// (maps, slices, structs, http.Header, pointers) at capture time so later
+// mutations by the host application can never race with the background worker
+// (CTO #82) and every struct field / header is visible to scrubbers (CTO #83).
+func snapshotValue(v any, depth int, seen map[uintptr]struct{}) any {
+	if v == nil {
+		return nil
+	}
+	if depth >= maxScrubDepth {
+		return redactedPlaceholder
+	}
+	if t, ok := v.(time.Time); ok {
+		return t.UTC().Format(time.RFC3339Nano)
+	}
+	if errVal, ok := v.(error); ok {
+		if isNilInterfaceValue(errVal) {
+			return nil
+		}
+		return safeErrorString(errVal)
+	}
+
+	rv := reflect.ValueOf(v)
+	return snapshotReflect(rv, depth, seen)
+}
+
+func snapshotReflect(rv reflect.Value, depth int, seen map[uintptr]struct{}) any {
+	if !rv.IsValid() {
+		return nil
+	}
+	if depth >= maxScrubDepth {
+		return redactedPlaceholder
+	}
+
+	for rv.Kind() == reflect.Interface || rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return nil
+		}
+		if rv.Kind() == reflect.Pointer {
+			ptr := rv.Pointer()
+			if _, ok := seen[ptr]; ok {
+				return "[Circular]"
+			}
+			seen[ptr] = struct{}{}
+			defer delete(seen, ptr)
+		}
+		rv = rv.Elem()
+	}
+
+	if rv.CanInterface() {
+		if t, ok := rv.Interface().(time.Time); ok {
+			return t.UTC().Format(time.RFC3339Nano)
+		}
+	}
+
+	switch rv.Kind() {
+	case reflect.String:
+		return rv.String()
+	case reflect.Bool:
+		return rv.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return rv.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return rv.Uint()
+	case reflect.Float32, reflect.Float64:
+		return rv.Float()
+	case reflect.Slice, reflect.Array:
+		if rv.Kind() == reflect.Slice && rv.IsNil() {
+			return nil
+		}
+		n := rv.Len()
+		out := make([]any, n)
+		for i := 0; i < n; i++ {
+			out[i] = snapshotReflect(rv.Index(i), depth+1, seen)
+		}
+		return out
+	case reflect.Map:
+		if rv.IsNil() {
+			return nil
+		}
+		ptr := rv.Pointer()
+		if ptr != 0 {
+			if _, ok := seen[ptr]; ok {
+				return "[Circular]"
+			}
+			seen[ptr] = struct{}{}
+			defer delete(seen, ptr)
+		}
+		out := make(map[string]any, rv.Len())
+		iter := rv.MapRange()
+		for iter.Next() {
+			k := fmt.Sprint(iter.Key().Interface())
+			out[k] = snapshotReflect(iter.Value(), depth+1, seen)
+		}
+		return out
+	case reflect.Struct:
+		rt := rv.Type()
+		out := make(map[string]any, rt.NumField())
+		for i := 0; i < rt.NumField(); i++ {
+			sf := rt.Field(i)
+			if !sf.IsExported() {
+				continue
+			}
+			name, omit := jsonFieldName(sf)
+			if omit {
+				continue
+			}
+			out[name] = snapshotReflect(rv.Field(i), depth+1, seen)
+		}
+		return out
+	default:
+		if rv.CanInterface() {
+			return fmt.Sprint(rv.Interface())
+		}
+		return nil
+	}
+}
+
+func jsonFieldName(sf reflect.StructField) (string, bool) {
+	tag := sf.Tag.Get("json")
+	if tag == "-" {
+		return "", true
+	}
+	if tag != "" {
+		if name, _, _ := strings.Cut(tag, ","); name != "" {
+			return name, false
+		}
+	}
+	return sf.Name, false
+}
+
+func snapshotMap(m map[string]any) map[string]any {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = snapshotValue(v, 0, make(map[uintptr]struct{}))
+	}
+	return out
+}
+
+func isSensitiveKey(key string) bool {
+	trimmed := strings.TrimSpace(key)
+	if trimmed == "" {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
 	for _, sub := range sensitiveKeySubstrings {
 		if strings.Contains(lower, sub) {
 			return true
 		}
 	}
+	for _, w := range splitKeyWords(trimmed) {
+		if _, ok := sensitiveKeyWords[w]; ok {
+			return true
+		}
+	}
 	return false
+}
+
+func splitKeyWords(s string) []string {
+	runes := []rune(s)
+	var words []string
+	var cur []rune
+	flush := func() {
+		if len(cur) > 0 {
+			words = append(words, strings.ToLower(string(cur)))
+			cur = cur[:0]
+		}
+	}
+	for i, r := range runes {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			flush()
+			continue
+		}
+		if len(cur) > 0 && unicode.IsUpper(r) {
+			prev := runes[i-1]
+			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
+				flush()
+			}
+		}
+		cur = append(cur, r)
+	}
+	flush()
+	return words
 }
 
 func scrubText(s string) string {
@@ -233,7 +471,35 @@ func scrubText(s string) string {
 		}
 		return match
 	})
+	s = reURLWithCreds.ReplaceAllStringFunc(s, sanitizeURLString)
+	s = reURLWithQuery.ReplaceAllStringFunc(s, sanitizeURLString)
+	s = reInlineKV.ReplaceAllString(s, "${1}"+redactedPlaceholder)
 	return s
+}
+
+func isNilInterfaceValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
+func safeErrorString(err error) (msg string) {
+	defer func() {
+		if r := recover(); r != nil {
+			msg = fmt.Sprintf("error panic: %v", r)
+		}
+	}()
+	if isNilInterfaceValue(err) {
+		return ""
+	}
+	return err.Error()
 }
 
 func passesLuhn(candidate string) bool {

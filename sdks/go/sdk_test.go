@@ -594,3 +594,503 @@ func TestPackageLevelInitAndConcurrencyRace(t *testing.T) {
 		t.Errorf("expected 240 captured events, got %d", got)
 	}
 }
+
+// TestSharedRedactionCases_CTO83 verifies CTO #83 using the exact same case table
+// as the server (CTO #85), plus structs and http.Header inside WithExtra and
+// word-boundary protection for pin/nif/bi (shipping_id, mapping, manifest, significant).
+func TestSharedRedactionCases_CTO83(t *testing.T) {
+	t.Parallel()
+
+	textCases := []struct {
+		name      string
+		in        string
+		forbidden []string
+		preserved []string
+	}{
+		{
+			name:      "postgres url without query string",
+			in:        "dial tcp: postgres://vigia_app:s3cr3tDbPass@db.internal:5432/vigia failed",
+			forbidden: []string{"s3cr3tDbPass"},
+			preserved: []string{"db.internal:5432/vigia"},
+		},
+		{
+			name:      "postgresql url with query string",
+			in:        "connect postgresql://admin:pgAdminSecret9@10.0.0.5:5432/prod?sslmode=require",
+			forbidden: []string{"pgAdminSecret9"},
+			preserved: []string{"10.0.0.5:5432/prod", "sslmode=require"},
+		},
+		{
+			name:      "redis url with password only",
+			in:        "redis://:redisTopSecret77@redis:6379/0 timeout",
+			forbidden: []string{"redisTopSecret77"},
+			preserved: []string{"redis:6379/0"},
+		},
+		{
+			name:      "mysql url without query string",
+			in:        "mysql://root:mysqlRootPw42@127.0.0.1:3306/app",
+			forbidden: []string{"mysqlRootPw42"},
+			preserved: []string{"127.0.0.1:3306/app"},
+		},
+		{
+			name:      "amqp url without query string",
+			in:        "amqp://worker:rabbitPass88@broker:5672/",
+			forbidden: []string{"rabbitPass88"},
+			preserved: []string{"broker:5672"},
+		},
+		{
+			name:      "free-text libpq password=",
+			in:        "failed to connect: host=db port=5432 user=vigia password=superSecretDbPass99 sslmode=disable",
+			forbidden: []string{"superSecretDbPass99"},
+			preserved: []string{"host=db", "port=5432", "sslmode=disable"},
+		},
+		{
+			name:      "free-text quoted passwd=",
+			in:        `auth error: passwd="quoted-secret-pw" user=alice`,
+			forbidden: []string{"quoted-secret-pw"},
+			preserved: []string{"user=alice"},
+		},
+		{
+			name:      "free-text pwd=",
+			in:        "dial failed: pwd=short_pw_42 host=db",
+			forbidden: []string{"short_pw_42"},
+			preserved: []string{"host=db"},
+		},
+		{
+			name:      "free-text relative query ?token=",
+			in:        "callback failed on /reset?token=resetTok987&page=2",
+			forbidden: []string{"resetTok987"},
+			preserved: []string{"page=2"},
+		},
+		{
+			name:      "free-text full url ?token=",
+			in:        "GET https://api.example.ao/cb?token=urlTok456&page=2",
+			forbidden: []string{"urlTok456"},
+			preserved: []string{"page=2"},
+		},
+		{
+			name:      "free-text api_key= and secret=",
+			in:        "webhook failed api_key=rawKeyVal789 secret=rawSecVal321 status=500",
+			forbidden: []string{"rawKeyVal789", "rawSecVal321"},
+			preserved: []string{"status=500"},
+		},
+	}
+
+	for _, tc := range textCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev := &vigia.Event{
+				Message: tc.in,
+				Exception: &vigia.ExceptionGroup{
+					Values: []vigia.ExceptionValue{{Type: "error", Value: tc.in}},
+				},
+			}
+			vigia.DefaultScrubber{}.Scrub(ev)
+			for _, f := range tc.forbidden {
+				if strings.Contains(ev.Message, f) || strings.Contains(ev.Exception.Values[0].Value, f) {
+					t.Errorf("DefaultScrubber leaked %q in message=%q exc=%q", f, ev.Message, ev.Exception.Values[0].Value)
+				}
+			}
+			for _, p := range tc.preserved {
+				if !strings.Contains(ev.Message, p) {
+					t.Errorf("DefaultScrubber lost benign text %q in message=%q", p, ev.Message)
+				}
+			}
+		})
+	}
+
+	t.Run("structs, http.Header and word-boundary keys in WithExtra", func(t *testing.T) {
+		t.Parallel()
+		type extraStruct struct {
+			Host        string `json:"host"`
+			Password    string `json:"password"`
+			UserPIN     string `json:"user_pin"`
+			CompanyNIF  string `json:"company_nif"`
+			DSN         string `json:"dsn"`
+			ShippingID  string `json:"shipping_id"`
+			Mapping     string `json:"mapping"`
+			Manifest    string `json:"manifest"`
+			Significant string `json:"significant"`
+		}
+
+		hdr := make(http.Header)
+		hdr.Set("Authorization", "Bearer header-secret-token-xyz")
+		hdr.Set("Cookie", "vigia_sess=cookie-secret-val")
+		hdr.Set("X-Api-Key", "x-api-key-secret")
+		hdr.Set("X-Request-Id", "req-keep-me-123")
+
+		tr := &mockTransport{}
+		c, err := vigia.NewClient(
+			"https://0123456789abcdef0123456789abcdef@ingest.vigia.ao/42",
+			vigia.WithTransport(tr),
+			vigia.WithBatchInterval(10*time.Millisecond),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(time.Second)
+
+		c.CaptureException(
+			errors.New("postgres://app:inlineDbPw@db:5432/vigia"),
+			vigia.WithExtra("cfg", extraStruct{
+				Host:        "db.internal",
+				Password:    "struct-pw-secret",
+				UserPIN:     "998877",
+				CompanyNIF:  "5417000123",
+				DSN:         "postgres://u:structDsnPw@db:5432/app",
+				ShippingID:  "SHIP-42",
+				Mapping:     "map-v1",
+				Manifest:    "manifest-v2",
+				Significant: "yes-keep",
+			}),
+			vigia.WithExtra("headers", hdr),
+			vigia.WithExtra("shipping_id", "SHIP-99"),
+			vigia.WithExtra("mapping", "route-map"),
+			vigia.WithExtra("manifest", "app-manifest"),
+			vigia.WithExtra("significant", "important-flag"),
+			vigia.WithExtra("pin", "4321"),
+			vigia.WithExtra("nif", "5401000999"),
+		)
+		if !c.Flush(time.Second) {
+			t.Fatal("flush timed out")
+		}
+
+		events := tr.allEvents()
+		if len(events) != 1 {
+			t.Fatalf("got %d events, want 1", len(events))
+		}
+		raw, err := json.Marshal(events[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(raw)
+
+		for _, forbidden := range []string{
+			"inlineDbPw",
+			"struct-pw-secret",
+			"998877",
+			"5417000123",
+			"structDsnPw",
+			"header-secret-token-xyz",
+			"cookie-secret-val",
+			"x-api-key-secret",
+			"4321",
+			"5401000999",
+		} {
+			if strings.Contains(s, forbidden) {
+				t.Errorf("secret %q leaked into event: %s", forbidden, s)
+			}
+		}
+		for _, preserved := range []string{
+			"db.internal",
+			"SHIP-42",
+			"map-v1",
+			"manifest-v2",
+			"yes-keep",
+			"req-keep-me-123",
+			"SHIP-99",
+			"route-map",
+			"app-manifest",
+			"important-flag",
+		} {
+			if !strings.Contains(s, preserved) {
+				t.Errorf("benign value %q was over-redacted in event: %s", preserved, s)
+			}
+		}
+	})
+}
+
+type customTypedNilErr struct {
+	msg string
+}
+
+func (e *customTypedNilErr) Error() string {
+	// Intentionally dereferences e to prove SDK handles typed-nil errors safely (CTO #82).
+	return e.msg
+}
+
+type panickingScrubber struct{}
+
+func (panickingScrubber) Scrub(*vigia.Event) {
+	panic("scrubber exploded")
+}
+
+// TestSDKCrashSafety_CTO82 proves CTO #82 under -race:
+//   - mutating a map passed to WithExtra immediately after CaptureException does not race or crash;
+//   - passing a typed-nil error never panics;
+//   - a panicking Scrubber never crashes the caller;
+//   - a panicking Transport on batch 1 does not kill the background worker (batch 2 succeeds).
+func TestSDKCrashSafety_CTO82(t *testing.T) {
+	t.Parallel()
+
+	t.Run("mutating map after CaptureException does not race", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"id":"11111111111111111111111111111111"}`))
+		}))
+		defer srv.Close()
+
+		dsn := strings.Replace(srv.URL, "http://", "http://0123456789abcdef0123456789abcdef@", 1) + "/42"
+		c, err := vigia.NewClient(dsn, vigia.WithBatchInterval(15*time.Millisecond), vigia.WithBatchSize(5))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(2 * time.Second)
+
+		shared := map[string]any{"order": "ord-1", "nested": map[string]any{"step": "init"}}
+		c.CaptureException(errors.New("checkout error"), vigia.WithExtra("ctx", shared))
+
+		// Mutate the original map concurrently while the worker encodes and sends.
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 500; i++ {
+				shared["mutated"] = i
+				shared["nested"].(map[string]any)["step"] = "changed"
+				delete(shared, "temp")
+				shared["temp"] = "v"
+			}
+		}()
+		c.Flush(2 * time.Second)
+		wg.Wait()
+	})
+
+	t.Run("typed-nil error never panics", func(t *testing.T) {
+		t.Parallel()
+		tr := &mockTransport{}
+		c, err := vigia.NewClient(
+			"https://0123456789abcdef0123456789abcdef@ingest.vigia.ao/42",
+			vigia.WithTransport(tr),
+			vigia.WithBatchInterval(10*time.Millisecond),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(time.Second)
+
+		var typedNil *customTypedNilErr
+		var errIface error = typedNil
+		if id := c.CaptureException(errIface); id != "" {
+			t.Errorf("expected empty event ID for typed-nil error, got %q", id)
+		}
+		c.Flush(time.Second)
+		if got := len(tr.allEvents()); got != 0 {
+			t.Errorf("expected 0 events for typed-nil error, got %d", got)
+		}
+	})
+
+	t.Run("panicking Scrubber never crashes caller", func(t *testing.T) {
+		t.Parallel()
+		tr := &mockTransport{}
+		c, err := vigia.NewClient(
+			"https://0123456789abcdef0123456789abcdef@ingest.vigia.ao/42",
+			vigia.WithTransport(tr),
+			vigia.WithScrubber(panickingScrubber{}),
+			vigia.WithBatchInterval(10*time.Millisecond),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(time.Second)
+
+		// Must not panic out of CaptureException or CaptureMessage.
+		c.CaptureException(errors.New("boom"))
+		c.CaptureMessage("hello", vigia.LevelInfo)
+		c.Flush(time.Second)
+	})
+
+	t.Run("panicking Transport does not kill worker; subsequent batch succeeds", func(t *testing.T) {
+		t.Parallel()
+		var calls atomic.Int32
+		var delivered atomic.Int32
+		tr := &mockTransport{
+			sendFn: func(_ context.Context, events []*vigia.Event) vigia.SendResult {
+				if calls.Add(1) == 1 {
+					panic("transport exploded on batch 1")
+				}
+				delivered.Add(int32(len(events)))
+				return vigia.SendResult{StatusCode: http.StatusOK}
+			},
+		}
+		c, err := vigia.NewClient(
+			"https://0123456789abcdef0123456789abcdef@ingest.vigia.ao/42",
+			vigia.WithTransport(tr),
+			vigia.WithBatchSize(1),
+			vigia.WithBatchInterval(10*time.Millisecond),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(2 * time.Second)
+
+		c.CaptureMessage("first causes transport panic", vigia.LevelError)
+		if !c.Flush(time.Second) {
+			t.Fatal("flush 1 timed out")
+		}
+		c.CaptureMessage("second must still be delivered", vigia.LevelError)
+		if !c.Flush(time.Second) {
+			t.Fatal("flush 2 timed out")
+		}
+
+		if got := delivered.Load(); got != 1 {
+			t.Fatalf("expected 1 event delivered after transport panic, got %d (worker died!)", got)
+		}
+		if c.DroppedCount() < 1 {
+			t.Errorf("expected panicked batch to be accounted in DroppedCount, got %d", c.DroppedCount())
+		}
+	})
+}
+
+// TestBatchSplittingOversizedDropAndRecoverAbort_CTO84 proves CTO #84:
+//   - 20 large events (~70 KiB each, total > 900 KiB) are split into multiple envelopes
+//     so all 20/20 are received by the server;
+//   - a single oversized event (> 900 KiB) that cannot be sent increments DroppedCount;
+//   - Recover middleware captures panic AND re-panics http.ErrAbortHandler if the
+//     response header was already written.
+func TestBatchSplittingOversizedDropAndRecoverAbort_CTO84(t *testing.T) {
+	t.Parallel()
+
+	t.Run("20 large events split across envelopes deliver 20 of 20", func(t *testing.T) {
+		t.Parallel()
+		var (
+			mu       sync.Mutex
+			reqCount int
+			received int
+		)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			zr, err := gzip.NewReader(r.Body)
+			if err != nil {
+				http.Error(w, "bad gzip", http.StatusBadRequest)
+				return
+			}
+			raw, err := io.ReadAll(zr)
+			_ = zr.Close()
+			if err != nil {
+				http.Error(w, "read gzip", http.StatusBadRequest)
+				return
+			}
+			lines := bytes.Split(bytes.TrimSpace(raw), []byte("\n"))
+			cnt := 0
+			for _, line := range lines[1:] {
+				var ih struct {
+					Type string `json:"type"`
+				}
+				if json.Unmarshal(line, &ih) == nil && ih.Type == "event" {
+					cnt++
+				}
+			}
+			mu.Lock()
+			reqCount++
+			received += cnt
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"id":"11111111111111111111111111111111"}`))
+		}))
+		defer srv.Close()
+
+		dsn := strings.Replace(srv.URL, "http://", "http://0123456789abcdef0123456789abcdef@", 1) + "/42"
+		c, err := vigia.NewClient(
+			dsn,
+			vigia.WithQueueSize(100),
+			vigia.WithBatchSize(20),
+			vigia.WithBatchInterval(5*time.Second),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Each event ~70 KiB (20 * 70 KiB = ~1.4 MiB > 900 KiB single-envelope cap).
+		bigPad := strings.Repeat("x", 70*1024)
+		for i := 0; i < 20; i++ {
+			c.CaptureMessage("large event", vigia.LevelError, vigia.WithExtra("blob", bigPad))
+		}
+		if !c.Close(5 * time.Second) {
+			t.Fatal("Close timed out")
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		if received != 20 {
+			t.Fatalf("received %d of 20 large events (requests=%d, dropped=%d)", received, reqCount, c.DroppedCount())
+		}
+		if reqCount < 2 {
+			t.Errorf("expected multiple envelopes for >900 KiB batch, got %d requests", reqCount)
+		}
+		if c.DroppedCount() != 0 {
+			t.Errorf("expected 0 dropped events, got %d", c.DroppedCount())
+		}
+	})
+
+	t.Run("oversized single event (>900 KiB) counts in DroppedCount", func(t *testing.T) {
+		t.Parallel()
+		var reqCount atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			reqCount.Add(1)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"id":"11111111111111111111111111111111"}`))
+		}))
+		defer srv.Close()
+
+		dsn := strings.Replace(srv.URL, "http://", "http://0123456789abcdef0123456789abcdef@", 1) + "/42"
+		c, err := vigia.NewClient(
+			dsn,
+			vigia.WithBatchSize(5),
+			vigia.WithBatchInterval(10*time.Millisecond),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Exceeds 900 KiB raw envelope limit even as a single event (multiple keys bypass 64 KiB single-string cap).
+		chunk := strings.Repeat("a", 60*1024)
+		opts := make([]vigia.EventOption, 0, 20)
+		for i := 0; i < 18; i++ {
+			opts = append(opts, vigia.WithExtra("k"+string(rune('a'+i)), chunk))
+		}
+		c.CaptureMessage("too huge alone", vigia.LevelError, opts...)
+		if !c.Close(2 * time.Second) {
+			t.Fatal("Close timed out")
+		}
+		if c.DroppedCount() != 1 {
+			t.Fatalf("DroppedCount = %d, want 1 for unsendable >900 KiB event (requests=%d)", c.DroppedCount(), reqCount.Load())
+		}
+	})
+
+	t.Run("Recover captures panic and re-panics http.ErrAbortHandler when response already started", func(t *testing.T) {
+		t.Parallel()
+		tr := &mockTransport{}
+		c, err := vigia.NewClient(
+			"https://0123456789abcdef0123456789abcdef@ingest.vigia.ao/42",
+			vigia.WithTransport(tr),
+			vigia.WithBatchInterval(10*time.Millisecond),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(time.Second)
+
+		handler := c.Recover(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("partial body"))
+			panic("mid-response explosion")
+		}))
+
+		var repanicked any
+		func() {
+			defer func() { repanicked = recover() }()
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/stream", nil))
+		}()
+
+		errVal, ok := repanicked.(error)
+		if !ok || !errors.Is(errVal, http.ErrAbortHandler) {
+			t.Fatalf("expected http.ErrAbortHandler to be re-panicked after headers written, got %v", repanicked)
+		}
+		if !c.Flush(time.Second) {
+			t.Fatal("flush timed out")
+		}
+		if got := len(tr.allEvents()); got != 1 {
+			t.Fatalf("expected panic event to still be captured before aborting, got %d", got)
+		}
+	})
+}

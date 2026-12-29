@@ -47,15 +47,17 @@ Precisamos de fixar:
 ### 3.2 Âmbito inicial (Fase 2.10) vs evolução (Fase 3)
 - **Incluído agora (2.10):**
   - `Init(dsn, opts...)` e `NewClient(dsn, opts...)` (injecção de dependências explícita, sem obrigar estado global);
-  - `CaptureException(err, opts...)` com captura automática de stack trace (`runtime.CallersFrames`) filtrando frames do próprio SDK;
+  - `CaptureException(err, opts...)` com captura automática de stack trace (`runtime.CallersFrames`) filtrando frames do próprio SDK, tratamento seguro de `error` nulo com tipo, snapshot/serialização imediata dos extras na goroutine do chamador e `recover()` em todo o caminho de captura (CTO #82);
   - `CaptureMessage(msg, level, opts...)`;
-  - `Recover(next http.Handler) http.Handler` — middleware `net/http` que recupera panics, captura contexto HTTP sanitizado (sem body, sem cookies/Authorization) e responde `500` genérico sem expor stack trace ao cliente HTTP;
+  - `Recover(next http.Handler) http.Handler` — middleware `net/http` que recupera panics, captura contexto HTTP sanitizado (sem body, sem cookies/Authorization), responde `500` genérico sem expor stack trace quando a resposta ainda não começou, e relança `http.ErrAbortHandler` se os headers/corpo já tiverem começado a ser escritos (CTO #84);
   - `Flush(timeout)` e `Close(timeout)` graciosos sem fugas de goroutines.
-- **Reservado para a Fase 3 (não implementar ainda):** emissão de métricas (`Counter`/`Gauge`/`Histogram`) para `/api/v1/ingest/metrics`.
+- **Reservado para a Fase 3 (não implementar ainda):** emissão de métricas (`Counter`/`Gauge`) para `/api/v1/ingest/metrics`.
 
 ### 3.3 Protocolo e garantias operacionais
 - **Protocolo:** Sentry Envelope v7 (`ADR-017`): `POST /api/<public_id>/envelope/`, `Content-Type: application/x-sentry-envelope`, `Content-Encoding: gzip`, `X-Sentry-Auth: Sentry sentry_version=7, sentry_key=<key>, sentry_client=vigia.go/<version>`.
-- **Batching:** agrupa múltiplos itens `event` num único envelope (máximo configurável até 20 itens por envelope, respeitando o limite ADR-017 §3.7).
+- **Batching e divisão automática acima de 900 KiB (CTO #84):** agrupa múltiplos itens `event` num envelope (até 20 itens por lote) e divide automaticamente lotes cujo payload descomprimido ultrapasse 900 KiB em vários envelopes, sem truncar silenciosamente; qualquer evento individual que ultrapasse 900 KiB ou não seja serializável é contabilizado explicitamente em `DroppedCount()`.
+- **Isolamento contra crashes (CTO #82):** valores passados em `WithExtra` e `Breadcrumb.Data` (incluindo mapas, slices, structs e `http.Header`) são copiados e serializados no momento da captura na goroutine do chamador (eliminando data races e `concurrent map iteration and map write`), toda a captura é protegida por `recover()`, e cada lote no worker é isolado por `recover()` para um panic num `Transport` nunca terminar o worker.
+- **Redacção local (CTO #83):** `DefaultScrubber` redige URLs com credenciais embutidas (`postgres://user:pass@host`, `redis://`, `mysql://`, `amqp://`), atribuições em texto livre (`password=...`, `passwd=...`, `pwd=...`, `?token=...`, `secret=...`, `api_key=...`), Bearer/Basic, chaves `vg_ing_`/`vg_cli_`, cartões Luhn, structs e `http.Header` em `WithExtra`; chaves curtas (`pin`, `nif`, `bi`, `cvv`, `cvc`, `ssn`, `pwd`) são comparadas por palavra inteira para não apagar falsos positivos como `shipping_id`, `mapping`, `manifest` e `significant`.
 - **Fila limitada e não-bloqueante:** canal com capacidade limitada (default `100`); em saturação descarta novos eventos e incrementa contador interno (`DroppedCount()`), nunca bloqueando o request path do cliente.
 - **Rate limits e retries:** respeita `429` com `X-Sentry-Rate-Limits` e `Retry-After` (pausa envio até ao fim da janela); tenta novamente erros `5xx` e falhas transitórias de rede com backoff exponencial + jitter (máximo 3 tentativas); descarta imediatamente erros `4xx` permanentes (excepto `429`).
 - **Segurança no transporte:** cliente HTTP dedicado com timeouts explícitos e **sem seguir redireccionamentos** (impede fuga de `X-Sentry-Auth` para outro host).
@@ -85,5 +87,5 @@ Precisamos de fixar:
 
 ## 6. Validação
 
-- Testes unitários, de redacção, de resiliência (servidor em baixo, lento, `5xx`, `429` + `X-Sentry-Rate-Limits`) e concorrência com `go test -race ./...` dentro de `sdks/go`.
+- Testes unitários, de redacção (partilhando a mesma tabela de casos do servidor — CTO #83/#85), de isolamento contra panics/corridas (`-race`), de divisão de lotes > 900 KiB e resiliência (servidor em baixo, lento, `5xx`, `429` + `X-Sentry-Rate-Limits`) dentro de `sdks/go`, corridos no CI em Go 1.24 (versão mínima declarada no `go.mod`) e na versão actual do servidor, juntamente com `golangci-lint` e `govulncheck` (CTO #84).
 - Teste de contrato contra o pipeline real de ingestão e agrupamento (`tests/contract/gosdk/`), garantindo que 2 erros iguais agrupam no mesmo fingerprint e 1 erro distinto cria fingerprint separado, com stack trace `in_app` preservado e PII redigida.

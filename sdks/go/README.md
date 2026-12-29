@@ -2,10 +2,11 @@
 
 SDK oficial em Go para a plataforma **Vigia** (ADR-021, TASKS 2.10).
 
-- **Zero dependências externas** (apenas a biblioteca padrão do Go).
-- **Protocolo de envelopes compatível com a ingestão do Vigia** (ADR-017, `gzip`, `X-Sentry-Auth`).
-- **Redacção local activa por defeito:** filtra palavras-passe, tokens `Bearer`/`Basic`, chaves `vg_ing_`/`vg_cli_`, cartões de pagamento (Luhn), cabeçalhos `Authorization`/`Cookie` e query strings sensíveis **antes** de saírem da máquina do cliente.
-- **Resiliência e não-bloqueio:** fila limitada em memória, batching, retry com backoff exponencial + jitter, respeito nativo por `429` + `X-Sentry-Rate-Limits` / `Retry-After`, e isolamento de panics internos para nunca bloquear nem derrubar a aplicação do cliente.
+- **Zero dependências externas** (apenas a biblioteca padrão do Go; compatível com Go 1.24+).
+- **Protocolo de envelopes compatível com a ingestão do Vigia** (ADR-017, `gzip`, `X-Sentry-Auth`), com divisão automática de lotes acima de 900 KiB em vários envelopes e contabilização explícita em `DroppedCount()` de eventos que não possam ser enviados.
+- **Redacção local activa por defeito:** filtra URLs com credenciais (`postgres://user:pass@host`, `redis://`, `mysql://`, `amqp://`), atribuições em texto livre (`password=...`, `passwd=...`, `pwd=...`, `?token=...`, `secret=...`, `api_key=...`), tokens `Bearer`/`Basic`, chaves `vg_ing_`/`vg_cli_`, cartões de pagamento (Luhn), cabeçalhos `Authorization`/`Cookie`, structs e `http.Header` em `WithExtra`, com comparação por palavra em chaves curtas (`pin`, `nif`, `bi`) para preservar nomes legítimos (`shipping_id`, `mapping`, `manifest`, `significant`).
+- **Segurança contra falhas na aplicação:** snapshot e serialização imediata de `WithExtra` no momento da captura (sem data races em mapas mutáveis), `recover()` em toda a captura e isolamento por lote no worker; no middleware `Recover`, se a resposta HTTP já tiver começado a ser escrita, o panic é capturado e relançado como `http.ErrAbortHandler` para o `net/http` abortar a resposta truncada.
+- **Resiliência e não-bloqueio:** fila limitada em memória, batching, retry com backoff exponencial + jitter, respeito nativo por `429` + `X-Sentry-Rate-Limits` / `Retry-After`.
 
 ---
 

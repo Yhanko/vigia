@@ -24,6 +24,8 @@ type SendResult struct {
 	Retryable        bool
 	RateLimitHeader  string
 	RetryAfterHeader string
+	Sent             int
+	Dropped          int
 	Err              error
 }
 
@@ -77,16 +79,51 @@ func NewHTTPTransport(dsn DSN, timeout time.Duration, clk Clock) *HTTPTransport 
 	}
 }
 
-// Send encodes events into a gzip-compressed envelope and POSTs it to Vigia.
+type encodedEnvelope struct {
+	body  []byte
+	count int
+}
+
+// Send encodes events into one or more gzip-compressed envelopes (each <= 900 KiB
+// uncompressed so large batches are split rather than silently truncated — CTO #84)
+// and POSTs them to Vigia. Events that individually exceed the envelope limit or
+// cannot be marshaled are reported in SendResult.Dropped.
 func (t *HTTPTransport) Send(ctx context.Context, events []*Event) SendResult {
 	if len(events) == 0 {
 		return SendResult{StatusCode: http.StatusOK}
 	}
-	body, err := encodeEnvelopeGzip(t.dsn, events, t.clk.Now())
+	envelopes, dropped, err := buildEnvelopesGzip(t.dsn, events, t.clk.Now())
 	if err != nil {
-		return SendResult{Err: fmt.Errorf("vigia: encode envelope: %w", err)}
+		return SendResult{
+			Dropped: len(events),
+			Err:     fmt.Errorf("vigia: encode envelope: %w", err),
+		}
+	}
+	if len(envelopes) == 0 {
+		return SendResult{
+			Dropped: dropped,
+			Err:     fmt.Errorf("vigia: %d event(s) exceeded %d-byte envelope limit or could not be encoded", dropped, maxEnvelopeRawBytes),
+		}
 	}
 
+	sent := 0
+	var lastRes SendResult
+	for _, env := range envelopes {
+		res := t.postEnvelope(ctx, env.body)
+		lastRes = res
+		if res.Err != nil {
+			res.Sent = sent
+			res.Dropped = dropped
+			return res
+		}
+		sent += env.count
+	}
+	lastRes.Sent = sent
+	lastRes.Dropped = dropped
+	return lastRes
+}
+
+func (t *HTTPTransport) postEnvelope(ctx context.Context, body []byte) SendResult {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.dsn.EnvelopeURL(), bytes.NewReader(body))
 	if err != nil {
 		return SendResult{Err: fmt.Errorf("vigia: build request: %w", err)}
@@ -143,27 +180,34 @@ type itemHeader struct {
 	Length      int    `json:"length"`
 }
 
-func encodeEnvelopeGzip(_ DSN, events []*Event, now time.Time) ([]byte, error) {
-	var raw bytes.Buffer
-	hdr := envelopeHeader{
-		SentAt: now.UTC().Format(time.RFC3339Nano),
-		SDK:    &SDKInfo{Name: SDKName, Version: SDKVersion},
-	}
-	if len(events) == 1 && events[0].EventID != "" {
-		hdr.EventID = events[0].EventID
-	}
-	hdrBytes, err := json.Marshal(hdr)
-	if err != nil {
-		return nil, err
-	}
-	raw.Write(hdrBytes)
-	raw.WriteByte('\n')
+func buildEnvelopesGzip(_ DSN, events []*Event, now time.Time) ([]encodedEnvelope, int, error) {
+	sentAt := now.UTC().Format(time.RFC3339Nano)
+	sdk := &SDKInfo{Name: SDKName, Version: SDKVersion}
 
-	included := 0
+	type serializedItem struct {
+		eventID string
+		itemHdr []byte
+		payload []byte
+		size    int
+	}
+
+	var (
+		items   []serializedItem
+		dropped int
+	)
 	for _, ev := range events {
-		payload, err := json.Marshal(ev)
-		if err != nil {
+		if ev == nil {
+			dropped++
 			continue
+		}
+		payload := ev.encodedPayload
+		if len(payload) == 0 {
+			var err error
+			payload, err = json.Marshal(ev)
+			if err != nil {
+				dropped++
+				continue
+			}
 		}
 		ihBytes, err := json.Marshal(itemHeader{
 			Type:        "event",
@@ -171,30 +215,88 @@ func encodeEnvelopeGzip(_ DSN, events []*Event, now time.Time) ([]byte, error) {
 			Length:      len(payload),
 		})
 		if err != nil {
+			dropped++
 			continue
 		}
-		needed := len(ihBytes) + 1 + len(payload) + 1
-		if included > 0 && raw.Len()+needed > maxEnvelopeRawBytes {
-			break
+		itemSize := len(ihBytes) + 1 + len(payload) + 1
+		// Compute worst-case envelope header size (single-item includes event_id).
+		singleHdrBytes, err := json.Marshal(envelopeHeader{EventID: ev.EventID, SentAt: sentAt, SDK: sdk})
+		if err != nil {
+			dropped++
+			continue
 		}
-		raw.Write(ihBytes)
-		raw.WriteByte('\n')
-		raw.Write(payload)
-		raw.WriteByte('\n')
-		included++
-	}
-	if included == 0 {
-		return nil, fmt.Errorf("no serializable events in batch")
+		if len(singleHdrBytes)+1+itemSize > maxEnvelopeRawBytes {
+			// Single event exceeds 900 KiB limit; account explicitly in DroppedCount (CTO #84).
+			dropped++
+			continue
+		}
+		items = append(items, serializedItem{
+			eventID: ev.EventID,
+			itemHdr: ihBytes,
+			payload: payload,
+			size:    itemSize,
+		})
 	}
 
-	var compressed bytes.Buffer
-	zw := gzip.NewWriter(&compressed)
-	if _, err := zw.Write(raw.Bytes()); err != nil {
-		_ = zw.Close()
-		return nil, err
+	if len(items) == 0 {
+		return nil, dropped, nil
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
+
+	// Partition serialized items into chunks where each uncompressed envelope <= maxEnvelopeRawBytes.
+	var envelopes []encodedEnvelope
+	start := 0
+	for start < len(items) {
+		end := start
+		// Measure header with event_id reserved so single-event envelopes fit safely.
+		hdrBytes, err := json.Marshal(envelopeHeader{EventID: items[start].eventID, SentAt: sentAt, SDK: sdk})
+		if err != nil {
+			return nil, dropped, err
+		}
+		curSize := len(hdrBytes) + 1
+		for end < len(items) {
+			if end > start && curSize+items[end].size > maxEnvelopeRawBytes {
+				break
+			}
+			curSize += items[end].size
+			end++
+		}
+
+		chunk := items[start:end]
+		hdr := envelopeHeader{SentAt: sentAt, SDK: sdk}
+		if len(chunk) == 1 && chunk[0].eventID != "" {
+			hdr.EventID = chunk[0].eventID
+		}
+		actualHdr, err := json.Marshal(hdr)
+		if err != nil {
+			return nil, dropped, err
+		}
+
+		var raw bytes.Buffer
+		raw.Grow(curSize)
+		raw.Write(actualHdr)
+		raw.WriteByte('\n')
+		for _, it := range chunk {
+			raw.Write(it.itemHdr)
+			raw.WriteByte('\n')
+			raw.Write(it.payload)
+			raw.WriteByte('\n')
+		}
+
+		var compressed bytes.Buffer
+		zw := gzip.NewWriter(&compressed)
+		if _, err := zw.Write(raw.Bytes()); err != nil {
+			_ = zw.Close()
+			return nil, dropped, err
+		}
+		if err := zw.Close(); err != nil {
+			return nil, dropped, err
+		}
+		envelopes = append(envelopes, encodedEnvelope{
+			body:  compressed.Bytes(),
+			count: len(chunk),
+		})
+		start = end
 	}
-	return compressed.Bytes(), nil
+
+	return envelopes, dropped, nil
 }

@@ -30,23 +30,24 @@ const (
 
 // Event is the canonical error or message payload encoded into a Vigia envelope.
 type Event struct {
-	EventID     string            `json:"event_id"`
-	Timestamp   string            `json:"timestamp"`
-	Platform    string            `json:"platform"`
-	Level       Level             `json:"level"`
-	Environment string            `json:"environment,omitempty"`
-	Release     string            `json:"release,omitempty"`
-	ServerName  string            `json:"server_name,omitempty"`
-	Message     string            `json:"message,omitempty"`
-	LogEntry    *LogEntry         `json:"logentry,omitempty"`
-	Exception   *ExceptionGroup   `json:"exception,omitempty"`
-	Tags        map[string]string `json:"tags,omitempty"`
-	Extra       map[string]any    `json:"extra,omitempty"`
-	User        *User             `json:"user,omitempty"`
-	Request     *RequestInfo      `json:"request,omitempty"`
-	Breadcrumbs *BreadcrumbGroup  `json:"breadcrumbs,omitempty"`
-	Fingerprint []string          `json:"fingerprint,omitempty"`
-	SDK         *SDKInfo          `json:"sdk,omitempty"`
+	EventID        string            `json:"event_id"`
+	Timestamp      string            `json:"timestamp"`
+	Platform       string            `json:"platform"`
+	Level          Level             `json:"level"`
+	Environment    string            `json:"environment,omitempty"`
+	Release        string            `json:"release,omitempty"`
+	ServerName     string            `json:"server_name,omitempty"`
+	Message        string            `json:"message,omitempty"`
+	LogEntry       *LogEntry         `json:"logentry,omitempty"`
+	Exception      *ExceptionGroup   `json:"exception,omitempty"`
+	Tags           map[string]string `json:"tags,omitempty"`
+	Extra          map[string]any    `json:"extra,omitempty"`
+	User           *User             `json:"user,omitempty"`
+	Request        *RequestInfo      `json:"request,omitempty"`
+	Breadcrumbs    *BreadcrumbGroup  `json:"breadcrumbs,omitempty"`
+	Fingerprint    []string          `json:"fingerprint,omitempty"`
+	SDK            *SDKInfo          `json:"sdk,omitempty"`
+	encodedPayload []byte            // Frozen JSON bytes captured on caller goroutine (CTO #82).
 }
 
 // SDKInfo identifies the SDK producing the event.

@@ -52,6 +52,11 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+      - name: golangci-lint (sdks/go)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: sdks/go
 
   test:
     name: test (-race)
@@ -73,6 +78,26 @@ jobs:
           go test -race -count=1 ./...
       - name: cobertura
         run: go tool cover -func=coverage.out | tail -1
+
+  sdk-go-compat:
+    name: sdk-go (Go 1.24 compat, -race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdks/go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+          cache-dependency-path: sdks/go/go.mod
+      - name: go vet & test -race (Go 1.24)
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
 
   integration:
     name: integration (testcontainers, -race)
@@ -103,6 +128,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: govulncheck (sdks/go)
+        working-directory: sdks/go
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       # Binário oficial em container: a gitleaks-action exige licença em contas de organização.
       - name: gitleaks
