@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -380,7 +381,24 @@ func appendEventTx(
 	return err
 }
 
-func (s *Service) writeAuditTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, actor organizations.Actor, action, resourceID string, meta map[string]any) error {
+func (s *Service) authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) error {
+	if s.authz == nil {
+		return nil
+	}
+	_, err := s.authz.Authorize(ctx, tenantID, actor, perm)
+	switch {
+	case errors.Is(err, organizations.ErrForbidden):
+		return ErrForbidden
+	case errors.Is(err, organizations.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, organizations.ErrMFASetupRequired):
+		return ErrMFARequired
+	default:
+		return err
+	}
+}
+
+func (s *Service) writeAuditTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, actor organizations.Actor, action, resourceType, resourceID string, meta map[string]any) error {
 	aid, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -402,17 +420,15 @@ func (s *Service) writeAuditTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, 
 		INSERT INTO audit_logs (
 			id, organization_id, actor_type, actor_id, action,
 			resource_type, resource_id, result, ip_prefix, user_agent, request_id, changes
-		) VALUES ($1, $2, 'user', $3, $4, 'incident', $5, 'success', $6, $7, $8, $9)
-	`, aid, orgID, actorPtr, action, resourceID, actor.IPPrefix, actor.UserAgent, reqID, metaBytes)
+		) VALUES ($1, $2, 'user', $3, $4, $5, $6, 'success', $7, $8, $9, $10)
+	`, aid, orgID, actorPtr, action, resourceType, resourceID, actor.IPPrefix, actor.UserAgent, reqID, metaBytes)
 	return err
 }
 
 // ListIncidents returns cursor-paginated incidents for an organization.
 func (s *Service) ListIncidents(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID, status, severity string, limit int) ([]Incident, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
-			return nil, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -465,10 +481,8 @@ func (s *Service) ListIncidents(ctx context.Context, tenantID database.TenantID,
 
 // GetIncident retrieves a single incident scoped to tenantID.
 func (s *Service) GetIncident(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, incidentID string) (Incident, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
-			return Incident{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return Incident{}, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -501,10 +515,8 @@ func (s *Service) GetIncident(ctx context.Context, tenantID database.TenantID, a
 
 // ListIncidentEvents returns the append-only timeline of an incident.
 func (s *Service) ListIncidentEvents(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, incidentID string) ([]IncidentEvent, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
-			return nil, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -574,10 +586,8 @@ func (s *Service) Resolve(ctx context.Context, tenantID database.TenantID, actor
 }
 
 func (s *Service) transitionStatus(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, incidentID, targetStatus string) (Incident, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return Incident{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return Incident{}, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -627,7 +637,7 @@ func (s *Service) transitionStatus(ctx context.Context, tenantID database.Tenant
 		if eErr := appendEventTx(ctx, tx, orgUUID, incUUID, evType, actorPtr, "", map[string]any{"from_status": curStatus, "to_status": targetStatus}); eErr != nil {
 			return eErr
 		}
-		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, auditAction, incUUID.String(), map[string]any{"from_status": curStatus, "to_status": targetStatus}); aErr != nil {
+		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, auditAction, "incident", incUUID.String(), map[string]any{"from_status": curStatus, "to_status": targetStatus}); aErr != nil {
 			return aErr
 		}
 		updated = inc
@@ -642,10 +652,8 @@ func (s *Service) transitionStatus(ctx context.Context, tenantID database.Tenant
 
 // Assign assigns (or unassigns when assigneeID == "") an incident to an org member.
 func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, incidentID, assigneeID string) (Incident, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return Incident{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return Incident{}, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -694,7 +702,7 @@ func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor 
 		if eErr := appendEventTx(ctx, tx, orgUUID, incUUID, EventAssigned, actorPtr, "", map[string]any{"assigned_to": assigneeID}); eErr != nil {
 			return eErr
 		}
-		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, "incident.assigned", incUUID.String(), map[string]any{"assigned_to": assigneeID}); aErr != nil {
+		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, "incident.assigned", "incident", incUUID.String(), map[string]any{"assigned_to": assigneeID}); aErr != nil {
 			return aErr
 		}
 		updated = inc
@@ -709,10 +717,8 @@ func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor 
 
 // AddNote appends a redacted operator note to the incident timeline.
 func (s *Service) AddNote(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, incidentID, body string) (IncidentEvent, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return IncidentEvent{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return IncidentEvent{}, err
 	}
 	cleanBody := strings.TrimSpace(redaction.ScrubString(body))
 	if cleanBody == "" || len(cleanBody) > 4000 {
@@ -772,10 +778,8 @@ func (s *Service) AddNote(ctx context.Context, tenantID database.TenantID, actor
 
 // LinkIssue links a Phase 2 error issue in the same organization to an incident.
 func (s *Service) LinkIssue(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, incidentID, issueID string) (Incident, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return Incident{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return Incident{}, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -818,7 +822,7 @@ func (s *Service) LinkIssue(ctx context.Context, tenantID database.TenantID, act
 		if eErr := appendEventTx(ctx, tx, orgUUID, incUUID, EventIssueLinked, actorPtr, "", map[string]any{"issue_id": issUUID.String()}); eErr != nil {
 			return eErr
 		}
-		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, "incident.issue_linked", incUUID.String(), map[string]any{"issue_id": issUUID.String()}); aErr != nil {
+		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, "incident.issue_linked", "incident", incUUID.String(), map[string]any{"issue_id": issUUID.String()}); aErr != nil {
 			return aErr
 		}
 		updated = inc
@@ -833,13 +837,11 @@ func (s *Service) LinkIssue(ctx context.Context, tenantID database.TenantID, act
 
 // CreateSilence creates a scoped alert silence.
 func (s *Service) CreateSilence(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID, envID, ruleID *string, matchLabels map[string]string, reason string, startsAt, endsAt time.Time) (Silence, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return Silence{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return Silence{}, err
 	}
 	reason = strings.TrimSpace(redaction.ScrubString(reason))
-	if reason == "" || len(reason) > 512 || !endsAt.After(startsAt) {
+	if reason == "" || utf8.RuneCountInString(reason) > 512 || !endsAt.After(startsAt) {
 		return Silence{}, fmt.Errorf("%w: valid reason and ends_at > starts_at are required", ErrInvalidInput)
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
@@ -877,6 +879,9 @@ func (s *Service) CreateSilence(ctx context.Context, tenantID database.TenantID,
 
 	var out Silence
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		if qErr := checkScopeTx(ctx, tx, orgUUID, projUUID, envUUID, ruleUUID); qErr != nil {
+			return qErr
+		}
 		var createdAt time.Time
 		if qErr := tx.QueryRow(ctx, `
 			INSERT INTO silences (id, organization_id, project_id, environment_id, alert_rule_id, match_labels, reason, starts_at, ends_at, created_by)
@@ -901,17 +906,18 @@ func (s *Service) CreateSilence(ctx context.Context, tenantID database.TenantID,
 			as := actorPtr.String()
 			out.CreatedBy = &as
 		}
-		return nil
+		return s.writeAuditTx(ctx, tx, orgUUID, actor, "silence.created", "silence", out.ID, map[string]any{
+			"project_id": projUUID, "environment_id": envUUID, "alert_rule_id": ruleUUID, "match_labels": matchLabels,
+			"reason": reason, "starts_at": out.StartsAt, "ends_at": out.EndsAt,
+		})
 	})
 	return out, err
 }
 
 // ListSilences lists silences for an organization.
 func (s *Service) ListSilences(ctx context.Context, tenantID database.TenantID, actor organizations.Actor) ([]Silence, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
-			return nil, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -959,10 +965,8 @@ func (s *Service) ListSilences(ctx context.Context, tenantID database.TenantID, 
 
 // CancelSilence cancels an active silence.
 func (s *Service) CancelSilence(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, silenceID string) error {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -983,20 +987,18 @@ func (s *Service) CancelSilence(ctx context.Context, tenantID database.TenantID,
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		return nil
+		return s.writeAuditTx(ctx, tx, orgUUID, actor, "silence.cancelled", "silence", sUUID.String(), nil)
 	})
 }
 
 // CreateMaintenanceWindow creates a scoped maintenance window.
 func (s *Service) CreateMaintenanceWindow(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID, envID *string, title, description string, startsAt, endsAt time.Time) (MaintenanceWindow, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return MaintenanceWindow{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return MaintenanceWindow{}, err
 	}
 	title = strings.TrimSpace(redaction.ScrubString(title))
 	description = strings.TrimSpace(redaction.ScrubString(description))
-	if title == "" || len(title) > 160 || !endsAt.After(startsAt) {
+	if title == "" || utf8.RuneCountInString(title) > 160 || !endsAt.After(startsAt) {
 		return MaintenanceWindow{}, fmt.Errorf("%w: valid title and ends_at > starts_at are required", ErrInvalidInput)
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
@@ -1023,6 +1025,9 @@ func (s *Service) CreateMaintenanceWindow(ctx context.Context, tenantID database
 
 	var out MaintenanceWindow
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		if qErr := checkScopeTx(ctx, tx, orgUUID, projUUID, envUUID, nil); qErr != nil {
+			return qErr
+		}
 		var createdAt time.Time
 		if qErr := tx.QueryRow(ctx, `
 			INSERT INTO maintenance_windows (id, organization_id, project_id, environment_id, title, description, starts_at, ends_at, created_by)
@@ -1043,17 +1048,17 @@ func (s *Service) CreateMaintenanceWindow(ctx context.Context, tenantID database
 			CreatedBy:      uuidToStrPtr(actorPtr),
 			CreatedAt:      createdAt.UTC(),
 		}
-		return nil
+		return s.writeAuditTx(ctx, tx, orgUUID, actor, "maintenance_window.created", "maintenance_window", out.ID, map[string]any{
+			"project_id": projUUID, "environment_id": envUUID, "title": title, "starts_at": out.StartsAt, "ends_at": out.EndsAt,
+		})
 	})
 	return out, err
 }
 
 // ListMaintenanceWindows lists maintenance windows for an organization.
 func (s *Service) ListMaintenanceWindows(ctx context.Context, tenantID database.TenantID, actor organizations.Actor) ([]MaintenanceWindow, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
-			return nil, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -1097,10 +1102,8 @@ func (s *Service) ListMaintenanceWindows(ctx context.Context, tenantID database.
 
 // CancelMaintenanceWindow cancels an active maintenance window.
 func (s *Service) CancelMaintenanceWindow(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, windowID string) error {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
+		return err
 	}
 	orgUUID, err := uuid.Parse(tenantID.String())
 	if err != nil {
@@ -1121,7 +1124,7 @@ func (s *Service) CancelMaintenanceWindow(ctx context.Context, tenantID database
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		return nil
+		return s.writeAuditTx(ctx, tx, orgUUID, actor, "maintenance_window.cancelled", "maintenance_window", wUUID.String(), nil)
 	})
 }
 
@@ -1191,4 +1194,24 @@ func uuidToStrPtr(u *uuid.UUID) *string {
 	}
 	s := u.String()
 	return &s
+}
+
+// checkScopeTx makes sure that a silence or a window covers something that
+// exists in the organization, with an environment of the same project.
+func checkScopeTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, projectID, envID, ruleID *uuid.UUID) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, `
+		SELECT ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM projects WHERE organization_id = $1 AND id = $2))
+		   AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM environments
+				WHERE organization_id = $1 AND id = $3 AND ($2::uuid IS NULL OR project_id = $2)))
+		   AND ($4::uuid IS NULL
+				OR EXISTS (SELECT 1 FROM alert_rules WHERE organization_id = $1 AND id = $4)
+				OR EXISTS (SELECT 1 FROM metric_alert_rules WHERE organization_id = $1 AND id = $4))
+	`, orgID, projectID, envID, ruleID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: the project, environment or alert rule does not exist", ErrInvalidInput)
+	}
+	return nil
 }

@@ -175,7 +175,7 @@ func (h *Handler) ListNotificationDestinations(w http.ResponseWriter, r *http.Re
 
 // CreateEmailNotificationDestination handles POST /api/v1/organizations/{orgId}/notification-destinations/email.
 func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, _ api.CreateEmailNotificationDestinationParams) {
-	_, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
+	actor, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
 	if !ok {
 		return
 	}
@@ -231,7 +231,10 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 			Status:          "active",
 			CreatedAt:       pgtype.Timestamptz{Time: now, Valid: true},
 		})
-		return cErr
+		if cErr != nil {
+			return cErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destUUID.String(), map[string]any{"channel": "email", "name": destName})
 	})
 	if errors.Is(err, ErrTargetLimit) {
 		writeTargetLimit(w, r)
@@ -246,7 +249,7 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 
 // DeleteNotificationDestination handles DELETE /api/v1/organizations/{orgId}/notification-destinations/{destinationId}.
 func (h *Handler) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, destinationId api.DestinationIDPath, _ api.DeleteNotificationDestinationParams) {
-	_, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
+	actor, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
 	if !ok {
 		return
 	}
@@ -261,7 +264,10 @@ func (h *Handler) DeleteNotificationDestination(w http.ResponseWriter, r *http.R
 			ID:             destUUID,
 			OwnerUserID:    userUUID,
 		})
-		return dErr
+		if dErr != nil {
+			return dErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.deleted", destUUID.String(), nil)
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -710,7 +716,7 @@ func (h *Handler) ListOrganizationNotifications(w http.ResponseWriter, r *http.R
 func (h *Handler) authOrg(w http.ResponseWriter, r *http.Request, orgID string, perm organizations.Permission) (organizations.Actor, database.TenantID, pgtype.UUID, pgtype.UUID, bool) {
 	actor, ok := organizations.ActorFromRequest(r, h.trustedProxies)
 	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
 		return organizations.Actor{}, database.TenantID{}, pgtype.UUID{}, pgtype.UUID{}, false
 	}
 	tid, err := database.ParseTenantID(orgID)

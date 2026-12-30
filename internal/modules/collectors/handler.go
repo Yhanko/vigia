@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
@@ -51,27 +50,7 @@ func (h *Handler) Mount(v1 chi.Router) {
 }
 
 func (h *Handler) actorAndTenant(w http.ResponseWriter, r *http.Request) (organizations.Actor, database.TenantID, bool) {
-	active, ok := identity.ActiveSessionFromContext(r.Context())
-	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
-		return organizations.Actor{}, database.TenantID{}, false
-	}
-	tid, err := database.ParseTenantID(chi.URLParam(r, "orgId"))
-	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid organization ID.")
-		return organizations.Actor{}, database.TenantID{}, false
-	}
-	ipStr := httpserver.ClientIP(r, h.trustedProxies)
-	uaStr := r.UserAgent()
-	return organizations.Actor{
-		UserID:     active.UserID,
-		Email:      active.UserEmail,
-		MFAEnabled: active.UserMFAEnabled,
-		LastAuthAt: active.LastAuthAt,
-		RequestID:  httpserver.RequestIDFromContext(r.Context()),
-		IPPrefix:   &ipStr,
-		UserAgent:  &uaStr,
-	}, tid, true
+	return organizations.ActorAndTenant(w, r, chi.URLParam(r, "orgId"), h.trustedProxies)
 }
 
 func (h *Handler) checkTestRunRateLimit(w http.ResponseWriter, r *http.Request, orgID string) bool {

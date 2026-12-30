@@ -31,7 +31,7 @@ func (a webhookOperatorAdapter) VerifyChallenge(ctx context.Context, cfg notific
 	return a.sender.VerifyChallenge(ctx, webhook.DestConfig{
 		URL:            cfg.URL,
 		SigningKey:     cfg.SigningKey,
-		PrevSigningKey: cfg.PrevSigningKey,
+		PrevSigningKey: cfg.PrevSigningKey, PrevKeyExpiresAt: cfg.PrevKeyExpiresAt,
 	})
 }
 

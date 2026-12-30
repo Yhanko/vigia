@@ -48,6 +48,7 @@ const (
 var (
 	ErrInvalidInput = errors.New("incidents: invalid input")
 	ErrForbidden    = errors.New("incidents: forbidden")
+	ErrMFARequired  = errors.New("incidents: mfa setup required")
 	ErrNotFound     = errors.New("incidents: not found")
 	ErrInvalidState = errors.New("incidents: invalid state transition")
 )

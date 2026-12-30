@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/clock"
@@ -105,15 +104,9 @@ func (h *Phase10Handler) handleCreateTeams(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Request, ch port.Channel, providerName string) {
-	actor, tid, ok := h.actorAndTenant(w, r)
+	actor, tid, ok := authorizeOrg(w, r, h.authz, h.trustedProxies, organizations.PermProjectUpdate)
 	if !ok {
 		return
-	}
-	if h.authz != nil {
-		if _, err := h.authz.Authorize(r.Context(), tid, actor, organizations.PermProjectUpdate); err != nil {
-			httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "Insufficient permission to manage notification destinations.")
-			return
-		}
 	}
 
 	var req struct {
@@ -178,7 +171,10 @@ func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Reque
 				config_encrypted, status
 			) VALUES ($1, $2, $3, $4, $5, $6, 'active')
 		`, destID, orgUUID, ownerPtr, string(ch), label, enc)
-		return qErr
+		if qErr != nil {
+			return qErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destID.String(), map[string]any{"channel": string(ch), "name": label})
 	})
 	if err != nil {
 		h.logger.Error("create native integration destination failed", "channel", string(ch), "error", err)
@@ -198,15 +194,9 @@ func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *Phase10Handler) handleTestIntegration(w http.ResponseWriter, r *http.Request) {
-	actor, tid, ok := h.actorAndTenant(w, r)
+	_, tid, ok := authorizeOrg(w, r, h.authz, h.trustedProxies, organizations.PermProjectUpdate)
 	if !ok {
 		return
-	}
-	if h.authz != nil {
-		if _, err := h.authz.Authorize(r.Context(), tid, actor, organizations.PermProjectUpdate); err != nil {
-			httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "Insufficient permission.")
-			return
-		}
 	}
 	destID, err := uuid.Parse(chi.URLParam(r, "destId"))
 	if err != nil {
@@ -282,28 +272,4 @@ func (h *Phase10Handler) handleTestIntegration(w http.ResponseWriter, r *http.Re
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"delivered": true})
-}
-
-func (h *Phase10Handler) actorAndTenant(w http.ResponseWriter, r *http.Request) (organizations.Actor, database.TenantID, bool) {
-	active, ok := identity.ActiveSessionFromContext(r.Context())
-	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
-		return organizations.Actor{}, database.TenantID{}, false
-	}
-	tid, err := database.ParseTenantID(chi.URLParam(r, "orgId"))
-	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid organization ID.")
-		return organizations.Actor{}, database.TenantID{}, false
-	}
-	ipStr := httpserver.ClientIP(r, h.trustedProxies)
-	uaStr := r.UserAgent()
-	return organizations.Actor{
-		UserID:     active.UserID,
-		Email:      active.UserEmail,
-		MFAEnabled: active.UserMFAEnabled,
-		LastAuthAt: active.LastAuthAt,
-		RequestID:  httpserver.RequestIDFromContext(r.Context()),
-		IPPrefix:   &ipStr,
-		UserAgent:  &uaStr,
-	}, tid, true
 }

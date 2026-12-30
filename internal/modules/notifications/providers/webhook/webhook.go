@@ -44,6 +44,17 @@ type DestConfig struct {
 	URL            string `json:"url"`
 	SigningKey     string `json:"signing_key"`
 	PrevSigningKey string `json:"prev_signing_key,omitempty"`
+	// PrevKeyExpiresAt is when the previous key stops signing.
+	PrevKeyExpiresAt time.Time `json:"prev_key_expires_at,omitzero"`
+}
+
+// previousKey returns the previous key while it is valid. One without a date
+// is not: it would sign forever.
+func (c DestConfig) previousKey(now time.Time) string {
+	if now.Before(c.PrevKeyExpiresAt) {
+		return c.PrevSigningKey
+	}
+	return ""
 }
 
 // Sender sends signed JSON alert webhooks strictly through ssrf.Client.
@@ -159,7 +170,7 @@ func (s *Sender) VerifyChallenge(ctx context.Context, cfg DestConfig) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(HeaderEventID, eventID)
 	req.Header.Set(HeaderTimestamp, ts)
-	req.Header.Set(HeaderSignature, FormatSignatureHeader(cfg.SigningKey, cfg.PrevSigningKey, ts, body))
+	req.Header.Set(HeaderSignature, FormatSignatureHeader(cfg.SigningKey, cfg.previousKey(s.clk.Now()), ts, body))
 
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -224,7 +235,7 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(HeaderEventID, eventID)
 	req.Header.Set(HeaderTimestamp, ts)
-	req.Header.Set(HeaderSignature, FormatSignatureHeader(cfg.SigningKey, cfg.PrevSigningKey, ts, body))
+	req.Header.Set(HeaderSignature, FormatSignatureHeader(cfg.SigningKey, cfg.previousKey(s.clk.Now()), ts, body))
 
 	resp, err := s.client.Do(req)
 	if err != nil {

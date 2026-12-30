@@ -113,7 +113,7 @@ func TestWebhookSender_SignVerifyRotateAndSSRF(t *testing.T) {
 		testClient, _ := ssrf.NewClientForTests(ssrf.Options{Timeout: 5 * time.Second}, ssrf.TestOptions{AllowLoopback: true, AllowAnyPort: true})
 		sender, _ := New(testClient, fakeClk)
 
-		cfgJSON, _ := json.Marshal(DestConfig{URL: srv.URL, SigningKey: newSecret, PrevSigningKey: oldSecret})
+		cfgJSON, _ := json.Marshal(DestConfig{URL: srv.URL, SigningKey: newSecret, PrevSigningKey: oldSecret, PrevKeyExpiresAt: now.Add(time.Hour)})
 		dest := port.Destination{Channel: port.ChannelWebhook, Address: string(cfgJSON)}
 		msg := port.OutboundMessage{
 			IdempotencyKey: "evt-123",

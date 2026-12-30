@@ -40,7 +40,7 @@ type testWebhookOp struct {
 
 func (o testWebhookOp) GenerateSecret() (string, error) { return webhook.GenerateSigningSecret() }
 func (o testWebhookOp) VerifyChallenge(ctx context.Context, cfg notifications.WebhookConfig) error {
-	return o.s.VerifyChallenge(ctx, webhook.DestConfig{URL: cfg.URL, SigningKey: cfg.SigningKey, PrevSigningKey: cfg.PrevSigningKey})
+	return o.s.VerifyChallenge(ctx, webhook.DestConfig{URL: cfg.URL, SigningKey: cfg.SigningKey, PrevSigningKey: cfg.PrevSigningKey, PrevKeyExpiresAt: cfg.PrevKeyExpiresAt})
 }
 func (o testWebhookOp) SendTest(ctx context.Context, dest port.Destination, msg port.OutboundMessage) (port.SendResult, error) {
 	return o.s.Send(ctx, dest, msg)
@@ -174,9 +174,10 @@ func TestPhase5_WebhooksAndWebPush_Integration(t *testing.T) {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			ctx := identity.WithActiveSession(req.Context(), identity.ActiveSession{
-				ID:        uuid.NewString(),
-				UserID:    userA,
-				UserEmail: "p5@example.ao",
+				ID:         uuid.NewString(),
+				UserID:     userA,
+				UserEmail:  "p5@example.ao",
+				LastAuthAt: time.Now(),
 			})
 			next.ServeHTTP(w, req.WithContext(ctx))
 		})

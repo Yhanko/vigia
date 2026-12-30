@@ -56,6 +56,37 @@ func ActorFromRequest(r *http.Request, trustedProxies []netip.Prefix) (Actor, bo
 	}, true
 }
 
+// ActorAndTenant returns who makes the request and the organization named by
+// orgID. When it cannot, it has already answered.
+func ActorAndTenant(w http.ResponseWriter, r *http.Request, orgID string, trustedProxies []netip.Prefix) (Actor, database.TenantID, bool) {
+	actor, ok := ActorFromRequest(r, trustedProxies)
+	if !ok {
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
+		return Actor{}, database.TenantID{}, false
+	}
+	tid, err := database.ParseTenantID(orgID)
+	if err != nil {
+		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid organization ID.")
+		return Actor{}, database.TenantID{}, false
+	}
+	return actor, tid, true
+}
+
+// WriteAuthorizeError answers when Authorize refuses. Who is not a member gets
+// 404: the organization may not exist (ADR-008).
+func WriteAuthorizeError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "The requested resource was not found.")
+	case errors.Is(err, ErrMFASetupRequired):
+		httpserver.WriteError(w, r, http.StatusForbidden, "MFA_SETUP_REQUIRED", "Multi-factor authentication setup is required for privileged roles.")
+	case errors.Is(err, ErrForbidden):
+		httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "You do not have permission to perform this action.")
+	default:
+		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "An internal error occurred.")
+	}
+}
+
 func (h *Handler) ListOrganizations(w http.ResponseWriter, r *http.Request) {
 	actor, ok := ActorFromRequest(r, h.trustedProxies)
 	if !ok {

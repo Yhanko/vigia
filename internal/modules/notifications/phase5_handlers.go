@@ -34,6 +34,10 @@ const (
 	webhookVerifyRateLimit = 10 // max verify/test calls per destination per minute
 	webhookTestRateLimit   = 10
 	webhookRateLimitWindow = time.Minute
+
+	// PreviousSecretLifetime is how long the previous secret of a webhook signs
+	// next to the new one, so that the receiver can change it without failures.
+	PreviousSecretLifetime = 24 * time.Hour
 )
 
 // WebhookConfig mirrors the encrypted JSON stored for webhook destinations.
@@ -41,6 +45,8 @@ type WebhookConfig struct {
 	URL            string `json:"url"`
 	SigningKey     string `json:"signing_key"`
 	PrevSigningKey string `json:"prev_signing_key,omitempty"`
+	// PrevKeyExpiresAt is when the previous key stops signing.
+	PrevKeyExpiresAt time.Time `json:"prev_key_expires_at,omitzero"`
 }
 
 // WebPushSubscription mirrors the encrypted JSON stored for Web Push destinations.
@@ -131,30 +137,17 @@ func (h *Phase5Handler) Mount(v1 chi.Router) {
 }
 
 func (h *Phase5Handler) actorAndTenant(w http.ResponseWriter, r *http.Request, perm organizations.Permission) (organizations.Actor, database.TenantID, bool) {
-	active, ok := identity.ActiveSessionFromContext(r.Context())
+	return authorizeOrg(w, r, h.authz, h.trustedProxies, perm)
+}
+
+func authorizeOrg(w http.ResponseWriter, r *http.Request, authz Authorizer, proxies []netip.Prefix, perm organizations.Permission) (organizations.Actor, database.TenantID, bool) {
+	actor, tid, ok := organizations.ActorAndTenant(w, r, chi.URLParam(r, "orgId"), proxies)
 	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
 		return organizations.Actor{}, database.TenantID{}, false
 	}
-	tid, err := database.ParseTenantID(chi.URLParam(r, "orgId"))
-	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid organization ID.")
-		return organizations.Actor{}, database.TenantID{}, false
-	}
-	ipStr := httpserver.ClientIP(r, h.trustedProxies)
-	uaStr := r.UserAgent()
-	actor := organizations.Actor{
-		UserID:     active.UserID,
-		Email:      active.UserEmail,
-		MFAEnabled: active.UserMFAEnabled,
-		LastAuthAt: active.LastAuthAt,
-		RequestID:  httpserver.RequestIDFromContext(r.Context()),
-		IPPrefix:   &ipStr,
-		UserAgent:  &uaStr,
-	}
-	if h.authz != nil {
-		if _, err := h.authz.Authorize(r.Context(), tid, actor, perm); err != nil {
-			httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "Insufficient permissions.")
+	if authz != nil {
+		if _, err := authz.Authorize(r.Context(), tid, actor, perm); err != nil {
+			organizations.WriteAuthorizeError(w, r, err)
 			return organizations.Actor{}, database.TenantID{}, false
 		}
 	}
@@ -246,7 +239,10 @@ func (h *Phase5Handler) handleCreateWebhookDestination(w http.ResponseWriter, r 
 			INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, status)
 			VALUES ($1, $2, $3, 'webhook', $4, $5, 'pending_verification')
 		`, destID, tid.String(), ownerPtr, req.Name, enc)
-		return iErr
+		if iErr != nil {
+			return iErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destID.String(), map[string]any{"channel": "webhook", "name": req.Name})
 	}); err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to persist webhook destination.")
 		return
@@ -263,7 +259,7 @@ func (h *Phase5Handler) handleCreateWebhookDestination(w http.ResponseWriter, r 
 }
 
 func (h *Phase5Handler) handleVerifyWebhookDestination(w http.ResponseWriter, r *http.Request) {
-	_, tid, ok := h.actorAndTenant(w, r, organizations.PermProjectUpdate)
+	actor, tid, ok := h.actorAndTenant(w, r, organizations.PermProjectUpdate)
 	if !ok {
 		return
 	}
@@ -296,12 +292,18 @@ func (h *Phase5Handler) handleVerifyWebhookDestination(w http.ResponseWriter, r 
 	}
 
 	if err := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
-		_, uErr := tx.Exec(r.Context(), `
+		tag, uErr := tx.Exec(r.Context(), `
 			UPDATE notification_destinations
 			SET status = 'active', disabled_reason = NULL, updated_at = now()
 			WHERE organization_id = $1 AND id = $2 AND channel = 'webhook'
 		`, tid.String(), destID)
-		return uErr
+		if uErr != nil {
+			return uErr
+		}
+		if tag.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.verified", destID.String(), map[string]any{"channel": "webhook"})
 	}); err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to activate webhook destination.")
 		return
@@ -359,8 +361,13 @@ func (h *Phase5Handler) handleTestWebhookDestination(w http.ResponseWriter, r *h
 }
 
 func (h *Phase5Handler) handleRotateWebhookSecret(w http.ResponseWriter, r *http.Request) {
-	_, tid, ok := h.actorAndTenant(w, r, organizations.PermProjectUpdate)
+	actor, tid, ok := h.actorAndTenant(w, r, organizations.PermProjectUpdate)
 	if !ok {
+		return
+	}
+	now := h.clk.Now().UTC()
+	if actor.LastAuthAt.IsZero() || now.Sub(actor.LastAuthAt) > organizations.ReauthWindow {
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "REAUTH_REQUIRED", "Recent authentication is required for this operation.")
 		return
 	}
 	if h.webhookOp == nil {
@@ -372,72 +379,75 @@ func (h *Phase5Handler) handleRotateWebhookSecret(w http.ResponseWriter, r *http
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid destinationId.")
 		return
 	}
-	cfg, found, err := h.loadWebhookConfig(r.Context(), tid, destID)
-	if err != nil {
-		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load webhook destination.")
-		return
-	}
-	if !found {
-		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Webhook destination not found.")
-		return
-	}
-
 	newSecret, err := h.webhookOp.GenerateSecret()
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to generate new signing secret.")
 		return
 	}
-	updatedCfg := WebhookConfig{
-		URL:            cfg.URL,
-		SigningKey:     newSecret,
-		PrevSigningKey: cfg.SigningKey,
-	}
-	cfgBytes, _ := json.Marshal(updatedCfg)
-	enc, err := h.cipher.Encrypt(destConfigScope(tid.String(), destID.String()), cfgBytes)
-	if err != nil {
-		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encrypt rotated secret.")
-		return
-	}
-	if err := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
-		_, uErr := tx.Exec(r.Context(), `
+	expires := now.Add(PreviousSecretLifetime)
+	// One transaction with the row locked: of two rotations at once, neither
+	// secret may be lost.
+	err = database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		cfg, err := h.webhookConfigTx(r.Context(), tx, tid, destID, " FOR UPDATE")
+		if err != nil {
+			return err
+		}
+		plain, err := json.Marshal(WebhookConfig{URL: cfg.URL, SigningKey: newSecret, PrevSigningKey: cfg.SigningKey, PrevKeyExpiresAt: expires})
+		if err != nil {
+			return err
+		}
+		enc, err := h.cipher.Encrypt(destConfigScope(tid.String(), destID.String()), plain)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `
 			UPDATE notification_destinations SET config_encrypted = $3, updated_at = now()
 			WHERE organization_id = $1 AND id = $2 AND channel = 'webhook'
-		`, tid.String(), destID, enc)
-		return uErr
-	}); err != nil {
+		`, tid.String(), destID, enc); err != nil {
+			return err
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.secret_rotated", destID.String(),
+			map[string]any{"channel": "webhook", "previous_secret_expires_at": expires})
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Webhook destination not found.")
+		return
+	}
+	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save rotated secret.")
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
-		"id":             destID.String(),
-		"signing_secret": newSecret,
+		"id":                         destID.String(),
+		"signing_secret":             newSecret,
+		"previous_secret_expires_at": expires,
 	})
 }
 
-func (h *Phase5Handler) loadWebhookConfig(ctx context.Context, tid database.TenantID, destID uuid.UUID) (WebhookConfig, bool, error) {
-	var enc []byte
-	err := database.WithTenantTx(ctx, h.pool, tid, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			SELECT config_encrypted
-			FROM notification_destinations
-			WHERE organization_id = $1 AND id = $2 AND channel = 'webhook'
-		`, tid.String(), destID).Scan(&enc)
+func (h *Phase5Handler) loadWebhookConfig(ctx context.Context, tid database.TenantID, destID uuid.UUID) (cfg WebhookConfig, found bool, err error) {
+	err = database.WithTenantTx(ctx, h.pool, tid, func(tx pgx.Tx) (err error) {
+		cfg, err = h.webhookConfigTx(ctx, tx, tid, destID, "")
+		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return WebhookConfig{}, false, nil
 	}
-	if err != nil {
-		return WebhookConfig{}, false, err
+	return cfg, err == nil, err
+}
+
+// webhookConfigTx returns pgx.ErrNoRows when the organization has no such webhook.
+func (h *Phase5Handler) webhookConfigTx(ctx context.Context, tx pgx.Tx, tid database.TenantID, destID uuid.UUID, lock string) (cfg WebhookConfig, err error) {
+	var enc []byte
+	if err := tx.QueryRow(ctx, `
+		SELECT config_encrypted FROM notification_destinations
+		WHERE organization_id = $1 AND id = $2 AND channel = 'webhook'`+lock, tid.String(), destID).Scan(&enc); err != nil {
+		return cfg, err
 	}
 	plain, err := h.cipher.Decrypt(destConfigScope(tid.String(), destID.String()), enc)
 	if err != nil {
-		return WebhookConfig{}, false, err
+		return cfg, err
 	}
-	var cfg WebhookConfig
-	if err := json.Unmarshal(plain, &cfg); err != nil {
-		return WebhookConfig{}, false, err
-	}
-	return cfg, true, nil
+	return cfg, json.Unmarshal(plain, &cfg)
 }
 
 func (h *Phase5Handler) handleGetVAPIDPublicKey(w http.ResponseWriter, r *http.Request) {
@@ -508,7 +518,10 @@ func (h *Phase5Handler) handleCreateWebPushSubscription(w http.ResponseWriter, r
 			INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, status)
 			VALUES ($1, $2, $3, 'webpush', $4, $5, 'active')
 		`, destID, tid.String(), ownerUUID, name, enc)
-		return iErr
+		if iErr != nil {
+			return iErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destID.String(), map[string]any{"channel": "webpush", "name": name})
 	}); err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to store Web Push subscription.")
 		return
@@ -540,8 +553,10 @@ func (h *Phase5Handler) handleDeleteWebPushSubscription(w http.ResponseWriter, r
 		if dErr != nil {
 			return dErr
 		}
-		deleted = tag.RowsAffected() > 0
-		return nil
+		if deleted = tag.RowsAffected() > 0; !deleted {
+			return nil
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.deleted", destID.String(), map[string]any{"channel": "webpush"})
 	})
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to remove Web Push subscription.")

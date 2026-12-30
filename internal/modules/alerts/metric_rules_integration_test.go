@@ -21,7 +21,9 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/database"
 )
 
-type fakeAuthorizer struct{ denied map[organizations.Permission]error }
+type fakeAuthorizer struct {
+	denied map[organizations.Permission]error
+}
 
 func (f fakeAuthorizer) Authorize(_ context.Context, _ database.TenantID, _ organizations.Actor, p organizations.Permission) (string, error) {
 	return "owner", f.denied[p]
