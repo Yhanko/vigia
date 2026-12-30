@@ -66,6 +66,15 @@ O limite eram os lotes da mesma organização, à espera dos locks uns dos outro
 
 **Falta medir:** várias organizações em simultâneo e o VPS de staging.
 
+### 2.3 Separação de processos segundo as medições (§4.4)
+
+| Processo | Estado | Porquê |
+|---|---|---|
+| `worker`, `dispatcher`, `evaluator`, `fetcher` | Separados | Uma fila lenta, um fornecedor em baixo ou um pedido para fora não param os outros; só `dispatcher` e `fetcher` têm saída para a internet |
+| `ingestion` | Continua dentro da `api` | A 1 000 registos/s a `api` usa 25 % de um CPU e 14 MB; quem limita é o disco do PostgreSQL, e isso não melhora com mais um processo |
+
+**Quando separar a `ingestion`:** se, no VPS, o P95 de `/api/v1/*` passar 300 ms durante uma rajada de ingestão, ou a `api` passar 70 % de CPU durante 5 minutos. A mudança é uma segunda instância do mesmo binário atrás do Caddy, com as rotas de ingestão.
+
 ---
 
 ## 3. RPO e RTO por classe de dado (§16.6)
