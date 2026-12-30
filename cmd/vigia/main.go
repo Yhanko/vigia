@@ -64,6 +64,7 @@ Commands:
   worker                         Start the River background worker (ingest, alerts, maintenance + periodic jobs)
   dispatcher                     Start the River notification dispatcher (notifications queue)
   fetcher                        Start the River outbound fetcher (collectors and checks queues)
+  evaluator                      Start the metric alert rule evaluator (ADR-011 / Phase 4)
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
@@ -87,6 +88,8 @@ func main() {
 		err = runRiverRole(jobs.RoleDispatcher, "vigia-dispatcher")
 	case "fetcher":
 		err = runFetcher()
+	case "evaluator":
+		err = runEvaluator()
 	case "migrate":
 		action := "up"
 		if len(os.Args) >= 3 {
@@ -240,6 +243,8 @@ func runAPI() error {
 		metricsHandler    *modmetrics.Handler
 		mountIngestion    func(r chi.Router)
 		mountIntegrations func(r chi.Router)
+		mountV1           func(v1 chi.Router)
+		phase4Shutdown    func()
 		apiAuthMW         func(http.Handler) http.Handler
 		apiIdempotencyMW  func(http.Handler) http.Handler
 		credSvc           *credentials.Service
@@ -584,6 +589,23 @@ func runAPI() error {
 		}
 		apiAuthMW = wrapReadCredentialAuth(apiAuthMW, credSvc, cfg.TrustedProxies)
 
+		// Phase 4: Incidents, silences, maintenance windows, metric rules, and SSE stream (ADR-011).
+		phase4, err := initPhase4API(pool, rdb, orgSvc, alertHandler, credSvc, cfg.TrustedProxies, clk, logger)
+		if err != nil {
+			return err
+		}
+		if phase4 != nil {
+			prevMount := mountIngestion
+			mountIngestion = func(r chi.Router) {
+				if prevMount != nil {
+					prevMount(r)
+				}
+				phase4.mountStream(r)
+			}
+			mountV1 = phase4.mountV1
+			phase4Shutdown = phase4.shutdown
+		}
+
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
 		if err != nil {
 			return err
@@ -655,6 +677,7 @@ func runAPI() error {
 		APIServer:         composedAPI,
 		MountIngestion:    mountIngestion,
 		MountIntegrations: mountIntegrations,
+		MountV1:           mountV1,
 		Metrics:           reg.HTTPMiddleware(),
 	})
 	drain := &httpserver.Drain{}
@@ -693,6 +716,10 @@ func runAPI() error {
 
 	// A second SIGTERM/SIGINT during the drain skips the remaining wait.
 	stop()
+	// ADR-011 §3.4: immediately send `event: reconnect` and close open SSE streams on SIGTERM.
+	if phase4Shutdown != nil {
+		phase4Shutdown()
+	}
 	secondSignal, stopSecond := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSecond()
 	shutdownErr := httpserver.ShutdownPlan{

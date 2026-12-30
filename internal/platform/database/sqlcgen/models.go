@@ -175,6 +175,55 @@ type Environment struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type InAppNotification struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	IncidentID     pgtype.UUID        `json:"incident_id"`
+	EventType      string             `json:"event_type"`
+	Severity       string             `json:"severity"`
+	Title          string             `json:"title"`
+	Body           string             `json:"body"`
+	ResourceUrl    string             `json:"resource_url"`
+	ReadAt         pgtype.Timestamptz `json:"read_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type Incident struct {
+	ID              pgtype.UUID        `json:"id"`
+	OrganizationID  pgtype.UUID        `json:"organization_id"`
+	ProjectID       pgtype.UUID        `json:"project_id"`
+	EnvironmentID   pgtype.UUID        `json:"environment_id"`
+	SourceType      string             `json:"source_type"`
+	SourceID        pgtype.UUID        `json:"source_id"`
+	DedupKey        string             `json:"dedup_key"`
+	Title           string             `json:"title"`
+	Severity        string             `json:"severity"`
+	Status          string             `json:"status"`
+	ReopenPolicy    string             `json:"reopen_policy"`
+	AssignedTo      pgtype.UUID        `json:"assigned_to"`
+	LinkedIssueID   pgtype.UUID        `json:"linked_issue_id"`
+	OpenedAt        pgtype.Timestamptz `json:"opened_at"`
+	AcknowledgedAt  pgtype.Timestamptz `json:"acknowledged_at"`
+	ResolvedAt      pgtype.Timestamptz `json:"resolved_at"`
+	LastOccurredAt  pgtype.Timestamptz `json:"last_occurred_at"`
+	OccurrenceCount int64              `json:"occurrence_count"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type IncidentEvent struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	IncidentID     pgtype.UUID        `json:"incident_id"`
+	EventType      string             `json:"event_type"`
+	ActorUserID    pgtype.UUID        `json:"actor_user_id"`
+	Body           string             `json:"body"`
+	Metadata       []byte             `json:"metadata"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type Invitation struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -235,6 +284,20 @@ type IssueEventID struct {
 	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
 }
 
+type MaintenanceWindow struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EnvironmentID  pgtype.UUID        `json:"environment_id"`
+	Title          string             `json:"title"`
+	Description    string             `json:"description"`
+	StartsAt       pgtype.Timestamptz `json:"starts_at"`
+	EndsAt         pgtype.Timestamptz `json:"ends_at"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CancelledAt    pgtype.Timestamptz `json:"cancelled_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type Membership struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -257,6 +320,43 @@ type Metric struct {
 	Unit           string             `json:"unit"`
 	Labels         []byte             `json:"labels"`
 	SeriesHash     []byte             `json:"series_hash"`
+}
+
+type MetricAlertRule struct {
+	ID                        pgtype.UUID        `json:"id"`
+	OrganizationID            pgtype.UUID        `json:"organization_id"`
+	ProjectID                 pgtype.UUID        `json:"project_id"`
+	EnvironmentID             pgtype.UUID        `json:"environment_id"`
+	Version                   int32              `json:"version"`
+	Name                      string             `json:"name"`
+	QueryDefinition           []byte             `json:"query_definition"`
+	Operator                  string             `json:"operator"`
+	ThresholdValue            float64            `json:"threshold_value"`
+	ForSeconds                int32              `json:"for_seconds"`
+	EvaluationIntervalSeconds int32              `json:"evaluation_interval_seconds"`
+	Severity                  string             `json:"severity"`
+	NoDataBehavior            string             `json:"no_data_behavior"`
+	RepeatIntervalMinutes     int32              `json:"repeat_interval_minutes"`
+	Enabled                   bool               `json:"enabled"`
+	CreatedBy                 pgtype.UUID        `json:"created_by"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MetricAlertState struct {
+	OrganizationID      pgtype.UUID        `json:"organization_id"`
+	AlertRuleID         pgtype.UUID        `json:"alert_rule_id"`
+	ScopeKey            string             `json:"scope_key"`
+	State               string             `json:"state"`
+	PendingSince        pgtype.Timestamptz `json:"pending_since"`
+	FiringSince         pgtype.Timestamptz `json:"firing_since"`
+	ResolvedAt          pgtype.Timestamptz `json:"resolved_at"`
+	LastValue           *float64           `json:"last_value"`
+	LastEvaluatedAt     pgtype.Timestamptz `json:"last_evaluated_at"`
+	LastNotifiedAt      pgtype.Timestamptz `json:"last_notified_at"`
+	LastEvaluationError string             `json:"last_evaluation_error"`
+	ConsecutiveErrors   int32              `json:"consecutive_errors"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 }
 
 type MetricEventID struct {
@@ -478,6 +578,21 @@ type Session struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	MfaPending        bool               `json:"mfa_pending"`
 	MfaFailedAttempts int16              `json:"mfa_failed_attempts"`
+}
+
+type Silence struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EnvironmentID  pgtype.UUID        `json:"environment_id"`
+	AlertRuleID    pgtype.UUID        `json:"alert_rule_id"`
+	MatchLabels    []byte             `json:"match_labels"`
+	Reason         string             `json:"reason"`
+	StartsAt       pgtype.Timestamptz `json:"starts_at"`
+	EndsAt         pgtype.Timestamptz `json:"ends_at"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CancelledAt    pgtype.Timestamptz `json:"cancelled_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type SourcemapArtifact struct {

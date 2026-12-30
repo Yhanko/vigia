@@ -552,6 +552,8 @@ stateDiagram-v2
 | Meta-alerta | Alerta sobre falhas do próprio alert engine |
 | Escalation policies | Fase posterior |
 
+**Consistência eventual do motor de alertas:** o processo `vigia evaluator` avalia regras de métricas periodicamente sobre a tabela agregada `metrics_1m` com lock distribuído por `(rule_id, scope_key)` (Redis `SET NX` + fallback `pg_try_advisory_xact_lock`). Dados atrasados dentro da janela de ingestão e o ciclo de avaliação implicam consistência eventual: a transição `Normal → Pending → Firing → Resolved` reflecte os buckets disponíveis no instante da avaliação, os schedules perdidos são detectados e expostos em `vigia_evaluator_missed_schedules_total`, e falhas consecutivas de avaliação abrem automaticamente um meta-alerta (`source_type=platform`).
+
 ### 7.6 Incidentes
 
 **Lifecycle:** `open → acknowledged → resolved` (reabertura apenas conforme política explícita).

@@ -184,6 +184,25 @@ services:
       - api_key_pepper
       - encryption_key
 
+  evaluator:
+    image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
+    networks: !override
+      - backend
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_URL: https://${VIGIA_DOMAIN:?set VIGIA_DOMAIN}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      EMAIL_PROVIDER: none
+      EMAIL_EVENTS_PROVIDER: none
+      TELEGRAM_PROVIDER: none
+      WHATSAPP_PROVIDER: none
+    secrets: !override
+      - postgres_app_password
+      - redis_password
+      - session_secret
+      - api_key_pepper
+      - encryption_key
+
   web:
     image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia-web:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
     ports: !reset []

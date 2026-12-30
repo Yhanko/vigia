@@ -296,6 +296,54 @@ services:
           cpus: "0.5"
           memory: 192M
 
+  # ─── Evaluator (Metric Alert Engine — README §4.4, §7.5, Phase 4) ────────────
+  evaluator:
+    <<: *hardening
+    image: vigia-api:${VIGIA_VERSION:-dev}
+    command: ["evaluator"]
+    read_only: true
+    user: "65532:65532"
+    environment:
+      APP_ENV: development
+      ADMIN_PORT: "9090"
+      LOG_LEVEL: info
+      GOMEMLIMIT: 150MiB
+      DATABASE_URL: postgresql://vigia_app@db:5432/vigia?sslmode=disable
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_app_password
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      SESSION_SECRET_FILE: /run/secrets/session_secret
+      API_KEY_PEPPER_FILE: /run/secrets/api_key_pepper
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+    secrets:
+      - postgres_app_password
+      - redis_password
+      - session_secret
+      - api_key_pepper
+      - encryption_key
+    networks:
+      - backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/vigia", "healthcheck"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          pids: 256
+          cpus: "0.5"
+          memory: 192M
+
   # ─── PostgreSQL + TimescaleDB ──────────────────────────────────────────────────
   db:
     <<: *hardening
