@@ -72,7 +72,7 @@ func setup(t *testing.T) *env {
 	c, err := testcontainers.Run(ctx, "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94",
 		testcontainers.WithEnv(map[string]string{
 			"POSTGRES_USER": "vigia_admin", "POSTGRES_PASSWORD": "test_admin", "POSTGRES_DB": "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync", "NO_TS_TUNE": "true",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off", "NO_TS_TUNE": "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithWaitStrategyAndDeadline(2*time.Minute,
@@ -359,6 +359,12 @@ func testErasure(t *testing.T, e *env, a, b tenantFixture) {
 			t.Errorf("%v: %v, want ErrInvalidInput", bad, err)
 		}
 	}
+	for i, attrs := range []string{`{"user.email":"Anna@example.com"}`, `{"user":{"email":"anna@example.com"}}`, `{"user.email":"bob@example.com"}`} {
+		for _, f := range []tenantFixture{a, b} {
+			e.exec(t, `INSERT INTO telemetry_events (id, organization_id, project_id, event_id, source, event_type, title, occurred_at, received_at, attributes)
+				VALUES (gen_random_uuid(), $1, $2, $3, 'push', 'deploy', 'x', now(), now(), $4)`, f.org, f.project, fmt.Sprint("ev-", i), attrs)
+		}
+	}
 	req, err := e.svc.RequestErasure(e.ctx, a.tenant, a.owner, a.project.String(), SubjectUserEmail, " anna@example.com ")
 	if err != nil {
 		t.Fatal(err)
@@ -381,10 +387,15 @@ func testErasure(t *testing.T, e *env, a, b tenantFixture) {
 			t.Errorf("logs and spans left = %d, want %d", n, want)
 		}
 	}
+	for org, want := range map[uuid.UUID]int{a.org: 1, b.org: 3} {
+		if n := e.count(t, `SELECT count(*) FROM telemetry_events WHERE organization_id = $1`, org); n != want {
+			t.Errorf("telemetry events left = %d, want %d", n, want)
+		}
+	}
 	if n := e.count(t, `SELECT count(*) FROM issue_events WHERE organization_id = $1`, b.org); n != 3 {
 		t.Errorf("events of the other tenant = %d, want 3", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM data_requests WHERE id = $1 AND status = 'completed' AND affected_events = 6 AND subject_encrypted IS NULL`, req.ID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM data_requests WHERE id = $1 AND status = 'completed' AND affected_events = 8 AND subject_encrypted IS NULL`, req.ID); n != 1 {
 		t.Error("the request must end completed, with the count and without the subject")
 	}
 	list, err := e.svc.List(e.ctx, a.tenant, a.owner)

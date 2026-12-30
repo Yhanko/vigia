@@ -22,6 +22,7 @@ var workerKinds = map[string]bool{
 	"RetentionSweepArgs": true, "FlushUsageArgs": true, "ProcessRequestArgs": true, "CleanupArgs": true,
 	"ScheduleArgs": true, "MonitorRetentionArgs": true,
 	"ProcessLogsArgs": true, "ProcessSpansArgs": true, "TelemetryRetentionArgs": true,
+	"ProcessMetricBatchArgs": true, "ProcessTelemetryEventBatchArgs": true, "TelemetryRetentionSweepArgs": true,
 }
 
 // Declared, but no longer inserted by any process.

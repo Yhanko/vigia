@@ -63,3 +63,12 @@ WHERE i.organization_id = @organization_id AND i.project_id = @project_id
     SELECT 1 FROM issue_events e
     WHERE e.organization_id = i.organization_id AND e.issue_id = i.id
   );
+
+-- name: EraseSubjectTelemetryEvents :execrows
+DELETE FROM telemetry_events
+WHERE organization_id = @organization_id AND project_id = @project_id
+  AND received_at >= @from_time AND received_at < @to_time
+  AND lower(@subject_value::text) IN (
+    lower(attributes ->> @subject_field::text),
+    lower(attributes #>> string_to_array(@subject_field::text, '.'))
+  );

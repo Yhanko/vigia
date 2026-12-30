@@ -59,10 +59,11 @@ func TestQuotasIntegration(t *testing.T) {
 	// Start TimescaleDB.
 	pgContainer, err := testcontainers.Run(ctx, timescaleImage,
 		testcontainers.WithEnv(map[string]string{
-			"POSTGRES_USER":     "vigia_admin",
-			"POSTGRES_PASSWORD": "test_admin_password",
-			"POSTGRES_DB":       "vigia",
-			"NO_TS_TUNE":        "true",
+			"POSTGRES_USER":        "vigia_admin",
+			"POSTGRES_PASSWORD":    "test_admin_password",
+			"POSTGRES_DB":          "vigia",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
+			"NO_TS_TUNE":           "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithWaitStrategy(

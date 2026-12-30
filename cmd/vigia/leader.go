@@ -7,6 +7,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/modules/alerts"
+	"github.com/Yhanko/vigia/internal/modules/collectors"
 	"github.com/Yhanko/vigia/internal/modules/monitors"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 )
@@ -18,6 +19,15 @@ func addRescueOnlyWorkers(workers *river.Workers) {
 	jobs.AddRescueOnly[alerts.AlertNotificationArgs](workers)
 	jobs.AddRescueOnly[fetcherNoopArgs](workers)
 	jobs.AddRescueOnly[monitors.CheckArgs](workers)
+	jobs.AddRescueOnly[collectors.RunCollectorArgs](workers)
+	jobs.AddRescueOnly[collectors.ScheduleDueCollectorsArgs](workers)
+}
+
+// collectorSchedule enqueues, from the worker, the job that the fetcher works to
+// find due collectors: only the leader may have periodic jobs.
+func collectorSchedule() *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(30*time.Second),
+		func() (river.JobArgs, *river.InsertOpts) { return collectors.ScheduleDueCollectorsArgs{}, nil }, nil)
 }
 
 // probeProviders runs probe now and then at every interval until ctx ends.

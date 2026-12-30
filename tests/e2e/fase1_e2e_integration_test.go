@@ -329,9 +329,10 @@ func TestFase1EndToEndJourney(t *testing.T) {
 			Image:        timescaleImage,
 			ExposedPorts: []string{"5432/tcp"},
 			Env: map[string]string{
-				"POSTGRES_USER":     "vigia",
-				"POSTGRES_PASSWORD": adminPass,
-				"POSTGRES_DB":       "vigia",
+				"POSTGRES_USER":        "vigia",
+				"POSTGRES_PASSWORD":    adminPass,
+				"POSTGRES_DB":          "vigia",
+				"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
 			},
 			WaitingFor: wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(90 * time.Second),
 		},

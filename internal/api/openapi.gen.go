@@ -818,6 +818,60 @@ func (e WhatsAppOptInStatusResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for ListTelemetryEventsParamsSeverity.
+const (
+	ListTelemetryEventsParamsSeverityCritical ListTelemetryEventsParamsSeverity = "critical"
+	ListTelemetryEventsParamsSeverityDebug    ListTelemetryEventsParamsSeverity = "debug"
+	ListTelemetryEventsParamsSeverityError    ListTelemetryEventsParamsSeverity = "error"
+	ListTelemetryEventsParamsSeverityInfo     ListTelemetryEventsParamsSeverity = "info"
+	ListTelemetryEventsParamsSeverityWarning  ListTelemetryEventsParamsSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the ListTelemetryEventsParamsSeverity enum.
+func (e ListTelemetryEventsParamsSeverity) Valid() bool {
+	switch e {
+	case ListTelemetryEventsParamsSeverityCritical:
+		return true
+	case ListTelemetryEventsParamsSeverityDebug:
+		return true
+	case ListTelemetryEventsParamsSeverityError:
+		return true
+	case ListTelemetryEventsParamsSeverityInfo:
+		return true
+	case ListTelemetryEventsParamsSeverityWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QueryMetricsParamsAggregation.
+const (
+	Avg   QueryMetricsParamsAggregation = "avg"
+	Count QueryMetricsParamsAggregation = "count"
+	Max   QueryMetricsParamsAggregation = "max"
+	Min   QueryMetricsParamsAggregation = "min"
+	Sum   QueryMetricsParamsAggregation = "sum"
+)
+
+// Valid indicates whether the value is a known member of the QueryMetricsParamsAggregation enum.
+func (e QueryMetricsParamsAggregation) Valid() bool {
+	switch e {
+	case Avg:
+		return true
+	case Count:
+		return true
+	case Max:
+		return true
+	case Min:
+		return true
+	case Sum:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetIssueOccurrencesParamsRange.
 const (
 	GetIssueOccurrencesParamsRangeN14d GetIssueOccurrencesParamsRange = "14d"
@@ -1538,6 +1592,56 @@ type MemberResponse struct {
 	UserId         string    `json:"userId"`
 }
 
+// MetricDataPoint defines model for MetricDataPoint.
+type MetricDataPoint struct {
+	Count     int64     `json:"count"`
+	Timestamp time.Time `json:"timestamp"`
+	Value     float64   `json:"value"`
+}
+
+// MetricHistoryPoint defines model for MetricHistoryPoint.
+type MetricHistoryPoint struct {
+	Labels map[string]string `json:"labels"`
+	Time   time.Time         `json:"time"`
+	Type   string            `json:"type"`
+	Unit   string            `json:"unit"`
+	Value  float64           `json:"value"`
+}
+
+// MetricHistoryResponse defines model for MetricHistoryResponse.
+type MetricHistoryResponse struct {
+	Items []MetricHistoryPoint `json:"items"`
+}
+
+// MetricNameItem defines model for MetricNameItem.
+type MetricNameItem struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// MetricNamesResponse defines model for MetricNamesResponse.
+type MetricNamesResponse struct {
+	Items []MetricNameItem `json:"items"`
+}
+
+// MetricQueryResponse defines model for MetricQueryResponse.
+type MetricQueryResponse struct {
+	Aggregation string                 `json:"aggregation"`
+	From        time.Time              `json:"from"`
+	Name        string                 `json:"name"`
+	Series      []MetricSeriesResponse `json:"series"`
+	StepSeconds int64                  `json:"step_seconds"`
+	To          time.Time              `json:"to"`
+}
+
+// MetricSeriesResponse defines model for MetricSeriesResponse.
+type MetricSeriesResponse struct {
+	Labels map[string]string `json:"labels"`
+	Name   string            `json:"name"`
+	Points []MetricDataPoint `json:"points"`
+	Type   string            `json:"type"`
+}
+
 // MonitorListResponse defines model for MonitorListResponse.
 type MonitorListResponse struct {
 	Items []MonitorResponse `json:"items"`
@@ -1957,6 +2061,32 @@ type TeamResponse struct {
 	Slug           string    `json:"slug"`
 }
 
+// TelemetryEventItem defines model for TelemetryEventItem.
+type TelemetryEventItem struct {
+	Attributes    map[string]any `json:"attributes"`
+	EnvironmentId *string        `json:"environment_id,omitempty"`
+	EventId       string         `json:"event_id"`
+	EventType     string         `json:"event_type"`
+	HostName      string         `json:"host_name"`
+	Id            string         `json:"id"`
+	OccurredAt    time.Time      `json:"occurred_at"`
+	ProjectId     string         `json:"project_id"`
+	ReceivedAt    time.Time      `json:"received_at"`
+	SchemaVersion int            `json:"schema_version"`
+	ServiceName   string         `json:"service_name"`
+	Severity      string         `json:"severity"`
+	Source        string         `json:"source"`
+	SpanId        string         `json:"span_id"`
+	Title         string         `json:"title"`
+	TraceId       string         `json:"trace_id"`
+}
+
+// TelemetryEventListResponse defines model for TelemetryEventListResponse.
+type TelemetryEventListResponse struct {
+	Items      []TelemetryEventItem `json:"items"`
+	NextCursor *string              `json:"nextCursor,omitempty"`
+}
+
 // TestAlertRuleResponse defines model for TestAlertRuleResponse.
 type TestAlertRuleResponse struct {
 	Queued     int `json:"queued"`
@@ -2231,11 +2361,72 @@ type AuthRefreshParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// ListTelemetryEventsParams defines parameters for ListTelemetryEvents.
+type ListTelemetryEventsParams struct {
+	OrganizationId *openapi_types.UUID                `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+	ProjectId      *openapi_types.UUID                `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId  *openapi_types.UUID                `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	EventType      *string                            `form:"event_type,omitempty" json:"event_type,omitempty"`
+	Severity       *ListTelemetryEventsParamsSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+	ServiceName    *string                            `form:"service_name,omitempty" json:"service_name,omitempty"`
+	From           *time.Time                         `form:"from,omitempty" json:"from,omitempty"`
+	To             *time.Time                         `form:"to,omitempty" json:"to,omitempty"`
+	Cursor         *string                            `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit          *int                               `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListTelemetryEventsParamsSeverity defines parameters for ListTelemetryEvents.
+type ListTelemetryEventsParamsSeverity string
+
 // AcceptOrganizationInvitationParams defines parameters for AcceptOrganizationInvitation.
 type AcceptOrganizationInvitationParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
+
+// GetMetricHistoryParams defines parameters for GetMetricHistory.
+type GetMetricHistoryParams struct {
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+	ProjectId      *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId  *openapi_types.UUID `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	Name           string              `form:"name" json:"name"`
+	From           time.Time           `form:"from" json:"from"`
+	To             time.Time           `form:"to" json:"to"`
+	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Label          *[]string           `form:"label,omitempty" json:"label,omitempty"`
+}
+
+// ListMetricNamesParams defines parameters for ListMetricNames.
+type ListMetricNamesParams struct {
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+	ProjectId      *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId  *openapi_types.UUID `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	Prefix         *string             `form:"prefix,omitempty" json:"prefix,omitempty"`
+	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// QueryMetricsParams defines parameters for QueryMetrics.
+type QueryMetricsParams struct {
+	// OrganizationId Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth.
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+
+	// ProjectId Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth.
+	ProjectId     *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId *openapi_types.UUID `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	Name          string              `form:"name" json:"name"`
+	From          time.Time           `form:"from" json:"from"`
+	To            time.Time           `form:"to" json:"to"`
+
+	// Step Bucket interval (minimum 1m <= 24h, 10m <= 7d, 1h <= 31d).
+	Step        *string                        `form:"step,omitempty" json:"step,omitempty"`
+	Aggregation *QueryMetricsParamsAggregation `form:"aggregation,omitempty" json:"aggregation,omitempty"`
+
+	// Label Label filter in key:value format (repeatable).
+	Label *[]string `form:"label,omitempty" json:"label,omitempty"`
+}
+
+// QueryMetricsParamsAggregation defines parameters for QueryMetrics.
+type QueryMetricsParamsAggregation string
 
 // CreateOrganizationParams defines parameters for CreateOrganization.
 type CreateOrganizationParams struct {
@@ -2761,9 +2952,21 @@ type ServerInterface interface {
 	// AuthVerifyEmail Verify a user email address using a single-use token
 	// (POST /auth/verify-email)
 	AuthVerifyEmail(w http.ResponseWriter, r *http.Request)
+	// ListTelemetryEvents List generic telemetry events (ADR-016)
+	// (GET /events)
+	ListTelemetryEvents(w http.ResponseWriter, r *http.Request, params ListTelemetryEventsParams)
 	// AcceptOrganizationInvitation Accept a pending organization invitation using its single-use token
 	// (POST /invitations/accept)
 	AcceptOrganizationInvitation(w http.ResponseWriter, r *http.Request, params AcceptOrganizationInvitationParams)
+	// GetMetricHistory Query raw metric points over at most 24 hours (ADR-007)
+	// (GET /metrics/history)
+	GetMetricHistory(w http.ResponseWriter, r *http.Request, params GetMetricHistoryParams)
+	// ListMetricNames List discovered metric names in a project
+	// (GET /metrics/names)
+	ListMetricNames(w http.ResponseWriter, r *http.Request, params ListMetricNamesParams)
+	// QueryMetrics Query aggregated time-series metrics (ADR-007)
+	// (GET /metrics/query)
+	QueryMetrics(w http.ResponseWriter, r *http.Request, params QueryMetricsParams)
 	// ListOrganizations List organizations the authenticated user belongs to
 	// (GET /organizations)
 	ListOrganizations(w http.ResponseWriter, r *http.Request)
@@ -3060,9 +3263,33 @@ func (_ Unimplemented) AuthVerifyEmail(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListTelemetryEvents List generic telemetry events (ADR-016)
+// (GET /events)
+func (_ Unimplemented) ListTelemetryEvents(w http.ResponseWriter, r *http.Request, params ListTelemetryEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // AcceptOrganizationInvitation Accept a pending organization invitation using its single-use token
 // (POST /invitations/accept)
 func (_ Unimplemented) AcceptOrganizationInvitation(w http.ResponseWriter, r *http.Request, params AcceptOrganizationInvitationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMetricHistory Query raw metric points over at most 24 hours (ADR-007)
+// (GET /metrics/history)
+func (_ Unimplemented) GetMetricHistory(w http.ResponseWriter, r *http.Request, params GetMetricHistoryParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMetricNames List discovered metric names in a project
+// (GET /metrics/names)
+func (_ Unimplemented) ListMetricNames(w http.ResponseWriter, r *http.Request, params ListMetricNamesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// QueryMetrics Query aggregated time-series metrics (ADR-007)
+// (GET /metrics/query)
+func (_ Unimplemented) QueryMetrics(w http.ResponseWriter, r *http.Request, params QueryMetricsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3832,6 +4059,156 @@ func (siw *ServerInterfaceWrapper) AuthVerifyEmail(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListTelemetryEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListTelemetryEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTelemetryEventsParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event_type", r.URL.Query(), &params.EventType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "service_name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "service_name", r.URL.Query(), &params.ServiceName, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "service_name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTelemetryEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AcceptOrganizationInvitation operation middleware
 func (siw *ServerInterfaceWrapper) AcceptOrganizationInvitation(w http.ResponseWriter, r *http.Request) {
 
@@ -3868,6 +4245,352 @@ func (siw *ServerInterfaceWrapper) AcceptOrganizationInvitation(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptOrganizationInvitation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMetricHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetMetricHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMetricHistoryParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label", r.URL.Query(), &params.Label, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMetricHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMetricNames operation middleware
+func (siw *ServerInterfaceWrapper) ListMetricNames(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMetricNamesParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "prefix" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "prefix", r.URL.Query(), &params.Prefix, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "prefix"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prefix", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMetricNames(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QueryMetrics operation middleware
+func (siw *ServerInterfaceWrapper) QueryMetrics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params QueryMetricsParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "step" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "step", r.URL.Query(), &params.Step, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "step"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "step", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "aggregation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "aggregation", r.URL.Query(), &params.Aggregation, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "aggregation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "aggregation", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label", r.URL.Query(), &params.Label, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QueryMetrics(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8420,6 +9143,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/notifications", wrapper.ListOrganizationNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/metrics/query", wrapper.QueryMetrics)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/metrics/history", wrapper.GetMetricHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/metrics/names", wrapper.ListMetricNames)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/events", wrapper.ListTelemetryEvents)
 	})
 
 	return r

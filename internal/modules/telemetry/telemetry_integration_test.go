@@ -135,7 +135,7 @@ func newStack(t *testing.T) *stack {
 	_, addr := start(t, ctx, "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94",
 		"5432/tcp", "database system is ready to accept connections", 2, map[string]string{
 			"POSTGRES_USER": "vigia_admin", "POSTGRES_PASSWORD": "test_admin", "POSTGRES_DB": "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync", "NO_TS_TUNE": "true",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off", "NO_TS_TUNE": "true",
 		})
 	rc, raddr := start(t, ctx, "redis:8.12.0-alpine3.23@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
 		"6379/tcp", "Ready to accept connections", 1, nil)

@@ -54,6 +54,8 @@ const (
 	SuppressionRateLimited = "rate_limited"
 	SuppressionIgnored     = "ignored"
 	SuppressionNoRecipient = "no_recipient"
+	SuppressionSilenced    = "silenced"
+	SuppressionMaintenance = "maintenance"
 )
 
 // Authorizer checks tenant RBAC permissions inside WithTenantTx.
@@ -360,6 +362,24 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	bypassCooldown bool,
 ) (EvalSummary, error) {
 	var sum EvalSummary
+
+	// 0. Honor active maintenance windows and silences (Phase 4 applies to Phase 2 error alerts too).
+	if !bypassCooldown {
+		if reason, mErr := checkSilenceOrMaintenanceTx(ctx, tx, rRow.OrganizationID, rRow.ProjectID, rRow.ID, now); mErr != nil {
+			return sum, mErr
+		} else if reason != "" {
+			if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, "rule:"+rRow.ID.String(), "suppressed", reason, eventCount, map[string]any{
+				"issue_title": issueTitle,
+				"environment": environment,
+				"level":       level,
+				"scope_key":   scopeKey,
+			}, now); dErr != nil {
+				return sum, dErr
+			}
+			sum.Suppressed++
+			return sum, nil
+		}
+	}
 
 	// 1. Lock and inspect per-(rule, scope) state for cooldown/digest.
 	var state sqlcgen.AlertRuleState

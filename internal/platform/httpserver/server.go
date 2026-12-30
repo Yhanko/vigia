@@ -52,6 +52,9 @@ type Options struct {
 	// MountIntegrations optionally mounts provider-namespaced inbound webhook
 	// routes under /integrations/{channel}/{provider}/... (ADR-020 §3.6).
 	MountIntegrations func(r chi.Router)
+	// MountV1 optionally mounts additional authenticated routes inside /api/v1
+	// sharing CORS, MaxBodyBytes, RateLimit, Session+CSRF, and Idempotency.
+	MountV1 func(v1 chi.Router)
 	// Metrics optionally records request count and latency per route template.
 	// It wraps every route, so the public router itself never serves /metrics.
 	Metrics func(http.Handler) http.Handler
@@ -129,6 +132,9 @@ func NewHandler(opts Options) http.Handler {
 			}
 			if opts.APIIdempotency != nil {
 				v1.Use(opts.APIIdempotency)
+			}
+			if opts.MountV1 != nil {
+				opts.MountV1(v1)
 			}
 			api.HandlerWithOptions(opts.APIServer, api.ChiServerOptions{
 				BaseRouter: v1,

@@ -93,6 +93,7 @@ type Querier interface {
 	// issues that lost every event.
 	EraseSubjectEvents(ctx context.Context, arg EraseSubjectEventsParams) ([]pgtype.UUID, error)
 	EraseSubjectLogsAndSpans(ctx context.Context, arg EraseSubjectLogsAndSpansParams) (int64, error)
+	EraseSubjectTelemetryEvents(ctx context.Context, arg EraseSubjectTelemetryEventsParams) (int64, error)
 	ExpireDataRequests(ctx context.Context) (int64, error)
 	FinishDataRequest(ctx context.Context, arg FinishDataRequestParams) (int64, error)
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)

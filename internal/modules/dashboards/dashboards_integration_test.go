@@ -33,7 +33,7 @@ func TestDashboardsIntegration(t *testing.T) {
 	c, err := testcontainers.Run(ctx, "timescale/timescaledb:2.32.1-pg18@sha256:70e6526ad8e31e3f4833f2c5863b50b92d7a6bee4d432ad1f660e2c6dd956d94",
 		testcontainers.WithEnv(map[string]string{
 			"POSTGRES_USER": "vigia_admin", "POSTGRES_PASSWORD": "test_admin", "POSTGRES_DB": "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync", "NO_TS_TUNE": "true",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off", "NO_TS_TUNE": "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithWaitStrategyAndDeadline(2*time.Minute,

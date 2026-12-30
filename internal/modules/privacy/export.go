@@ -63,6 +63,24 @@ var exportSections = []exportSection{
 	{"span", "spans", `SELECT project_id, environment_id, time, received_at, encode(trace_id, 'hex') AS trace_id, encode(span_id, 'hex') AS span_id,
 		encode(parent_span_id, 'hex') AS parent_span_id, service, name, kind, status, duration_us, attributes, resource, events, dropped_attributes
 		FROM spans WHERE organization_id = $1 ORDER BY project_id, time`},
+	{"metric", "metrics", `SELECT project_id, environment_id, time, received_at, name, type, value, unit, labels FROM metrics WHERE organization_id = $1 ORDER BY project_id, time`},
+	{"metric_minute", "metrics_1m", `SELECT project_id, environment_id, bucket, name, type, labels, sum, count, min, max FROM metrics_1m WHERE organization_id = $1 ORDER BY project_id, bucket`},
+	{"telemetry_event", "telemetry_events", `SELECT id, project_id, environment_id, event_id, source, event_type, severity, title, service_name, host_name, trace_id, span_id,
+		occurred_at, received_at, attributes FROM telemetry_events WHERE organization_id = $1 ORDER BY project_id, received_at`},
+	{"metric_alert_rule", "metric_alert_rules", `SELECT id, project_id, environment_id, version, name, query_definition, operator, threshold_value, for_seconds,
+		evaluation_interval_seconds, severity, no_data_behavior, repeat_interval_minutes, enabled, created_by, created_at, updated_at
+		FROM metric_alert_rules WHERE organization_id = $1 ORDER BY created_at`},
+	{"incident", "incidents", `SELECT id, project_id, environment_id, source_type, source_id, title, severity, status, assigned_to, linked_issue_id, opened_at,
+		acknowledged_at, resolved_at, last_occurred_at, occurrence_count FROM incidents WHERE organization_id = $1 ORDER BY opened_at`},
+	{"incident_event", "incident_events", `SELECT id, incident_id, event_type, actor_user_id, body, metadata, created_at FROM incident_events WHERE organization_id = $1 ORDER BY created_at`},
+	{"silence", "silences", `SELECT id, project_id, environment_id, alert_rule_id, match_labels, reason, starts_at, ends_at, created_by, cancelled_at, created_at
+		FROM silences WHERE organization_id = $1 ORDER BY created_at`},
+	{"maintenance_window", "maintenance_windows", `SELECT id, project_id, environment_id, title, description, starts_at, ends_at, created_by, cancelled_at, created_at
+		FROM maintenance_windows WHERE organization_id = $1 ORDER BY created_at`},
+	{"in_app_notification", "in_app_notifications", `SELECT id, user_id, project_id, incident_id, event_type, severity, title, body, read_at, created_at
+		FROM in_app_notifications WHERE organization_id = $1 ORDER BY created_at`},
+	{"collector", "collectors", `SELECT id, project_id, environment_id, name, kind, output_kind, enabled, interval_seconds, timeout_seconds, config, last_run_at, disabled_reason,
+		created_by, created_at, updated_at FROM collectors WHERE organization_id = $1 ORDER BY created_at`},
 	{"audit_log", "audit_logs", `SELECT id, actor_type, actor_id, action, resource_type, resource_id, result, ip_prefix, user_agent, changes, created_at
 		FROM audit_logs WHERE organization_id = $1 ORDER BY created_at`},
 }
@@ -78,6 +96,11 @@ var notExported = map[string]string{
 	"issue_event_ids":           "deduplication keys of the exported events",
 	"quota_notifications":       "internal ledger of quota warnings",
 	"telegram_link_tokens":      "hashes of single-use tokens",
+	"metric_alert_states":       "internal evaluation state; the incidents are exported",
+	"metric_event_ids":          "deduplication keys of the exported metrics",
+	"telemetry_event_ids":       "deduplication keys of the exported telemetry events",
+	"sso_providers":             "how members sign in, with keys of the identity provider",
+	"sso_identities":            "links from members to the identity provider",
 	"whatsapp_optin_challenges": "hashes of single-use codes",
 }
 

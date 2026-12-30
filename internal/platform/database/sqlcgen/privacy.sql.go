@@ -81,6 +81,40 @@ func (q *Queries) EraseSubjectEvents(ctx context.Context, arg EraseSubjectEvents
 	return items, nil
 }
 
+const eraseSubjectTelemetryEvents = `-- name: EraseSubjectTelemetryEvents :execrows
+DELETE FROM telemetry_events
+WHERE organization_id = $1 AND project_id = $2
+  AND received_at >= $3 AND received_at < $4
+  AND lower($5::text) IN (
+    lower(attributes ->> $6::text),
+    lower(attributes #>> string_to_array($6::text, '.'))
+  )
+`
+
+type EraseSubjectTelemetryEventsParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	FromTime       pgtype.Timestamptz `json:"from_time"`
+	ToTime         pgtype.Timestamptz `json:"to_time"`
+	SubjectValue   string             `json:"subject_value"`
+	SubjectField   string             `json:"subject_field"`
+}
+
+func (q *Queries) EraseSubjectTelemetryEvents(ctx context.Context, arg EraseSubjectTelemetryEventsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseSubjectTelemetryEvents,
+		arg.OrganizationID,
+		arg.ProjectID,
+		arg.FromTime,
+		arg.ToTime,
+		arg.SubjectValue,
+		arg.SubjectField,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expireDataRequests = `-- name: ExpireDataRequests :one
 SELECT expire_data_requests()::bigint AS changed
 `

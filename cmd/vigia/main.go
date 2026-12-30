@@ -29,6 +29,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
+	modmetrics "github.com/Yhanko/vigia/internal/modules/metrics"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
@@ -66,6 +67,7 @@ Commands:
   worker                         Start the River background worker (ingest, alerts, maintenance + periodic jobs)
   dispatcher                     Start the River notification dispatcher (notifications queue)
   fetcher                        Start the River outbound fetcher (collectors and checks queues)
+  evaluator                      Start the metric alert rule evaluator (ADR-011 / Phase 4)
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
@@ -89,6 +91,8 @@ func main() {
 		err = runRiverRole(jobs.RoleDispatcher, "vigia-dispatcher")
 	case "fetcher":
 		err = runFetcher()
+	case "evaluator":
+		err = runEvaluator()
 	case "migrate":
 		action := "up"
 		if len(os.Args) >= 3 {
@@ -251,8 +255,11 @@ func runAPI() error {
 		issueHandler      *issues.Handler
 		alertHandler      *alerts.Handler
 		notifHandler      *notifications.Handler
+		metricsHandler    *modmetrics.Handler
 		mountIngestion    func(r chi.Router)
 		mountIntegrations func(r chi.Router)
+		mountV1           func(v1 chi.Router)
+		phase4Shutdown    func()
 		apiAuthMW         func(http.Handler) http.Handler
 		apiIdempotencyMW  func(http.Handler) http.Handler
 		credSvc           *credentials.Service
@@ -603,6 +610,90 @@ func runAPI() error {
 			}
 		}
 
+		// Phase 3: Metrics & generic telemetry events (ADR-007, ADR-016).
+		var mountMetricsIngest func(chi.Router)
+		metricsHandler, mountMetricsIngest, err = initMetricsAPI(pool, rdb, riverInsertClient, orgSvc, credSvc, limiter, cfg.TrustedProxies, reg, clk, logger)
+		if err != nil {
+			return err
+		}
+		if mountMetricsIngest != nil {
+			prevMount := mountIngestion
+			mountIngestion = func(r chi.Router) {
+				if prevMount != nil {
+					prevMount(r)
+				}
+				mountMetricsIngest(r)
+			}
+		}
+		apiAuthMW = wrapReadCredentialAuth(apiAuthMW, credSvc, cfg.TrustedProxies)
+
+		// Phase 4: Incidents, silences, maintenance windows, metric rules, and SSE stream (ADR-011).
+		phase4, err := initPhase4API(pool, rdb, orgSvc, alertHandler, credSvc, cfg.TrustedProxies, clk, logger)
+		if err != nil {
+			return err
+		}
+		if phase4 != nil {
+			prevMount := mountIngestion
+			mountIngestion = func(r chi.Router) {
+				if prevMount != nil {
+					prevMount(r)
+				}
+				phase4.mountStream(r)
+			}
+			mountV1 = phase4.mountV1
+			phase4Shutdown = phase4.shutdown
+		}
+
+		// Phase 5: Outbound Webhooks (SSRF + HMAC + Challenge-Echo) and Web Push (VAPID).
+		if encrypter != nil {
+			mountPhase5, p5Err := initPhase5API(cfg, pool, orgSvc, encrypter, limiter, cfg.TrustedProxies, clk, logger)
+			if p5Err != nil {
+				return p5Err
+			}
+			if mountPhase5 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase5(v1)
+				}
+			}
+			mountPhase6, p6Err := initPhase6API(cfg, pool, rdb, riverInsertClient, orgSvc, encrypter, limiter, cfg.TrustedProxies, clk, logger)
+			if p6Err != nil {
+				return p6Err
+			}
+			if mountPhase6 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase6(v1)
+				}
+			}
+			p10, p10Err := initPhase10API(cfg, pool, rdb, orgSvc, encrypter, idSessions, limiter, cfg.TrustedProxies, clk, logger)
+			if p10Err != nil {
+				return p10Err
+			}
+			if p10 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					p10.mountV1(v1)
+				}
+				prevPub := mountIngestion
+				mountIngestion = func(r chi.Router) {
+					if prevPub != nil {
+						prevPub(r)
+					}
+					p10.mountPublic(r)
+				}
+			}
+		}
+
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
 		if err != nil {
 			return err
@@ -661,6 +752,7 @@ func runAPI() error {
 		issues:        issueHandler,
 		alerts:        alertHandler,
 		notifications: notifHandler,
+		metrics:       metricsHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -677,6 +769,7 @@ func runAPI() error {
 		APIServer:         composedAPI,
 		MountIngestion:    mountIngestion,
 		MountIntegrations: mountIntegrations,
+		MountV1:           mountV1,
 		Metrics:           obs.httpMiddleware(reg),
 	})
 	drain := &httpserver.Drain{}
@@ -717,6 +810,10 @@ func runAPI() error {
 
 	// A second SIGTERM/SIGINT during the drain skips the remaining wait.
 	stop()
+	// ADR-011 §3.4: immediately send `event: reconnect` and close open SSE streams on SIGTERM.
+	if phase4Shutdown != nil {
+		phase4Shutdown()
+	}
 	secondSignal, stopSecond := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSecond()
 	shutdownErr := httpserver.ShutdownPlan{
@@ -749,6 +846,7 @@ type compositeAPIServer struct {
 	notifications *notifications.Handler
 	phase7        phase7API
 	telemetry     *modtelemetry.Handler
+	metrics       *modmetrics.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -1610,7 +1708,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 		periodicJobs = append(periodicJobs, privacyJobs...)
 		periodicJobs = append(periodicJobs, addMonitorWorkers(workers, pool, workerInsertClient)...)
-		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool))
+		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool), collectorSchedule())
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
 			river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {
@@ -1618,6 +1716,9 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			},
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))
+		if err := registerMetricsWorkers(workers, &periodicJobs, pool, logger); err != nil {
+			return err
+		}
 
 		if cfg.RedisAddr != "" {
 			rdb, err = queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
@@ -1649,6 +1750,16 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		senders, sErr := defaultProviderRegistry().BuildSenders(cfg, OSProviderEnv())
 		if sErr != nil {
 			return sErr
+		}
+		if p5Senders, p5Err := buildPhase5DispatcherSenders(OSProviderEnv(), clock.System{}, logger); p5Err != nil {
+			return p5Err
+		} else {
+			senders = append(senders, p5Senders...)
+		}
+		if p10Senders, p10Err := buildPhase10DispatcherSenders(); p10Err != nil {
+			return p10Err
+		} else {
+			senders = append(senders, p10Senders...)
 		}
 		var notifCipher notifications.SecretCipher
 		if !cfg.EncryptionKey.IsEmpty() {

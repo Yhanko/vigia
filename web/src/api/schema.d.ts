@@ -1160,6 +1160,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/metrics/query": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Query aggregated time-series metrics (ADR-007) */
+    get: operations["queryMetrics"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/metrics/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Query raw metric points over at most 24 hours (ADR-007) */
+    get: operations["getMetricHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/metrics/names": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List discovered metric names in a project */
+    get: operations["listMetricNames"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List generic telemetry events (ADR-016) */
+    get: operations["listTelemetryEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2168,6 +2236,80 @@ export interface components {
     };
     NotificationHistoryPageResponse: {
       items: components["schemas"]["NotificationHistoryItemResponse"][];
+      nextCursor?: string;
+    };
+    MetricDataPoint: {
+      /** Format: date-time */
+      timestamp: string;
+      /** Format: double */
+      value: number;
+      /** Format: int64 */
+      count: number;
+    };
+    MetricSeriesResponse: {
+      name: string;
+      type: string;
+      labels: {
+        [key: string]: string;
+      };
+      points: components["schemas"]["MetricDataPoint"][];
+    };
+    MetricQueryResponse: {
+      name: string;
+      aggregation: string;
+      /** Format: int64 */
+      step_seconds: number;
+      /** Format: date-time */
+      from: string;
+      /** Format: date-time */
+      to: string;
+      series: components["schemas"]["MetricSeriesResponse"][];
+    };
+    MetricHistoryPoint: {
+      /** Format: date-time */
+      time: string;
+      /** Format: double */
+      value: number;
+      type: string;
+      unit: string;
+      labels: {
+        [key: string]: string;
+      };
+    };
+    MetricHistoryResponse: {
+      items: components["schemas"]["MetricHistoryPoint"][];
+    };
+    MetricNameItem: {
+      name: string;
+      type: string;
+    };
+    MetricNamesResponse: {
+      items: components["schemas"]["MetricNameItem"][];
+    };
+    TelemetryEventItem: {
+      id: string;
+      project_id: string;
+      environment_id?: string;
+      event_id: string;
+      schema_version: number;
+      source: string;
+      event_type: string;
+      severity: string;
+      title: string;
+      service_name: string;
+      host_name: string;
+      trace_id: string;
+      span_id: string;
+      /** Format: date-time */
+      occurred_at: string;
+      /** Format: date-time */
+      received_at: string;
+      attributes: {
+        [key: string]: unknown;
+      };
+    };
+    TelemetryEventListResponse: {
+      items: components["schemas"]["TelemetryEventItem"][];
       nextCursor?: string;
     };
   };
@@ -5410,6 +5552,148 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["NotificationHistoryPageResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  queryMetrics: {
+    parameters: {
+      query: {
+        /** @description Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth. */
+        organization_id?: string;
+        /** @description Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth. */
+        project_id?: string;
+        environment_id?: string;
+        name: string;
+        from: string;
+        to: string;
+        /** @description Bucket interval (minimum 1m <= 24h, 10m <= 7d, 1h <= 31d). */
+        step?: string;
+        aggregation?: "avg" | "sum" | "min" | "max" | "count";
+        /** @description Label filter in key:value format (repeatable). */
+        label?: string[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Aggregated metric series */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricQueryResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getMetricHistory: {
+    parameters: {
+      query: {
+        organization_id?: string;
+        project_id?: string;
+        environment_id?: string;
+        name: string;
+        from: string;
+        to: string;
+        limit?: number;
+        label?: string[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Raw metric history points */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricHistoryResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listMetricNames: {
+    parameters: {
+      query?: {
+        organization_id?: string;
+        project_id?: string;
+        environment_id?: string;
+        prefix?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Metric name catalog */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricNamesResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listTelemetryEvents: {
+    parameters: {
+      query?: {
+        organization_id?: string;
+        project_id?: string;
+        environment_id?: string;
+        event_type?: string;
+        severity?: "debug" | "info" | "warning" | "error" | "critical";
+        service_name?: string;
+        from?: string;
+        to?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cursor-paginated generic telemetry events */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TelemetryEventListResponse"];
         };
       };
       400: components["responses"]["BadRequest"];

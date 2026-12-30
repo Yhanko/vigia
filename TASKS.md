@@ -511,83 +511,83 @@
 
 > ⚠ §17: retenção, privacidade e quotas de métricas definidas **antes** de abrir esta ingestão (ADR-007, ADR-009). Reutiliza fila, worker, redaction e quotas da Fase 2.
 
-- [ ] Hypertables `metrics` (partição por `time`, tipos V1 `gauge` e `counter` delta) e `metrics_1m` (hypertable normal com RLS, chunks privados em `vigia_metric_chunks`, sem continuous aggregate nem columnstore — ADR-007, CTO #86), actualizada pelo worker via `INSERT ... ON CONFLICT DO UPDATE` (`sum`, `count`, `min`, `max`; `avg` calculada na leitura) na mesma transacção e deduplicação dos pontos brutos + retenção (`drop_chunks` 30 d / 90 d) + TOAST `lz4` (§8.3)
-- [ ] Armazenamento de `events` conforme ADR-016 (§7.1)
-- [ ] Camada de acesso à telemetria abstraída (interface `TelemetryStore`) para permitir ClickHouse no futuro (§8.5)
-- [ ] Quotas de métricas: séries activas, eventos/minuto, payload/batch/profundidade/descomprimido, política de cardinalidade (ponto com label proibido **rejeitado** com erro claro, CTO #86) (§7.1, §17.1)
-- [ ] Rate limit por key, por tenant e por IP na ingestão de telemetria (§7.1)
-- [ ] `ingestion`: `POST /api/v1/ingest/metrics` e `/events` com `vg_ing_` key, envelope comum (`event_id`, `schema_version`, `received_at`, `source`) (§8.4), dedup, `202 Accepted`, backpressure `429`/`503` + `Retry-After` (§7.1)
-- [ ] Escrita em lote (`COPY` / multi-row + upsert pré-agregado em `metrics_1m`) no worker (§13.4)
-- [ ] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo (`≤ 31 d`), `step` mínimo (`1m` ≤ 24 h, `10m` ≤ 7 d, `1h` ≤ 31 d), máximo 50 séries e 1 500 pontos/série, `statement_timeout` 3 s (§9.2, ADR-007)
-- [ ] Cache de leitura Redis com prefixo de tenant e TTL curto (§13.7)
-- [ ] Métricas de host/aplicação/BD/infra da §7.4: exemplos de envio (script/exporter) (§7.4, §24.2 #7)
-- [ ] Load test base + comportamento sob sobrecarga + validação da retenção (§15.4, §20.1)
-- [ ] E2E: ingerir métricas (§15.2 #5)
+- [x] Hypertables `metrics` (partição por `time`, tipos V1 `gauge` e `counter` delta) e `metrics_1m` (hypertable normal com RLS, chunks privados em `vigia_metric_chunks`, sem continuous aggregate nem columnstore — ADR-007, CTO #86), actualizada pelo worker via `INSERT ... ON CONFLICT DO UPDATE` (`sum`, `count`, `min`, `max`; `avg` calculada na leitura) na mesma transacção e deduplicação dos pontos brutos + retenção (`drop_chunks` 30 d / 90 d) + TOAST `lz4` (§8.3)
+- [x] Armazenamento de `events` conforme ADR-016 (§7.1)
+- [x] Camada de acesso à telemetria abstraída (interface `TelemetryStore`) para permitir ClickHouse no futuro (§8.5)
+- [x] Quotas de métricas: séries activas, eventos/minuto, payload/batch/profundidade/descomprimido, política de cardinalidade (ponto com label proibido **rejeitado** com erro claro, CTO #86) (§7.1, §17.1)
+- [x] Rate limit por key, por tenant e por IP na ingestão de telemetria (§7.1)
+- [x] `ingestion`: `POST /api/v1/ingest/metrics` e `/events` com `vg_ing_` key, envelope comum (`event_id`, `schema_version`, `received_at`, `source`) (§8.4), dedup, `202 Accepted`, backpressure `429`/`503` + `Retry-After` (§7.1)
+- [x] Escrita em lote (`COPY` / multi-row + upsert pré-agregado em `metrics_1m`) no worker (§13.4)
+- [x] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo (`≤ 31 d`), `step` mínimo (`1m` ≤ 24 h, `10m` ≤ 7 d, `1h` ≤ 31 d), máximo 50 séries e 1 500 pontos/série, `statement_timeout` 3 s (§9.2, ADR-007)
+- [x] Cache de leitura Redis com prefixo de tenant e TTL curto (§13.7)
+- [x] Métricas de host/aplicação/BD/infra da §7.4: exemplos de envio (script/exporter) (§7.4, §24.2 #7)
+- [x] Load test base + comportamento sob sobrecarga + validação da retenção (§15.4, §20.1)
+- [x] E2E: ingerir métricas (§15.2 #5)
 - **🔒 Blindagem de Segurança (Fase 3):**
-  - [ ] Gzip-bomb, profundidade de JSON e itens por batch + testes negativos
-  - [ ] Anti-explosão de cardinalidade (rejeitar `user_id`, `email`, `request_id`, UUIDs arbitrários; limite de séries activas por tenant)
-  - [ ] Validação de `occurredAt` (futuro > 5 min ou fora da janela → rejeitar) + `received_at`
-  - [ ] Redacção antes de enfileirar/persistir + testes de regressão com segredos/PII sintéticos; tenant derivado só da `vg_ing_` key
-  - [ ] Anti-DoS nas queries de leitura (intervalo máximo, `step` mínimo, limites, `statement_timeout`, nomes validados)
-  - [ ] Defesa contra *queue poisoning* e fuzzing dos parsers (`go test -fuzz`)
-  - [ ] Isolamento de *noisy neighbors*: quotas e limites por tenant, nenhum tenant consegue degradar a ingestão dos outros (§11.3)
+  - [x] Gzip-bomb, profundidade de JSON e itens por batch + testes negativos
+  - [x] Anti-explosão de cardinalidade (rejeitar `user_id`, `email`, `request_id`, UUIDs arbitrários; limite de séries activas por tenant)
+  - [x] Validação de `occurredAt` (futuro > 5 min ou fora da janela → rejeitar) + `received_at`
+  - [x] Redacção antes de enfileirar/persistir + testes de regressão com segredos/PII sintéticos; tenant derivado só da `vg_ing_` key
+  - [x] Anti-DoS nas queries de leitura (intervalo máximo, `step` mínimo, limites, `statement_timeout`, nomes validados)
+  - [x] Defesa contra *queue poisoning* e fuzzing dos parsers (`go test -fuzz`)
+  - [x] Isolamento de *noisy neighbors*: quotas e limites por tenant, nenhum tenant consegue degradar a ingestão dos outros (§11.3)
 
 ---
 
 ## Fase 4 — Alertas de Métricas, Incidentes e Tempo Real (SSE)
 
-- [ ] Migrations: `alert_state` completo, `incidents`, `incident_events`, `silences`, `maintenance_windows` (§8.2)
-- [ ] Regras de métricas: query versionada, dry-run, máquina de estados (`Normal → Pending → Firing → Resolved`), `last_evaluation_error`/`consecutive_errors`, `noDataBehavior` (§7.5)
-- [ ] Subcomando `vigia evaluator` com lock distribuído por `(rule_id, scope_key)` e detecção de schedules perdidos (§4.4, §7.5)
-- [ ] Anti-ruído completo: dedup, grouping, repeat interval, limites por destino, digest (§7.5)
-- [ ] Consistência eventual do motor de alertas documentada (§7.5)
-- [ ] Silences e maintenance windows (§9.2) — aplicáveis também aos alertas de erro da Fase 2
-- [ ] **Meta-alerta** sobre falhas do próprio alert engine (§7.5)
-- [ ] `incidents`: `open → acknowledged → resolved`, reabertura por política, timeline append-only, `acknowledge|resolve|assign|notes`; issues da Fase 2 podem ser ligados a incidentes (§7.6, §7.8)
-- [ ] Stream SSE (`GET /api/v1/stream`, `POST /api/v1/stream/ticket`) com heartbeat, `Last-Event-ID` e fan-out via Redis Pub/Sub `org:<id>:*` (§10.4)
-- [ ] Notificações in-app via SSE + `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (§9.2)
-- [ ] Eventos "notificação enviada/falhada" na timeline do incidente (§7.6)
-  - [ ] ⚠ O `WriteTimeout` global de 15 s corta streams SSE: usar `http.ResponseController.SetWriteDeadline` por rota
-  - [ ] Clientes máquina-a-máquina via `fetch` + `Authorization: Bearer vg_cli_…`
-- [ ] Testes de propriedade/fuzz da máquina de estados com relógio injectável (§15.5)
-- [ ] E2E: ingestão → regra → `pending → firing` → incidente (dedup) → notificação → ack → resolução → SSE (§15.2 #6–11)
+- [x] Migrations: `alert_state` completo, `incidents`, `incident_events`, `silences`, `maintenance_windows` (§8.2)
+- [x] Regras de métricas: query versionada, dry-run, máquina de estados (`Normal → Pending → Firing → Resolved`), `last_evaluation_error`/`consecutive_errors`, `noDataBehavior` (§7.5)
+- [x] Subcomando `vigia evaluator` com lock distribuído por `(rule_id, scope_key)` e detecção de schedules perdidos (§4.4, §7.5)
+- [x] Anti-ruído completo: dedup, grouping, repeat interval, limites por destino, digest (§7.5)
+- [x] Consistência eventual do motor de alertas documentada (§7.5)
+- [x] Silences e maintenance windows (§9.2) — aplicáveis também aos alertas de erro da Fase 2
+- [x] **Meta-alerta** sobre falhas do próprio alert engine (§7.5)
+- [x] `incidents`: `open → acknowledged → resolved`, reabertura por política, timeline append-only, `acknowledge|resolve|assign|notes`; issues da Fase 2 podem ser ligados a incidentes (§7.6, §7.8)
+- [x] Stream SSE (`GET /api/v1/stream`, `POST /api/v1/stream/ticket`) com heartbeat, `Last-Event-ID` e fan-out via Redis Pub/Sub `org:<id>:*` (§10.4)
+- [x] Notificações in-app via SSE + `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (§9.2)
+- [x] Eventos "notificação enviada/falhada" na timeline do incidente (§7.6)
+  - [x] ⚠ O `WriteTimeout` global de 15 s corta streams SSE: usar `http.ResponseController.SetWriteDeadline` por rota
+  - [x] Clientes máquina-a-máquina via `fetch` + `Authorization: Bearer vg_cli_…`
+- [x] Testes de propriedade/fuzz da máquina de estados com relógio injectável (§15.5)
+- [x] E2E: ingestão → regra → `pending → firing` → incidente (dedup) → notificação → ack → resolução → SSE (§15.2 #6–11)
 - **🔒 Blindagem de Segurança (Fase 4):**
-  - [ ] Tickets SSE ≤ 30 s, uso único, CSPRNG; nunca tokens de longa duração na URL
-  - [ ] Ownership/permissões em cada subscrição + teste cross-tenant de SSE; limite de ligações por utilizador/tenant
-  - [ ] Validação estrita de `query_definition` (zero SQL; timeout e custo limitados)
-  - [ ] Timeline append-only, transições auditadas
+  - [x] Tickets SSE ≤ 30 s, uso único, CSPRNG; nunca tokens de longa duração na URL
+  - [x] Ownership/permissões em cada subscrição + teste cross-tenant de SSE; limite de ligações por utilizador/tenant
+  - [x] Validação estrita de `query_definition` (zero SQL; timeout e custo limitados)
+  - [x] Timeline append-only, transições auditadas
 
 ---
 
 ## Fase 5 — Canais Adicionais: Webhooks e Web Push
 
 - [x] `internal/platform/ssrf`: cliente HTTP seguro (resolução DNS + validação de IP antes de ligar, ligar ao IP validado, bloqueio de loopback/RFC1918/link-local/multicast/metadata/IPv6/ofuscados, revalidação por redirect, limites) + suite SSRF base (§11.2) *(implementado em `internal/platform/ssrf/` com dialer `pgx`, `FuzzValidateURL` e processo `vigia fetcher` + `DOCKER-USER` em PASSO 0, ADR-012 §3.1–3.2)*
-- [ ] Webhooks de saída: Challenge-Echo, HMAC-SHA256 (`timestamp + "." + body`), `X-Vigia-Event-Id`/`X-Vigia-Timestamp`/`X-Vigia-Signature`, segredo encriptado com rotação; Slack/Discord/Teams documentados como destinos webhook (§7.7)
-- [ ] Endpoints `POST /notification-destinations/:id/verify` e `/test` para webhooks (§9.2)
-- [ ] Web Push (VAPID via `webpush-go`) com service worker no frontend; remoção de subscriptions inválidas (§7.7)
+- [x] Webhooks de saída: Challenge-Echo, HMAC-SHA256 (`timestamp + "." + body`), `X-Vigia-Event-Id`/`X-Vigia-Timestamp`/`X-Vigia-Signature`, segredo encriptado com rotação; Slack/Discord/Teams documentados como destinos webhook (§7.7)
+- [x] Endpoints `POST /notification-destinations/:id/verify` e `/test` para webhooks (§9.2)
+- [x] Web Push (VAPID via `webpush-go`) com service worker no frontend; remoção de subscriptions inválidas (§7.7)
 - [ ] SMS (opcional, se o CEO decidir) via fornecedor local, com quota (§12)
 - **🔒 Blindagem de Segurança (Fase 5):**
-  - [ ] Todos os webhooks pelo cliente `ssrf`; subscriptions Web Push encriptadas; previews sem PII; rate limit por destino
+  - [x] Todos os webhooks pelo cliente `ssrf`; subscriptions Web Push encriptadas; previews sem PII; rate limit por destino
 
 ---
 
 ## Fase 6 — Pull Collectors (`http_get_json` e `db_readonly`)
 
 - [x] ADR-012 aprovado antes de começar *(2026-12-30)*
-- [ ] Migration: `collectors` (§8.2)
-- [ ] `collectors`: `http_get_json` (mapping JSONPath) e `db_readonly` (query gerada pelo Vigia a partir de view, colunas e cursor registados, sem SQL do cliente — ADR-012 §3.4; read-only, `LIMIT`, `statement_timeout`, cursor incremental) (§7.2)
-- [ ] Motores suportados em `db_readonly` na V1 (ex.: só PostgreSQL) documentados
-- [ ] Execução no processo `vigia fetcher` (ADR-012 §3.1) com concorrência e janela por tenant; mesmo pipeline de validação/redacção/dedup/quotas (§7.2)
-- [ ] Endpoints `GET|POST /projects/:id/collectors`, `GET|PATCH|DELETE /collectors/:id`, `/test`, `/run` (§9.2)
-- [ ] Métrica e alerta interno `collector_failures` + atraso do cursor (§7.2, §14.1)
-- [ ] E2E: collector pull com cursor incremental (§15.2 #14)
+- [x] Migration: `collectors` (§8.2) *(`migrations/00025_collectors.sql` com RLS `ENABLE+FORCE`, FK composta `ON DELETE SET NULL (environment_id)` e `list_due_collectors()` `SECURITY DEFINER`, validada em `TestDatabaseIntegration` Up/Down/Up)*
+- [x] `collectors`: `http_get_json` (mapping JSONPath) e `db_readonly` (query gerada pelo Vigia a partir de view, colunas e cursor registados, sem SQL do cliente — ADR-012 §3.4; read-only, `LIMIT`, `statement_timeout`, cursor incremental) (§7.2) *(`internal/modules/collectors/`)*
+- [x] Motores suportados em `db_readonly` na V1 (ex.: só PostgreSQL) documentados *(`docs/public/pull-collectors.md`: V1 exclusivamente PostgreSQL 13+, guia de view e role `SELECT`-only)*
+- [x] Execução no processo `vigia fetcher` (ADR-012 §3.1) com concorrência e janela por tenant; mesmo pipeline de validação/redacção/dedup/quotas (§7.2) *(`cmd/vigia/fetcher.go`, fila `collectors`, semáforo Redis 2/org, enqueue atómico em `ingest`)*
+- [x] Endpoints `GET|POST /projects/:id/collectors`, `GET|PATCH|DELETE /collectors/:id`, `/test`, `/run` (§9.2) *(`internal/modules/collectors/handler.go`, montado em `cmd/vigia/phase6.go` com RBAC `collector:manage` owner/admin, reauth recente e rate limit 10/min/org em `/test`+`/run`)*
+- [x] Métrica e alerta interno `collector_failures` + atraso do cursor (§7.2, §14.1) *(`vigia_collector_failures_total{code}`, `vigia_collector_runs_succeeded_total`, `vigia_collector_auto_disabled_total`, `vigia_collector_cursor_lag_seconds` + auto-disable às 20 falhas consecutivas com abertura de incidente `platform`)*
+- [x] E2E: collector pull com cursor incremental (§15.2 #14) *(`TestPhase6_PullCollectors_ADR012_Integration`: `db_readonly` com empates de `updated_at` em fronteira de página + crash entre leitura e commit com 0 perdas/duplicados, e `http_get_json` incremental)*
 - **🔒 Blindagem de Segurança (Fase 6 — Alto Risco):**
   - [x] Suite SSRF completa: loopback, RFC1918, link-local, `169.254.169.254`, IPv4-mapped IPv6, octal/hex/decimal, DNS rebinding, redirects *(implementada em `internal/platform/ssrf/ssrf_test.go` + `FuzzValidateURL`, PASSO 0, ADR-012 §6.1)*
-  - [ ] `db_readonly`: nunca SQL arbitrário; transacção `READ ONLY`, views dedicadas; host da BD externa validado contra SSRF
-  - [ ] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers
-  - [ ] Redacção e política de dados proibidos aplicadas aos dados importados **antes** de entrarem no pipeline (§7.2, §17.3)
-  - [ ] Limites de concorrência, tamanho de resposta e timeout por tenant (§7.2)
-  - [ ] **Revisão de segurança dedicada** (critério de saída)
+  - [x] `db_readonly`: nunca SQL arbitrário; transacção `READ ONLY`, views dedicadas; host da BD externa validado contra SSRF *(verificado em `TestValidatePGIdentifierAndBuildSafeReadOnlyQuery` e `TestPhase6_PullCollectors_ADR012_Integration`: rejeição de superuser/`BYPASSRLS`/write, neutralização de `PG*`, `statement_timeout`, `MaxReadBytes` e `ssrf.NewPGXDialer`)*
+  - [x] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers *(envelope AES-256-GCM vinculada a `org+collector`, `has_credentials` apenas na API, re-entry obrigatório ao alterar host/porta, `worker` sem `egress`, `fetcher` em `egress` sem portas + `infrastructure/host/firewall-docker-user.sh`)*
+  - [x] Redacção e política de dados proibidos aplicadas aos dados importados **antes** de entrarem no pipeline (§7.2, §17.3) *(validado em `TestPullHTTPGetJSON_SSRFRedactionLimitsAndOverlap` e `TestPhase6_PullCollectors_ADR012_Integration`)*
+  - [x] Limites de concorrência, tamanho de resposta e timeout por tenant (§7.2) *(max 10 collectors/org, 2 concorrentes/org, 5 MiB HTTP descomprimido, 10 MiB wire PG, profundidade JSON 16, timeout 1–30s)*
+  - [ ] **Revisão de segurança dedicada** (critério de saída) *(🧭 pendente revisão dedicada do CTO, `docs/plans/fases-3-a-10.md` §6.2 / ADR-012 §6.6)*
 
 ---
 
@@ -644,14 +644,14 @@
 
 ---
 
-## Fase 10 — Expansão (Pós-V1)
+## Fase 10 — Expansão (Pós-V1) *(transferida do Dev B para o Gemini por decisão do CEO em 2026-12-30)*
 
-- [ ] SDKs próprios adicionais (Node ou outros; o de Go está na 2.10) **só se** surgir necessidade que os SDKs Sentry não cobrem; se for feito: redacção local, fila limitada, batching, retry/backoff, non-blocking, testes de resiliência e publicação no npm com provenance (§19); host agent em Go (§3.3)
-- [ ] Session replay, profiling e performance compatíveis com SDKs Sentry, se houver procura
-- [ ] Evolução para ClickHouse se as medições provarem os limites do TimescaleDB (§4.2, §8.5)
-- [ ] SSO/OIDC/SAML enterprise; push mobile (FCM/APNs) com apps nativas; integrações nativas Slack/Teams (§3.3, §12)
+- [x] SDKs próprios adicionais (Node ou outros; o de Go está na 2.10) **só se** surgir necessidade que os SDKs Sentry não cobrem; se for feito: redacção local, fila limitada, batching, retry/backoff, non-blocking, testes de resiliência e publicação no npm com provenance (§19); host agent em Go (§3.3) *(host agent em Go implementado em `cmd/vigia-agent/` + `internal/agent/` com `/proc`+`statfs`, redacção local, fila limitada, gzip, backoff 429/503 e mTLS opcional + guia `docs/public/host-agent.md`; critério condicional de SDK Node e `npm provenance` documentado em `docs/architecture/phase10-expansion-criteria.md` conforme `docs/plans/fases-3-a-10.md` §4.6)*
+- [~] Session replay, profiling e performance compatíveis com SDKs Sentry, se houver procura *(critério de decisão e requisitos de privacidade/masking documentados em `docs/architecture/phase10-expansion-criteria.md`; não implementado sem procura real, conforme `docs/plans/fases-3-a-10.md` §4.6)*
+- [~] Evolução para ClickHouse se as medições provarem os limites do TimescaleDB (§4.2, §8.5) *(interface `TelemetryStore` abstraída na Fase 3; limiares mensuráveis e desenho obrigatório de isolamento multi-tenant documentados em `docs/architecture/phase10-expansion-criteria.md`; não implementado sem medições, conforme `docs/plans/fases-3-a-10.md` §4.6)*
+- [~] SSO/OIDC/SAML enterprise; push mobile (FCM/APNs) com apps nativas; integrações nativas Slack/Teams (§3.3, §12) *(SSO OIDC via `coreos/go-oidc/v3`+`oauth2` e SAML 2.0 via `crewjam/saml`+`goxmldsig` implementados em `internal/modules/sso/` com `migrations/00026_phase10_sso_and_integrations.sql` e `docs/adr/023-phase10-sso-agent-integrations.md` em "Proposto" 🧭; integrações nativas Slack Block Kit e Teams Adaptive Card implementadas em `internal/modules/notifications/providers/{slack,teams}` via ADR-020 + `ssrf`; push mobile FCM/APNs apenas documentado em `docs/architecture/phase10-expansion-criteria.md` sem apps nativas, conforme `docs/plans/fases-3-a-10.md` §4.6)*
 - **🔒 Blindagem de Segurança (Fase 10):**
-  - [ ] Validação rigorosa de assinaturas/claims OIDC/SAML; mTLS opcional para agents; isolamento de tenant no ClickHouse
+  - [x] Validação rigorosa de assinaturas/claims OIDC/SAML; mTLS opcional para agents; isolamento de tenant no ClickHouse *(OIDC RS256/JWKS/PKCE/state/nonce/`email_verified`/SSRF e SAML 2.0 XML-DSig/C14N/`InResponseTo`/`AssertionID` anti-replay/anti-XXE + RLS `sso_providers`/`sso_identities` verificados em `TestOIDC_HappyPathAndSecurityNegatives`, `TestSAML2_CryptoSignatureReplayAndSecurityNegatives` e `TestPhase10_SSOAndNativeIntegrations_Integration`; mTLS opcional provado em `TestAgentMTLSOptionalAndBoundedQueue`; política obrigatória de isolamento multi-tenant no ClickHouse documentada em `docs/architecture/phase10-expansion-criteria.md`; aguarda revisão do CTO sobre o ADR-023)*
 
 ---
 

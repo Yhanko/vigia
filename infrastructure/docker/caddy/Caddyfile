@@ -33,6 +33,10 @@ http://127.0.0.1:8081 {
 	@whatsapp_webhook path /integrations/whatsapp/electrosoftware/webhook/*
 	log_skip @whatsapp_webhook
 
+	# ADR-011 §3.1: nunca registar o ticket de uso único do stream SSE nos logs de acesso.
+	@sse_stream_log path /api/v1/stream
+	log_skip @sse_stream_log
+
 	log {
 		output stdout
 		format filter {
@@ -70,6 +74,18 @@ http://127.0.0.1:8081 {
 	}
 	handle @brevo_denied {
 		respond 403
+	}
+
+	# ADR-011 §3.4: SSE real-time stream sem buffering (flush imediato).
+	@sse_stream path /api/v1/stream
+	handle @sse_stream {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
 	}
 
 	# Backend Go: API /api/v1/*, ingestão Sentry /api/{public_id}/envelope|store,
