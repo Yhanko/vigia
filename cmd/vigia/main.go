@@ -42,6 +42,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/features"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/mailer"
@@ -523,9 +524,11 @@ func runAPI() error {
 			return err
 		}
 
-		phase7.monitors, err = newMonitorsHandler(pool, orgSvc, quotaCheckerSvc, riverInsertClient, clk, cfg.TrustedProxies, logger)
-		if err != nil {
-			return err
+		if cfg.Features.Enabled(features.Monitors) {
+			phase7.monitors, err = newMonitorsHandler(pool, orgSvc, quotaCheckerSvc, riverInsertClient, clk, cfg.TrustedProxies, logger)
+			if err != nil {
+				return err
+			}
 		}
 		phase7.dashboards = dashboards.NewHandler(dashboards.NewService(pool, orgSvc, clk), cfg.TrustedProxies, logger)
 
@@ -561,7 +564,7 @@ func runAPI() error {
 			}
 			mountIngestion = func(r chi.Router) {
 				ingestHandler.Mount(r)
-				telemetryIngest.Mount(r)
+				cfg.Features.Gate(features.OTLPIngest, writeServiceUnavailable, telemetryIngest.Mount)(r)
 			}
 
 			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7, CTO #79).
@@ -664,6 +667,7 @@ func runAPI() error {
 				return p6Err
 			}
 			if mountPhase6 != nil {
+				mountPhase6 = cfg.Features.Gate(features.Collectors, writeServiceUnavailable, mountPhase6)
 				prevV1 := mountV1
 				mountV1 = func(v1 chi.Router) {
 					if prevV1 != nil {
@@ -1707,8 +1711,11 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			return fmt.Errorf("%s: %w", serviceName, err)
 		}
 		periodicJobs = append(periodicJobs, privacyJobs...)
-		periodicJobs = append(periodicJobs, addMonitorWorkers(workers, pool, workerInsertClient)...)
-		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool), collectorSchedule())
+		periodicJobs = append(periodicJobs, addMonitorWorkers(cfg.Features, workers, pool, workerInsertClient)...)
+		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool))
+		if cfg.Features.Enabled(features.Collectors) {
+			periodicJobs = append(periodicJobs, collectorSchedule())
+		}
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
 			river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {

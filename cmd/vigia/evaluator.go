@@ -27,6 +27,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/features"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	platmetrics "github.com/Yhanko/vigia/internal/platform/metrics"
@@ -309,6 +310,9 @@ loop:
 			logger.Error("admin server failed, stopping evaluator", "error", runErr)
 			break loop
 		case <-ticker.C:
+			if !cfg.Features.Enabled(features.MetricAlerts) {
+				continue
+			}
 			cycleCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 			if _, cErr := evaluator.RunCycle(cycleCtx); cErr != nil && !errors.Is(cErr, context.Canceled) {
 				logger.Error("evaluator cycle failed", "error", cErr)

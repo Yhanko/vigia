@@ -1275,7 +1275,7 @@ Throughput de ingestão, P95/P99, rajadas, lag de workers, profundidade da fila,
 5. Rolling/canary quando a infra permitir.
 6. Health/readiness checks; monitorizar o deploy.
 7. Rollback documentado e ensaiado.
-8. Feature flags para mudanças de risco.
+8. Feature flags para mudanças de risco: `FEATURES_DISABLED` desliga uma funcionalidade sem publicar código (as rotas respondem `503` e o trabalho periódico pára; os dados ficam).
 
 ### 16.3 Migrations
 
@@ -1757,6 +1757,7 @@ INGEST_MAX_PAYLOAD_BYTES=1048576
 INGEST_MAX_BATCH_ITEMS=500
 OTLP_MAX_BATCH_ITEMS=2000                       # logs ou spans por pedido OTLP (ADR-006)
 QUERY_MAX_RANGE_DAYS=31
+FEATURES_DISABLED=                              # interruptores: otlp_ingest, monitors, collectors, metric_alerts
 
 # Selecção de adaptadores (ADR-020; cada adaptador valida a sua própria config via LoadConfig).
 # Qualquer canal ainda sem conta activa pode ficar em "none" sem impedir o arranque (CTO #78).

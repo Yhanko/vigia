@@ -16,6 +16,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
 	"github.com/Yhanko/vigia/internal/platform/clock"
+	"github.com/Yhanko/vigia/internal/platform/features"
 )
 
 // monitorIncidents is how monitors open incidents. It is nil until incident
@@ -37,17 +38,20 @@ func newMonitorsHandler(pool *pgxpool.Pool, orgs *organizations.Service, limits 
 
 // addMonitorWorkers registers, in the worker, the job that schedules checks
 // and the one that drops old results.
-func addMonitorWorkers(workers *river.Workers, pool *pgxpool.Pool, client *river.Client[pgx.Tx]) []*river.PeriodicJob {
+func addMonitorWorkers(on features.Set, workers *river.Workers, pool *pgxpool.Pool, client *river.Client[pgx.Tx]) []*river.PeriodicJob {
 	river.AddWorker(workers, &monitors.ScheduleWorker{Scheduler: monitors.Scheduler{
 		Pool: pool, Enqueuer: monitors.RiverEnqueuer{Client: client}, Clock: clock.System{},
 	}})
 	river.AddWorker(workers, &monitors.RetentionWorker{Pool: pool})
-	return []*river.PeriodicJob{
-		river.NewPeriodicJob(river.PeriodicInterval(monitors.ScheduleInterval),
-			func() (river.JobArgs, *river.InsertOpts) { return monitors.ScheduleArgs{}, nil }, nil),
+	periodic := []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) { return monitors.MonitorRetentionArgs{}, nil }, nil),
 	}
+	if on.Enabled(features.Monitors) {
+		periodic = append(periodic, river.NewPeriodicJob(river.PeriodicInterval(monitors.ScheduleInterval),
+			func() (river.JobArgs, *river.InsertOpts) { return monitors.ScheduleArgs{}, nil }, nil))
+	}
+	return periodic
 }
 
 // addCheckWorker registers, in the fetcher, the job that makes the requests.
