@@ -172,12 +172,13 @@ jobs:
           done
       - name: SBOM (CycloneDX)
         run: |
+          # Output goes through stdout: with --user, Trivy has no writable cache
+          # dir nor access to docker.sock.
           for img in vigia:ci vigia-backup:ci vigia-web:ci; do
             name="${img%%:*}"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
-              -v "$PWD/sbom:/out" --user "$(id -u):$(id -g)" \
               aquasec/trivy:0.69.3 image --quiet --no-progress \
-              --format cyclonedx --output "/out/$name.cdx.json" "$img"
+              --format cyclonedx "$img" > "sbom/$name.cdx.json"
           done
       - uses: actions/upload-artifact@v4
         with:

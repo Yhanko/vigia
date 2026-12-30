@@ -416,3 +416,9 @@
 - [x] **98. A imagem `vigia-web` nunca é analisada e tem 78 falhas HIGH/CRITICAL com correcção, 3 delas críticas:** a base `nginxinc/nginx-unprivileged:1.27-alpine` é antiga. As duas imagens base do `web/Dockerfile` também não estão fixadas por digest.
   - Passar para uma versão suportada do nginx, fixar as duas imagens por digest e actualizar os pacotes Alpine.
   - Acrescentar `vigia-web` ao scan e ao SBOM do CI. *(corrigido em `1f7a7b6`; `node:24-alpine` e `nginxinc/nginx-unprivileged:1.31-alpine-slim` fixadas por digest + `apk upgrade --no-cache` + `USER 101:101`, e `vigia-web:ci` incluída no scan Trivy e SBOM em `.github/workflows/ci.yml`; Trivy `vigia-web`: `78 → 0` HIGH/CRITICAL sem alterar `.trivyignore`)*
+
+## CI de `cd2311c` em `development` — 2026-12-30 (CTO)
+
+> O scan Trivy das três imagens passou. Falhou o passo seguinte do job `docker`, o SBOM; os outros 7 jobs ficaram verdes.
+
+- [x] **99. O passo SBOM do CI nunca funcionou:** corria o Trivy com `--user`, sem pasta de cache onde escrever (`mkdir /.cache: permission denied`), e falhava com qualquer imagem. Não se tinha visto porque o scan falhava antes. *(corrigido pelo CTO: o SBOM sai por stdout, sem `--user`; passo do `ci.yml` executado localmente nas três imagens, com SBOM CycloneDX válido em todas)*
