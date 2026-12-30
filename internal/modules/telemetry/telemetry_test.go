@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/riverqueue/river"
 	collogs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	coltrace "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
@@ -284,10 +286,7 @@ func TestRedactionInEveryField(t *testing.T) {
 	if err := errors.Join(decodeOTLPLogs(b, mustProto(t, lr), false), decodeOTLPSpans(b, mustProto(t, sr), false)); err != nil {
 		t.Fatal(err)
 	}
-	args, err := json.Marshal(b.split(Origin{}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	args := plainJobs(t, b.split(Origin{}))
 	for _, secret := range []string{"hunter2", "0123456789abcdef0123456789abcdef", "4111", "203.0.113.77"} {
 		if i := bytes.Index(args, []byte(secret)); i >= 0 {
 			t.Errorf("%q survived: …%s…", secret, args[max(0, i-120):min(len(args), i+60)])
@@ -377,13 +376,63 @@ func TestSplit(t *testing.T) {
 			if len(a.Resources) != 1 || a.Resources[0].Service != "b" {
 				t.Errorf("resources = %+v", a.Resources)
 			}
-			if raw, _ := json.Marshal(a); len(raw) > 512<<10 {
+			if raw := plainJobs(t, []river.JobArgs{a}); len(raw) > 512<<10 {
 				t.Errorf("job of %d bytes", len(raw))
 			}
 		}
 	}
 	if fmt.Sprint(sizes) != "[500 500 200 2 1]" {
 		t.Errorf("sizes = %v", sizes)
+	}
+}
+
+// plainJobs is the content of jobs as text: their arguments are compressed, so a
+// search for a secret in the arguments themselves would never find one.
+func plainJobs(t *testing.T, list []river.JobArgs) []byte {
+	t.Helper()
+	var out []byte
+	for _, j := range list {
+		var v any
+		switch a := j.(type) {
+		case ProcessLogsArgs:
+			v = packedRecords[LogRecord]{a.Resources, a.Records}
+		case ProcessSpansArgs:
+			v = packedRecords[SpanRecord]{a.Resources, a.Records}
+		default:
+			t.Fatalf("job of type %T", j)
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, raw...)
+	}
+	return out
+}
+
+func TestPackedArgs(t *testing.T) {
+	in := ProcessLogsArgs{
+		Origin{OrganizationID: "o", ProjectID: "p", ReceivedAt: time.Unix(1, 0).UTC()},
+		[]Resource{{Service: "a", Attributes: json.RawMessage(`{"k":1}`)}},
+		[]LogRecord{{ID: "1", Body: "héllo", TraceID: []byte{1}, Time: time.Unix(2, 0).UTC(), Attributes: json.RawMessage(`{"x":"y"}`)}},
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out ProcessLogsArgs
+	if err := json.Unmarshal(raw, &out); err != nil || !reflect.DeepEqual(in, out) {
+		t.Fatalf("got %+v, %v", out, err)
+	}
+	// One value however many the records: each would be an index entry in River's table.
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 4 {
+		t.Errorf("fields = %v, %v", fields, err)
+	}
+	for _, bad := range []string{`{}`, `{"data":"AAAA"}`, `[]`} {
+		if json.Unmarshal([]byte(bad), &out) == nil {
+			t.Errorf("%s was accepted", bad)
+		}
 	}
 }
 

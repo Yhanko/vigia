@@ -152,7 +152,7 @@ func (s *Service) SearchLogs(ctx context.Context, tenant database.TenantID, acto
 	if p.EnvironmentID, err = optionalID(f.EnvironmentID); err != nil {
 		return nil, err
 	}
-	err = s.search(ctx, tenant, actor, projectID, func(q *sqlcgen.Queries, org, project pgtype.UUID) (err error) {
+	err = s.search(ctx, tenant, actor, projectID, longest == maxScanPeriod, func(q *sqlcgen.Queries, org, project pgtype.UUID) (err error) {
 		p.OrganizationID, p.ProjectID = org, project
 		logs, err = q.SearchLogs(ctx, p)
 		return err
@@ -194,7 +194,7 @@ func (s *Service) ListTraces(ctx context.Context, tenant database.TenantID, acto
 	if p.EnvironmentID, err = optionalID(f.EnvironmentID); err != nil {
 		return nil, err
 	}
-	err = s.search(ctx, tenant, actor, projectID, func(q *sqlcgen.Queries, org, project pgtype.UUID) (err error) {
+	err = s.search(ctx, tenant, actor, projectID, false, func(q *sqlcgen.Queries, org, project pgtype.UUID) (err error) {
 		p.OrganizationID, p.ProjectID = org, project
 		roots, err = q.ListRootSpans(ctx, p)
 		return err
@@ -211,7 +211,7 @@ type Trace struct {
 
 // GetTrace returns a trace. It may cross projects of the organization.
 func (s *Service) GetTrace(ctx context.Context, tenant database.TenantID, actor organizations.Actor, traceID []byte) (t Trace, err error) {
-	err = s.search(ctx, tenant, actor, "", func(q *sqlcgen.Queries, org, _ pgtype.UUID) (err error) {
+	err = s.search(ctx, tenant, actor, "", false, func(q *sqlcgen.Queries, org, _ pgtype.UUID) (err error) {
 		if t.Spans, err = q.GetTraceSpans(ctx, sqlcgen.GetTraceSpansParams{OrganizationID: org, TraceID: traceID, SpanLimit: maxTraceSpans + 1}); err != nil {
 			return err
 		}
@@ -246,7 +246,7 @@ func (s *Service) ServiceMap(ctx context.Context, tenant database.TenantID, acto
 	key := fmt.Sprintf("telemetry:map:%s:%s:%d:%d", tenant, projectID, period.From.Unix(), period.To.Unix())
 	from, to := period.pg()
 	cached := false
-	err = s.search(ctx, tenant, actor, projectID, func(q *sqlcgen.Queries, org, project pgtype.UUID) (err error) {
+	err = s.search(ctx, tenant, actor, projectID, false, func(q *sqlcgen.Queries, org, project pgtype.UUID) (err error) {
 		if s.cachedMap(ctx, key, &m) {
 			cached = true
 			return nil
@@ -296,8 +296,9 @@ func (s *Service) cacheMap(ctx context.Context, key string, m ServiceMap) {
 
 // search authorizes the actor and runs fn read-only, with little time and few
 // others at once, so no search can stop the database for everybody. Without a
-// projectID, fn covers the organization.
-func (s *Service) search(ctx context.Context, tenant database.TenantID, actor organizations.Actor, projectID string,
+// projectID, fn covers the organization. scan is for searches that must read
+// every row of the period.
+func (s *Service) search(ctx context.Context, tenant database.TenantID, actor organizations.Actor, projectID string, scan bool,
 	fn func(q *sqlcgen.Queries, org, project pgtype.UUID) error,
 ) error {
 	if _, err := s.authz.Authorize(ctx, tenant, actor, organizations.PermTelemetryRead); err != nil {
@@ -332,6 +333,13 @@ func (s *Service) search(ctx context.Context, tenant database.TenantID, actor or
 			"SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = %d; SET LOCAL plan_cache_mode = force_custom_plan",
 			queryTimeout.Milliseconds())); err != nil {
 			return err
+		}
+		if scan {
+			// An index scan reads one row at a time; a bitmap reads many at once
+			// (cold, 50 000 rows: 6 s against 1 s).
+			if _, err := tx.Exec(ctx, "SET LOCAL enable_indexscan = off"); err != nil {
+				return err
+			}
 		}
 		q := sqlcgen.New(tx)
 		if projectID != "" {

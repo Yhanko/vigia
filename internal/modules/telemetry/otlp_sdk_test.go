@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -56,7 +55,7 @@ func TestRecordedSDKs(t *testing.T) {
 					t.Errorf("service = %q", r.Service)
 				}
 			}
-			if raw, _ := json.Marshal(b.split(Origin{})); bytes.Contains(raw, []byte("hunter2")) {
+			if raw := plainJobs(t, b.split(Origin{})); bytes.Contains(raw, []byte("hunter2")) {
 				t.Error("the password in the log survived")
 			}
 		})

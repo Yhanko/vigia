@@ -38,7 +38,9 @@ CREATE TABLE logs (
     attributes         JSONB       NOT NULL DEFAULT '{}',
     resource           JSONB       NOT NULL DEFAULT '{}',
     dropped_attributes INT         NOT NULL DEFAULT 0 CHECK (dropped_attributes >= 0),
-    PRIMARY KEY (organization_id, project_id, time, id)
+    -- severity and service only let a search discard rows inside the index: each
+    -- row read from the table is a random read, as organizations are interleaved.
+    PRIMARY KEY (organization_id, project_id, time, id, severity, service)
 );
 ALTER TABLE logs ALTER COLUMN body SET COMPRESSION lz4;
 ALTER TABLE logs ALTER COLUMN attributes SET COMPRESSION lz4;
@@ -75,6 +77,9 @@ SELECT create_hypertable('spans', 'time', chunk_time_interval => INTERVAL '1 day
     associated_schema_name => 'vigia_span_chunks', create_default_indexes => false);
 
 CREATE INDEX idx_logs_org_trace ON logs (organization_id, trace_id, time) WHERE trace_id IS NOT NULL;
+-- The list of traces, with its filters: few spans are roots.
+CREATE INDEX idx_spans_org_project_root ON spans (organization_id, project_id, time, span_id, status, service, duration_us)
+    WHERE parent_span_id IS NULL;
 CREATE INDEX idx_spans_org_project_time ON spans (organization_id, project_id, time DESC);
 
 ALTER TABLE logs ENABLE ROW LEVEL SECURITY;

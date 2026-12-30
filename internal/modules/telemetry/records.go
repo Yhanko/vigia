@@ -78,8 +78,8 @@ type Origin struct {
 // ProcessLogsArgs stores a group of logs.
 type ProcessLogsArgs struct {
 	Origin
-	Resources []Resource  `json:"resources"`
-	Records   []LogRecord `json:"records"`
+	Resources []Resource
+	Records   []LogRecord
 }
 
 // Kind implements river.JobArgs.
@@ -93,8 +93,8 @@ func (ProcessLogsArgs) InsertOpts() river.InsertOpts {
 // ProcessSpansArgs stores a group of spans.
 type ProcessSpansArgs struct {
 	Origin
-	Resources []Resource   `json:"resources"`
-	Records   []SpanRecord `json:"records"`
+	Resources []Resource
+	Records   []SpanRecord
 }
 
 // Kind implements river.JobArgs.

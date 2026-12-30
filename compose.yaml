@@ -341,6 +341,13 @@ services:
       - -c
       - log_min_duration_statement=500
       - -c
+      # Os parâmetros levam dados dos clientes (texto de logs, pesquisas).
+      - log_parameter_max_length=0
+      - -c
+      # Leituras em paralelo: a pesquisa de texto em logs desce de 2,8 s para 1 s
+      # com a cache fria (ADR-022 §6). Com 3, o valor de origem, é o limite.
+      - io_workers=12
+      - -c
       - log_statement=ddl
       - -c
       # Explicit: under a 1 GB limit timescaledb-tune picks 25, less than the

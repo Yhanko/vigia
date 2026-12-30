@@ -110,6 +110,7 @@ type stack struct {
 	routes    http.Handler
 	worker    Writer
 	processed int64
+	queued    string // log records read by work, as text
 }
 
 func start(t *testing.T, ctx context.Context, image, port, ready string, times int, env map[string]string) (*testcontainers.DockerContainer, string) {
@@ -298,6 +299,7 @@ func (s *stack) work() {
 			case ProcessLogsArgs{}.Kind():
 				var a ProcessLogsArgs
 				if err = json.Unmarshal(j.Args, &a); err == nil {
+					s.queued = fmt.Sprintf("%s\n%+v %+v", s.queued, a.Records, a.Resources)
 					err = s.worker.WriteLogs(s.ctx, a)
 				}
 			case ProcessSpansArgs{}.Kind():
@@ -503,9 +505,15 @@ func testIngestion(t *testing.T, s *stack, a tenantFixture) {
 	})
 	t.Run("secrets never reach the queue", func(t *testing.T) {
 		wantStatus(t, s.send(a.key, pathLogs, logsRequest(s.log("login password=hunter2 "+secretKey))), 200)
+		s.queued = ""
 		s.work()
-		if n := s.count(`SELECT (SELECT count(*) FROM river_job WHERE args::text LIKE '%hunter2%' OR args::text LIKE '%0123456789abcdef0123%')
-			+ (SELECT count(*) FROM logs l WHERE l::text LIKE '%hunter2%')`); n != 0 {
+		if !strings.Contains(s.queued, "login password=") {
+			t.Fatalf("the job was not read: %s", s.queued)
+		}
+		if strings.Contains(s.queued, "hunter2") || strings.Contains(s.queued, "0123456789abcdef0123") {
+			t.Error("a secret reached the queue")
+		}
+		if n := s.count(`SELECT count(*) FROM logs l WHERE l::text LIKE '%hunter2%'`); n != 0 {
 			t.Errorf("%d rows with secrets", n)
 		}
 	})
@@ -745,7 +753,7 @@ func testSearch(t *testing.T, s *stack, a, b tenantFixture) {
 		for range maxSearchesPerOrg {
 			s.svc.end(a.org)
 		}
-		err := s.svc.search(s.ctx, a.id, a.viewer, a.project, func(q *sqlcgen.Queries, _, _ pgtype.UUID) error {
+		err := s.svc.search(s.ctx, a.id, a.viewer, a.project, false, func(q *sqlcgen.Queries, _, _ pgtype.UUID) error {
 			_, err := q.InsertLogs(s.ctx, sqlcgen.InsertLogsParams{Resources: []byte("[]")})
 			return err
 		})
