@@ -150,10 +150,18 @@ func (w Writer) WriteSpans(ctx context.Context, args ProcessSpansArgs) error {
 	})
 }
 
+// inTenant commits without waiting for the disk, which errors share. Nothing is
+// lost: the commit that completes the job comes later in the same log and waits
+// for everything before it, and a job not completed runs again.
 func (w Writer) inTenant(ctx context.Context, tenant database.TenantID, fn func(*sqlcgen.Queries) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return database.WithTenantTx(ctx, w.Pool, tenant, func(tx pgx.Tx) error { return fn(sqlcgen.New(tx)) })
+	return database.WithTenantTx(ctx, w.Pool, tenant, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET LOCAL synchronous_commit = off"); err != nil {
+			return err
+		}
+		return fn(sqlcgen.New(tx))
+	})
 }
 
 func parseTwo(a, b string) (x, y pgtype.UUID, err error) {
