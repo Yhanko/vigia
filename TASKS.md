@@ -421,10 +421,12 @@
 ### 2.7 Canais: Email, Telegram e WhatsApp *(efeitos dos eventos e API feitos: CTO #65, #66, #68; o WhatsApp em produção espera pelo host confirmado da ElectroSoftware, ADR-018 §7)*
 **Email**
 - [x] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques *(eventos em `/integrations/email/brevo/events`, efeitos reais: CTO #65)*
-- [~] Guia de SPF/DKIM/DMARC para o domínio de envio 👔 (DNS do domínio) *(runbook escrito em `docs/runbooks/email-dns-spf-dkim-dmarc.md`; 👔 falta a conta Brevo e a publicação/validação no DNS do domínio)*
+- [x] Guia de SPF/DKIM/DMARC para o domínio de envio *(`docs/runbooks/email-dns-spf-dkim-dmarc.md`)*
+- [ ] 👔 Conta Brevo e publicação/validação dos registos no DNS do domínio
 
 **Telegram** (Bot API — gratuito, sem aprovação; primeiro canal de mensagens a entregar)
-- [~] Bot da Yhanko criado no `@BotFather`; token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`) *(código e Docker secret prontos; 👔 falta criar o bot no `@BotFather`)*
+- [x] Suporte ao bot do Telegram com token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`) *(código e Docker secret prontos)*
+- [ ] 👔 Bot da Yhanko criado no `@BotFather`
 - [x] Ligação de conta: botão "Ligar Telegram" gera link `https://t.me/<bot>?start=<token>` (token CSPRNG, uso único, expira em 10 min, guardado como hash) → o webhook recebe `/start <token>` e associa o `chat_id` ao utilizador *(verificado pelo CTO, 2026-11-28)*
 - [x] Suporte a grupos: adicionar o bot ao grupo e usar `/link <token>` para associar o grupo a um projecto (permissão `notification_policy:manage`) *(verificado pelo CTO, 2026-11-28)*
 - [x] Webhook `POST /integrations/telegram/webhook` com validação do header `X-Telegram-Bot-Api-Secret-Token` (segredo próprio, comparação em tempo constante) *(rota final `/integrations/telegram/botapi/webhook`, ADR-020 §3.6)*
@@ -473,12 +475,15 @@
 - [x] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP) *(`docs/public/`, `d63cd3d`)*
 - [ ] **Go-live mínimo** (subconjunto da Fase 8, ADR-010):
   - [ ] **Branch protection** em `staging` e `main` activa (adiada da Fase 1 por decisão do CEO em 2026-11-27) — *acção manual 👔 no GitHub*
-  - [~] Servidor de produção com Docker Compose, TLS 1.2+ automático (Caddy/Traefik), firewall, BD e Redis sem portas públicas *(`compose.prod.yaml`, `infrastructure/docker/caddy/Caddyfile`, `infrastructure/host/firewall-ufw.sh` e testes comportamentais CTO #75–#79 em `tests/deploy/` feitos e verificados; falta aprovação 🧭 CTO do ADR-010 e aprovisionamento do VPS 👔 CEO)*
+  - [x] Configuração de produção com Docker Compose, TLS 1.2+ automático (Caddy), firewall, BD e Redis sem portas públicas *(`compose.prod.yaml`, `infrastructure/docker/caddy/Caddyfile`, `infrastructure/host/firewall-ufw.sh`; ADR-010 aprovado; verificada pelo CTO em 2026-12-30)*
+  - [ ] 👔 VPS aprovisionado, com esta configuração instalada
   - [x] Graceful shutdown e resource limits (CPU/memória/processos) em todos os processos: `api`, `worker`, `scheduler`, `dispatcher` (§22) *(`df6d833`; o `scheduler` não existe desde o ADR-004 (River); limites guardados por `tests/deploy`)*
-  - [~] Pipeline de deploy com imagem por SHA, staging com dados sintéticos e smoke test; rollback ensaiado *(`.github/workflows/deploy.yml`, `scripts/deploy.sh` e `scripts/smoke-test.sh` corrigidos e testados em CTO #80–#81; falta revisão 🧭 CTO e ensaio real no servidor de staging 👔 CEO)*
+  - [x] Pipeline de deploy com imagem por SHA, smoke test e rollback *(`.github/workflows/deploy.yml`, `scripts/deploy.sh`, `scripts/smoke-test.sh`; ensaio completo com deploy, rollback automático e manual verificado pelo CTO em 2026-12-30; #96 confirmado)*
+  - [ ] Ensaio de deploy e rollback no servidor de staging, com dados sintéticos *(depende do VPS)*
   - [x] Backups automáticos encriptados + **restore testado** *(`f90b98c`; serviço `backup` com `age`, restore no teste de integração, verde no CI de `906fa6e`)*
   - [x] `/metrics` e `/health/*` só na rede interna; monitorização mínima da ingestão, fila, dispatcher e entregas por canal *(`df6d833`; métricas na porta de administração 9090, nunca publicada; os alertas sobre elas entram com o canal de alerta externo)*
-  - [~] **Canal de alerta externo independente** para a própria plataforma (§14.3) *(`infrastructure/monitoring/external-watchdog.sh`, `.github/workflows/external-watchdog.yml` e `docs/runbooks/alerta-externo.md` feitos e validados localmente; falta revisão 🧭 CTO e configurar os segredos/URL do ambiente no GitHub 👔 CEO)*
+  - [x] **Canal de alerta externo independente** para a própria plataforma (§14.3): script, workflow e runbook *(`infrastructure/monitoring/external-watchdog.sh`, `.github/workflows/external-watchdog.yml`, `docs/runbooks/alerta-externo.md`; revisto com o ADR-010)*
+  - [ ] 👔 Segredos e URL do alerta externo configurados no GitHub, e alerta de teste recebido
   - [x] Runbooks: API em baixo, BD em baixo, backlog da fila, falha de fornecedor de notificação, abuso de ingestão, compromisso de credencial, exposição de dados de tenant *(2026-12-01: `docs/runbooks/`; os comandos de rollback e do alerta externo entram com o ADR-010 e o canal de alerta externo)*
   - [x] Scan de imagem (Trivy) e SBOM *(2026-12-01: job `docker` do CI, Trivy 0.69.3 nas imagens `vigia` e `vigia-backup`, falha em HIGH/CRITICAL com correcção; SBOM CycloneDX como artefacto; aceitações em `.trivyignore`)*
   - [ ] Revisão de segurança 🧭
@@ -490,9 +495,10 @@
 
 - [x] ADR curto: âmbito do SDK Go (só erros e mensagens no início; métricas quando a Fase 3 existir), protocolo de envio (envelope compatível com a ingestão da 2.2) e o que o distingue do `sentry-go` *(aprovado pelo CTO em 2026-12-30, `docs/adr/021-go-sdk.md`)*
 - [x] `sdks/go/` como módulo Go separado (`go.mod` próprio, sem depender de `internal/`): `Init(dsn)`, `CaptureException`, `CaptureMessage`, `Recover` (middleware `net/http`), `Flush`, `Close` *(zero dependências externas; implementado em `sdks/go/` com `NewClient` + API de pacote)*
-- [~] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente *(**falta CTO #95**; #88 e #93 fechados; CTO #82–#84 corrigidos e verificados com `-race` em Go 1.27.5 e Go 1.24.13, `golangci-lint` e `govulncheck`: snapshot/serialização na captura, `recover` total e isolamento por lote, divisão de lotes > 900 KiB em múltiplos envelopes, `DroppedCount` explícito, `Recover` relançando `http.ErrAbortHandler` após início da resposta, redacção alinhada com o servidor incluindo DB URLs, `password=...`, structs e `http.Header` com comparação por palavra em `pin`/`nif`/`bi`)*
+- [x] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente *(#88, #93 e #95 fechados e confirmados pelo CTO em 2026-12-30; CTO #82–#84 corrigidos e verificados com `-race` em Go 1.27.5 e Go 1.24.13, `golangci-lint` e `govulncheck`: snapshot/serialização na captura, `recover` total e isolamento por lote, divisão de lotes > 900 KiB em múltiplos envelopes, `DroppedCount` explícito, `Recover` relançando `http.ErrAbortHandler` após início da resposta, redacção alinhada com o servidor incluindo DB URLs, `password=...`, structs e `http.Header` com comparação por palavra em `pin`/`nif`/`bi`)*
 - [x] Testes de contrato contra a ingestão real (`tests/contract/`), testes de resiliência (plataforma em baixo, lenta, 429) e `-race` *(`tests/contract/gosdk/gosdk_contract_test.go` contra `ingestion.Handler` e `issues.ComputeGrouping`, `sdks/go/sdk_test.go` com `-race` e step no `ci.yml`)*
-- [~] Publicação com versionamento semântico (tags `sdks/go/vX.Y.Z`), documentação e exemplos *(`sdks/go/README.md` e `sdks/go/examples/http-server/main.go` prontos; falta aprovação 🧭 CTO e criação/push da tag `sdks/go/v0.1.0`)*
+- [x] Documentação e exemplos do SDK Go *(`sdks/go/README.md` e `sdks/go/examples/http-server/main.go`)*
+- [ ] Publicação com versionamento semântico (tags `sdks/go/vX.Y.Z`): criar a tag `sdks/go/v0.1.0` 🧭
 
 ---
 
