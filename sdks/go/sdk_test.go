@@ -719,6 +719,17 @@ func TestSharedRedactionCases_CTO83(t *testing.T) {
 			preserved: []string{"db:5432/x"},
 		},
 		{
+			name:      "benign email query param with explicit port preserves domain and path (CTO #95)",
+			in:        "GET https://app.ao:8443/x?email=a@b.com failed",
+			preserved: []string{"https://app.ao:8443/x"},
+		},
+		{
+			name:      "postgres url with question mark in password (CTO #95)",
+			in:        "dial failed: postgres://user:p?ss@db:5432/x",
+			forbidden: []string{"p?ss"},
+			preserved: []string{"db:5432/x"},
+		},
+		{
 			name:      "encoded nested postgres url inside query param (CTO #93)",
 			in:        "redirect https://app.ao/go?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx failed",
 			forbidden: []string{"hunter2"},
@@ -776,6 +787,17 @@ func TestSharedRedactionCases_CTO83(t *testing.T) {
 			name:      "direct Request.URL postgres password with slash (CTO #93)",
 			in:        "postgres://user:ab/cd@db:5432/x",
 			forbidden: []string{"ab/cd"},
+			preserved: []string{"db:5432/x"},
+		},
+		{
+			name:      "direct Request.URL email in query with port preserves domain and path (CTO #95)",
+			in:        "https://app.ao:8443/x?email=a@b.com",
+			preserved: []string{"https://app.ao:8443/x"},
+		},
+		{
+			name:      "direct Request.URL postgres password with question mark (CTO #95)",
+			in:        "postgres://user:p?ss@db:5432/x",
+			forbidden: []string{"p?ss"},
 			preserved: []string{"db:5432/x"},
 		},
 		{
@@ -1260,9 +1282,11 @@ func FuzzScrubText(f *testing.F) {
 		"postgres://user:pa%ss@db/x",
 		"postgres://user:123#pass@db:5432/x",
 		"postgres://user:ab/cd@db:5432/x",
+		"postgres://user:p?ss@db:5432/x",
 		"https://app.ao/@joao/posts",
 		"https://registry.npmjs.org/@scope/pkg?x=1",
 		"https://app.ao/perfil?email=a@b.com&id=5",
+		"https://app.ao:8443/x?email=a@b.com",
 		"https://app.ao/go?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx",
 		"https://app.ao/go?next=https%3A%2F%2Fapp.ao%2Fgo%3Fnext%3Dhttp%253A%252F%252Fx%252F%2525zz%253Fa%253D1",
 		"http://example.com/%zz?x=1",

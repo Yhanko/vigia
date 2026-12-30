@@ -83,9 +83,10 @@ var (
 	// Angolan BI (9 digits + 2 uppercase letters + 3 digits) and US SSN (XXX-XX-XXXX).
 	docIDRe = regexp.MustCompile(`\b(?:\d{9}[A-Z]{2}\d{3}|\d{3}-\d{2}-\d{4})\b`)
 	// Inline URL with embedded credentials (e.g. postgres://user:pass@host/db,
-	// redis://:pass@host, postgres://user:ab/cd@db:5432/x). Requires ':' before
-	// any '/', '?' or '#' so normal paths with '@handle' are never matched (CTO #93).
-	urlCredsRe = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/?#]*:[^\s"'<>@?\s]+@[^\s"'<>]+`)
+	// redis://:pass@host, postgres://user:ab/cd@db:5432/x, postgres://user:p?ss@db:5432/x).
+	// Requires ':' before any '/', '?' or '#' so normal paths with '@handle' or
+	// '?email=a@b.com' without a port are never matched (CTO #93, #95).
+	urlCredsRe = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/?#]*:[^\s"'<>@\s]+@[^\s"'<>]+`)
 	// Inline URL with query string inside free text.
 	urlQueryRe = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
 	// Free-text key=value credentials including prefixed env/config keys
@@ -220,7 +221,8 @@ func scrubURLDepth(rawURL string, depth int) string {
 
 // findCredentialAuthority reports whether rawURL contains an '@' that belongs
 // to authority userinfo (between "://" and the host), rather than a path handle
-// (/@joao, /@scope/pkg) or a query parameter (?email=a@b.com) (CTO #93).
+// (/@joao, /@scope/pkg) or a query parameter (?email=a@b.com), including when
+// the password itself contains '/', '?' or '#' (CTO #93, #95).
 func findCredentialAuthority(rawURL string) (schemeEnd, atIdx int, ok bool) {
 	schemeIdx := strings.Index(rawURL, "://")
 	if schemeIdx < 0 {
@@ -230,39 +232,46 @@ func findCredentialAuthority(rawURL string) (schemeEnd, atIdx int, ok bool) {
 	schemeEnd = schemeIdx + 3
 	rest := rawURL[schemeEnd:]
 
-	beforeQuery := rest
-	if qIdx := strings.IndexByte(rest, '?'); qIdx >= 0 {
-		beforeQuery = rest[:qIdx]
-	}
-	relAt := strings.LastIndexByte(beforeQuery, '@')
-	if relAt < 0 {
+	firstAt := strings.IndexByte(rest, '@')
+	if firstAt < 0 {
 		return 0, 0, false
 	}
-	beforeAt := beforeQuery[:relAt]
 
-	slashIdx := strings.IndexByte(beforeAt, '/')
-	if slashIdx < 0 {
-		// No '/' before '@': authority userinfo unless '#' starts a fragment before any ':'.
-		if hashIdx := strings.IndexByte(beforeAt, '#'); hashIdx >= 0 {
-			if !strings.Contains(beforeAt[:hashIdx], ":") {
-				return 0, 0, false
-			}
+	delimIdx := strings.IndexAny(rest, "/?#")
+	if delimIdx < 0 || firstAt < delimIdx {
+		// '@' appears before any '/', '?' or '#' -> genuine authority userinfo.
+		scope := rest
+		if qIdx := strings.IndexByte(scope, '?'); qIdx >= 0 && qIdx > firstAt {
+			scope = scope[:qIdx]
 		}
+		if slashAfterAt := strings.IndexByte(scope[firstAt+1:], '/'); slashAfterAt >= 0 {
+			scope = scope[:firstAt+1+slashAfterAt]
+		}
+		relAt := strings.LastIndexByte(scope, '@')
 		return schemeEnd, schemeEnd + relAt, true
 	}
 
-	// There is a '/' before '@' (either host/path/@handle or user:pa/ss@host).
-	firstSeg := beforeAt[:slashIdx]
+	// A delimiter ('/', '?', '#') precedes the first '@'. Only treat as
+	// credentials (password with '/', '?' or '#') if the leading segment before
+	// that delimiter is "user:passPart" rather than a plain host, IPv6 host,
+	// or http(s) "host:port" (e.g. https://app.ao:8443/x?email=a@b.com).
+	firstSeg := rest[:delimIdx]
 	if strings.HasPrefix(firstSeg, "[") {
-		return 0, 0, false // IPv6 host literal
+		return 0, 0, false
 	}
 	_, afterColon, hasColon := strings.Cut(firstSeg, ":")
 	if !hasColon {
-		return 0, 0, false // plain host followed by path containing '@'
+		return 0, 0, false
 	}
 	if (scheme == "http" || scheme == "https") && isAllASCIIDigits(afterColon) {
-		return 0, 0, false // http(s)://host:port/@handle
+		return 0, 0, false
 	}
+
+	scope := rest
+	if qAfterAt := strings.IndexByte(rest[firstAt+1:], '?'); qAfterAt >= 0 {
+		scope = rest[:firstAt+1+qAfterAt]
+	}
+	relAt := strings.LastIndexByte(scope, '@')
 	return schemeEnd, schemeEnd + relAt, true
 }
 

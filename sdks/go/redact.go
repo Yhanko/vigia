@@ -33,7 +33,7 @@ var (
 	reAuthScheme   = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}`)
 	reVigiaKey     = regexp.MustCompile(`\bvg_(?:ing|cli)_[A-Za-z0-9_-]{8,}\b`)
 	reCardDigits   = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
-	reURLWithCreds = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/?#]*:[^\s"'<>@?\s]+@[^\s"'<>]+`)
+	reURLWithCreds = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/?#]*:[^\s"'<>@\s]+@[^\s"'<>]+`)
 	reURLWithQuery = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
 	reInlineKV     = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:[A-Za-z0-9_.-]*[_.-])?(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
 
@@ -171,7 +171,8 @@ func sanitizeURLDepth(raw string, depth int) string {
 
 // findCredentialAuthority reports whether raw contains an '@' belonging to URL
 // authority userinfo rather than a path handle (/@joao, /@scope/pkg) or a
-// query parameter (?email=a@b.com) (CTO #93).
+// query parameter (?email=a@b.com), including when the password contains '/',
+// '?' or '#' (CTO #93, #95).
 func findCredentialAuthority(raw string) (schemeEnd, atIdx int, ok bool) {
 	schemeIdx := strings.Index(raw, "://")
 	if schemeIdx < 0 {
@@ -181,27 +182,25 @@ func findCredentialAuthority(raw string) (schemeEnd, atIdx int, ok bool) {
 	schemeEnd = schemeIdx + 3
 	rest := raw[schemeEnd:]
 
-	beforeQuery := rest
-	if qIdx := strings.IndexByte(rest, '?'); qIdx >= 0 {
-		beforeQuery = rest[:qIdx]
-	}
-	relAt := strings.LastIndexByte(beforeQuery, '@')
-	if relAt < 0 {
+	firstAt := strings.IndexByte(rest, '@')
+	if firstAt < 0 {
 		return 0, 0, false
 	}
-	beforeAt := beforeQuery[:relAt]
 
-	slashIdx := strings.IndexByte(beforeAt, '/')
-	if slashIdx < 0 {
-		if hashIdx := strings.IndexByte(beforeAt, '#'); hashIdx >= 0 {
-			if !strings.Contains(beforeAt[:hashIdx], ":") {
-				return 0, 0, false
-			}
+	delimIdx := strings.IndexAny(rest, "/?#")
+	if delimIdx < 0 || firstAt < delimIdx {
+		scope := rest
+		if qIdx := strings.IndexByte(scope, '?'); qIdx >= 0 && qIdx > firstAt {
+			scope = scope[:qIdx]
 		}
+		if slashAfterAt := strings.IndexByte(scope[firstAt+1:], '/'); slashAfterAt >= 0 {
+			scope = scope[:firstAt+1+slashAfterAt]
+		}
+		relAt := strings.LastIndexByte(scope, '@')
 		return schemeEnd, schemeEnd + relAt, true
 	}
 
-	firstSeg := beforeAt[:slashIdx]
+	firstSeg := rest[:delimIdx]
 	if strings.HasPrefix(firstSeg, "[") {
 		return 0, 0, false
 	}
@@ -212,6 +211,12 @@ func findCredentialAuthority(raw string) (schemeEnd, atIdx int, ok bool) {
 	if (scheme == "http" || scheme == "https") && isAllASCIIDigits(afterColon) {
 		return 0, 0, false
 	}
+
+	scope := rest
+	if qAfterAt := strings.IndexByte(rest[firstAt+1:], '?'); qAfterAt >= 0 {
+		scope = rest[:firstAt+1+qAfterAt]
+	}
+	relAt := strings.LastIndexByte(scope, '@')
 	return schemeEnd, schemeEnd + relAt, true
 }
 
