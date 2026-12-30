@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiFetch, APIError, getErrorMessage } from "./api/client";
+import {
+  apiFetch,
+  APIError,
+  getErrorMessage,
+  hasCSRFToken,
+} from "./api/client";
 import { AuthView } from "./components/AuthView";
 import { IssuesView } from "./components/IssuesView";
 import { ProjectsAndOnboardingView } from "./components/ProjectsAndOnboardingView";
@@ -16,6 +21,9 @@ import { OverviewView } from "./components/OverviewView";
 import { NotificationsView } from "./components/NotificationsView";
 import { EmptyState, ErrorState, LoadingState } from "./components/ViewState";
 import { getUserTimeZone } from "./utils/format";
+import type { components } from "./api/schema";
+
+type Schemas = components["schemas"];
 
 type Tab =
   | "issues"
@@ -48,23 +56,36 @@ export function App() {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [, setSignIns] = useState(0);
   const timeZone = getUserTimeZone();
 
   const orgsQ = useQuery({
     queryKey: ["organizations"],
     queryFn: () =>
-      apiFetch<{ items: Array<{ id: string; name: string; slug: string }> }>(
+      apiFetch<Schemas["OrganizationSummaryListResponse"]>(
         "/api/v1/organizations",
       ),
     retry: false,
   });
 
-  if (orgsQ.error instanceof APIError && orgsQ.error.status === 401) {
-    return <AuthView onAuthenticated={() => void orgsQ.refetch()} />;
+  // A session without its CSRF token (after a page reload) could read but
+  // neither change anything nor sign out, so it needs a new sign-in.
+  if (
+    (orgsQ.error instanceof APIError && orgsQ.error.status === 401) ||
+    (orgsQ.isSuccess && !hasCSRFToken())
+  ) {
+    return (
+      <AuthView
+        onAuthenticated={() => {
+          setSignIns((n) => n + 1); // the token is not state: render again
+          void orgsQ.refetch();
+        }}
+      />
+    );
   }
 
   const orgs = orgsQ.data?.items ?? [];
-  const activeOrgId = selectedOrgId || orgs[0]?.id || "";
+  const activeOrgId = selectedOrgId || orgs[0]?.organizationId || "";
 
   const handleLogout = async () => {
     setLogoutError(null);
@@ -104,7 +125,7 @@ export function App() {
               className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1 text-sm text-white"
             >
               {orgs.map((o) => (
-                <option key={o.id} value={o.id}>
+                <option key={o.organizationId} value={o.organizationId}>
                   {o.name}
                 </option>
               ))}

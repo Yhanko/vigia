@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App } from "../App";
 import { IssueDetailCard } from "../components/IssuesView";
 import {
   formatDeliveryStatusLabel,
@@ -11,6 +12,7 @@ import {
   APIError,
   apiFetch,
   getErrorMessage,
+  hasCSRFToken,
   readCSRFCookie,
 } from "../api/client";
 
@@ -162,5 +164,60 @@ describe("TASKS 2.8 Frontend Security Gates", () => {
     expect(getErrorMessage(unknown4xx, "Operação inválida.")).toBe(
       "Operação inválida.",
     );
+  });
+});
+
+describe("CSRF token from the API (ADR-005 §3.1)", () => {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200 });
+  const sent = (call: unknown[]) =>
+    new Headers((call[1] as RequestInit).headers).get("X-CSRF-Token");
+
+  it("uses the token of the last sign-in and forgets it on logout", async () => {
+    document.cookie = "vigia_csrf=; max-age=0";
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ csrfToken: "first" }))
+      .mockResolvedValueOnce(json({ csrfToken: "not-from-auth" }))
+      .mockResolvedValueOnce(json({ csrfToken: "rotated" }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    expect(hasCSRFToken()).toBe(false);
+    await apiFetch("/api/v1/auth/login", { method: "POST" });
+    await apiFetch("/api/v1/organizations", { method: "POST" });
+    await apiFetch("/api/v1/auth/reauth", { method: "POST" });
+    await apiFetch("/api/v1/auth/logout", { method: "POST" });
+    expect(spy.mock.calls.map(sent)).toEqual([
+      null,
+      "first",
+      "first",
+      "rotated",
+    ]);
+    expect(hasCSRFToken()).toBe(false);
+    spy.mockRestore();
+  });
+
+  it("asks for a new sign-in when the session has no token", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => json({ items: [] }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText(/email/i), {
+      target: { value: "a@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/palavra-passe/i), {
+      target: { value: "a-long-password" },
+    });
+    spy.mockImplementation(async (url) =>
+      json(
+        String(url).endsWith("/login") ? { csrfToken: "new" } : { items: [] },
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(await screen.findByRole("button", { name: "Sair" })).toBeEnabled();
+    spy.mockRestore();
   });
 });

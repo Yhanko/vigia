@@ -1,6 +1,8 @@
 // Cookie-only API client for Vigia (TASKS 2.8 security gate).
 // Session cookies are HttpOnly (never stored in Web Storage); state-changing
-// requests attach X-CSRF-Token read from the vigia_csrf cookie.
+// requests attach X-CSRF-Token. The API returns that token in the body of the
+// sign-in, MFA, refresh and reauth responses; it is kept in memory only, so a
+// page reload needs a new sign-in (hasCSRFToken).
 
 export interface APIErrorPayload {
   error?: {
@@ -91,6 +93,12 @@ export function readCSRFCookie(cookieString: string = document.cookie): string {
   return "";
 }
 
+let csrfToken = "";
+
+export function hasCSRFToken(): boolean {
+  return Boolean(csrfToken || readCSRFCookie());
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -104,7 +112,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
   if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-    const csrf = readCSRFCookie();
+    const csrf = csrfToken || readCSRFCookie();
     if (csrf) {
       headers.set("X-CSRF-Token", csrf);
     }
@@ -117,6 +125,9 @@ export async function apiFetch<T>(
     credentials: "include",
   });
 
+  if (res.ok && path === "/api/v1/auth/logout") {
+    csrfToken = "";
+  }
   if (res.status === 204) {
     return undefined as T;
   }
@@ -138,6 +149,13 @@ export async function apiFetch<T>(
       payload?.error?.code ?? "HTTP_ERROR",
       payload?.error?.message ?? `Erro HTTP ${res.status}`,
     );
+  }
+
+  if (path.startsWith("/api/v1/auth/")) {
+    const next = (parsed as { csrfToken?: unknown } | undefined)?.csrfToken;
+    if (typeof next === "string" && next) {
+      csrfToken = next;
+    }
   }
 
   return parsed as T;

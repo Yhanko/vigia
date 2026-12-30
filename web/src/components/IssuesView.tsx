@@ -12,6 +12,9 @@ import {
   formatIssueStatus,
   formatLevel,
 } from "../utils/format";
+import type { components } from "../api/schema";
+
+type Schemas = components["schemas"];
 
 export interface IssueItem {
   id: string;
@@ -441,7 +444,7 @@ export function IssuesView({
       const qs = new URLSearchParams();
       if (status) qs.set("status", status);
       if (search.trim()) qs.set("search", search.trim());
-      return apiFetch<{ items: IssueItem[] }>(
+      return apiFetch<Schemas["IssueListResponse"]>(
         `/api/v1/organizations/${orgId}/projects/${projectId}/issues?${qs.toString()}`,
       );
     },
@@ -457,7 +460,7 @@ export function IssuesView({
   const eventsQ = useQuery({
     queryKey: ["issue-events", orgId, activeId],
     queryFn: () =>
-      apiFetch<{ items: IssueEventItem[] }>(
+      apiFetch<Schemas["IssueEventListResponse"]>(
         `/api/v1/organizations/${orgId}/issues/${activeId}/events`,
       ),
     enabled: Boolean(orgId && activeId),
@@ -466,7 +469,7 @@ export function IssuesView({
   const occurrencesQ = useQuery({
     queryKey: ["issue-occurrences", orgId, activeId, range],
     queryFn: () =>
-      apiFetch<{ range: string; buckets: OccurrenceBucket[] }>(
+      apiFetch<Schemas["IssueOccurrencesResponse"]>(
         `/api/v1/organizations/${orgId}/issues/${activeId}/occurrences?range=${range}`,
       ),
     enabled: Boolean(orgId && activeId),
@@ -475,7 +478,7 @@ export function IssuesView({
   const membersQ = useQuery({
     queryKey: ["members", orgId],
     queryFn: () =>
-      apiFetch<{ items: Array<MemberOption & { status: string }> }>(
+      apiFetch<Schemas["MemberListResponse"]>(
         `/api/v1/organizations/${orgId}/members`,
       ),
     enabled: Boolean(orgId),

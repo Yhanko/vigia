@@ -8,6 +8,9 @@ import {
   LocalDateTime,
 } from "./ViewState";
 import { formatCredentialKind } from "../utils/format";
+import type { components } from "../api/schema";
+
+type Schemas = components["schemas"];
 
 export function CredentialsView({
   orgId,
@@ -26,24 +29,15 @@ export function CredentialsView({
   const credsQ = useQuery({
     queryKey: ["credentials", orgId, projectId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{
-          id: string;
-          name: string;
-          kind: string;
-          prefix: string;
-          dsn?: string;
-          scopes?: string[];
-          revokedAt?: string | null;
-          createdAt: string;
-        }>;
-      }>(`/api/v1/organizations/${orgId}/projects/${projectId}/credentials`),
+      apiFetch<Schemas["CredentialListResponse"]>(
+        `/api/v1/organizations/${orgId}/projects/${projectId}/credentials`,
+      ),
     enabled: Boolean(orgId && projectId),
   });
 
   const createMut = useMutation({
     mutationFn: () =>
-      apiFetch<{ secret?: string; dsn?: string }>(
+      apiFetch<Schemas["CreatedCredentialResponse"]>(
         `/api/v1/organizations/${orgId}/projects/${projectId}/credentials`,
         {
           method: "POST",
@@ -63,7 +57,7 @@ export function CredentialsView({
     onSuccess: (res) => {
       setName("");
       setErrMsg(null);
-      setOneTimeSecret(res.secret || res.dsn || null);
+      setOneTimeSecret(res.secret || res.credential.dsn || null);
       void qc.invalidateQueries({
         queryKey: ["credentials", orgId, projectId],
       });
@@ -80,13 +74,13 @@ export function CredentialsView({
 
   const rotateMut = useMutation({
     mutationFn: (credId: string) =>
-      apiFetch<{ secret?: string; dsn?: string }>(
+      apiFetch<Schemas["CreatedCredentialResponse"]>(
         `/api/v1/organizations/${orgId}/credentials/${credId}/rotate`,
         { method: "POST" },
       ),
     onSuccess: (res) => {
       setErrMsg(null);
-      setOneTimeSecret(res.secret || res.dsn || null);
+      setOneTimeSecret(res.secret || res.credential.dsn || null);
       void qc.invalidateQueries({
         queryKey: ["credentials", orgId, projectId],
       });
@@ -98,8 +92,8 @@ export function CredentialsView({
 
   const revokeMut = useMutation({
     mutationFn: (credId: string) =>
-      apiFetch(`/api/v1/organizations/${orgId}/credentials/${credId}`, {
-        method: "DELETE",
+      apiFetch(`/api/v1/organizations/${orgId}/credentials/${credId}/revoke`, {
+        method: "POST",
       }),
     onSuccess: () => {
       setErrMsg(null);
