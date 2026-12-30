@@ -422,3 +422,59 @@
 > O scan Trivy das três imagens passou. Falhou o passo seguinte do job `docker`, o SBOM; os outros 7 jobs ficaram verdes.
 
 - [x] **99. O passo SBOM do CI nunca funcionou:** corria o Trivy com `--user`, sem pasta de cache onde escrever (`mkdir /.cache: permission denied`), e falhava com qualquer imagem. Não se tinha visto porque o scan falhava antes. *(corrigido pelo CTO: o SBOM sai por stdout, sem `--user`; passo do `ci.yml` executado localmente nas três imagens, com SBOM CycloneDX válido em todas)*
+
+## Revisão das Fases 3, 4, 5, 6 e 10 do Gemini — 2026-12-30 (CTO)
+
+> Commits `15cd8a9..bda53f9` (13, locais) revistos.
+>
+> **Veredicto: não aprovado para publicação.** Nenhum destes commits vai para o GitHub antes de #100 a #112 estarem fechados.
+>
+> **Distribuição:** o Dev B corrige #101 a #116 em `dev-b`, depois de fechar as tarefas dele. O CTO trata de #100 e #117 em `phase-10`.
+>
+> **ADR-023: não aprovado.** Fica substituído pelos ADR-040 a 043.
+>
+> **Verificação do CTO:** #101 e #102 foram provados com o dispatcher real e uma base de dados temporária. Os restantes foram encontrados por leitura do código: cada correcção começa por um teste que falha. A suite completa, `govulncheck`, Trivy e o CI não foram corridos sobre estes commits.
+
+### Bloqueiam a publicação
+
+- [ ] **100. O SSO permite entrar na conta de outra organização (crítico; CTO):** `provisionAndIssueSession` aceita qualquer email afirmado pelo fornecedor de identidade, sem confirmar que o domínio pertence à organização, e liga-o a uma conta já existente. Também salta o TOTP e reactiva membros removidos. Este SSO é retirado e substituído pelo do ADR-040. O Dev B não lhe mexe.
+- [ ] **101. Os alertas de métricas nunca saem da aplicação (provado):** o avaliador envia o ID de `metric_alert_rules` e o ID do incidente em campos que `notifications` liga por chave estrangeira a `alert_rules` e `issues`. O registo falha com `23503` e nada é enviado.
+  - Guardar a regra de métrica e o incidente em colunas próprias, com chaves estrangeiras compostas por organização.
+  - Enviar para todos os destinos activos do destinatário, como nos alertas de erro, e não só por email a owners e admins.
+- [ ] **102. Webhook, Web Push, Slack e Teams nunca recebem alertas (provado com Webhook e Slack):** `inferChannelFromDestKey` só conhece Telegram e WhatsApp e trata o resto como email. `decryptDestinationAddress` só lê `address` e `chat_id`. O alerta fica `suppressed / no_recipient`, sem erro. O botão de teste funciona porque usa outro caminho.
+  - O canal vem da linha do destino, não do texto da chave. Um canal desconhecido dá erro visível, nunca email.
+  - Teste obrigatório por canal: do alerta até ao pedido HTTP recebido.
+- [ ] **103. Uma falha temporária de rede desactiva o destino:** Webhook e Web Push tratam qualquer `*ssrf.Error` como destino inválido, incluindo timeout, DNS e TLS. O dispatcher desactiva então o webhook ou apaga a subscrição. Só endereço, porta, esquema ou URL proibidos são inválidos; o resto é repetível. Respeitar também `Retry-After`.
+- [ ] **104. A `Idempotency-Key` pode perder dados:** a chave é gravada no Redis antes de o corpo ser lido e o job criado. Se o pedido falhar, a repetição recebe `202` com `deduplicated: true` e os dados perdem-se. Aplica-se a métricas e eventos. Uma chave só conta como usada depois de o job estar gravado; pedidos simultâneos com a mesma chave continuam a criar um só job.
+- [ ] **105. O avaliador de alertas:**
+  - ignora `evaluation_interval_seconds`: avalia todas as regras a cada 15 s, em sequência e com 12 s no total, pelo que as últimas podem nunca ser avaliadas;
+  - um erro de SQL deixa a transacção abortada; o registo do erro falha também e o meta-alerta nunca abre. O meta-alerta também não notifica ninguém nem se fecha;
+  - com `group_by`, uma série que desaparece fica `firing` para sempre se houver outras. O `LIMIT 50` não tem ordem, e os grupos avaliados podem mudar entre ciclos;
+  - um alerta silenciado actualiza `last_notified_at`: quando o silêncio acaba, a notificação espera pelo intervalo de repetição, até 7 dias;
+  - a recuperação não é notificada, e o evento em tempo real leva o ID da regra em vez do ID do incidente;
+  - `errors.Is(rErr, ErrNoRows) || !enabled` esconde qualquer outro erro de leitura;
+  - as notificações na aplicação param nos primeiros 100 membros.
+- [ ] **106. Um silêncio de `staging` cala alertas de produção:** `checkSilenceOrMaintenanceTx`, usado nos alertas de erro, ignora `environment_id`. Além disso, apagar um ambiente põe esse campo a `NULL`, e o silêncio, a janela de manutenção ou a regra passa a cobrir o projecto inteiro.
+- [ ] **107. Uma regra de métrica não pode ser vista, alterada, desligada nem apagada:** a API só tem criar e simular. Acrescentar as operações em falta, com auditoria, e aplicar o limite do plano.
+- [ ] **108. O collector de base de dados pode parar de avançar:** relê os últimos 60 s e guarda a última linha lida como cursor. Se essa janela tiver `limit` linhas ou mais, nunca chega às novas. O cursor nunca pode recuar.
+  - O tipo do cursor é adivinhado pelo conteúdo: o texto `123` passa a número. Usar o tipo real da coluna.
+  - No `http_get_json`, os cursores são comparados como texto: `9` fica depois de `10`.
+  - Mudar URL, tabela ou coluna de cursor não reinicia o cursor.
+- [ ] **109. Restantes falhas dos collectors:**
+  - os privilégios só são verificados no `/test`, não em cada execução; falta detectar escrita concedida por coluna;
+  - `OccurredAt` é sempre a hora da recolha, e perde-se a hora real do dado;
+  - as métricas só aceitam `float64`, `int64` e `int`: faltam `int32`, `numeric` e números em JSON;
+  - um item sem cursor usa a posição na página, pelo que itens diferentes podem ficar com o mesmo `event_id`. Sem identidade estável, o item é recusado;
+  - com a concorrência esgotada, a execução termina sem ser reagendada;
+  - `authorizeManage` transforma qualquer erro em `403`, incluindo falhas da base de dados.
+- [ ] **110. Endereços IP completos guardados:** collectors, incidentes, tempo real, métricas, regras de métricas e notificações constroem o `Actor` à mão com o IP completo, que em alguns casos vai para `audit_logs.ip_prefix`. Usar `organizations.ActorFromRequest` e apagar as cópias.
+- [ ] **111. O limite de ingestão conta pedidos, não pontos:** o ADR-007 define 10 000 pontos por minuto por organização e 5 000 por chave. O código aceita esse número de pedidos, cada um com muitos pontos.
+- [ ] **112. Operações sensíveis sem registo:** sem auditoria em silêncios, janelas de manutenção, regras de métricas, webhooks, Slack e Teams. A rotação do segredo de um webhook não pede reautenticação, e o segredo anterior nunca expira.
+
+### Antes da junção final
+
+- [ ] **113. Contrato e textos:** cerca de 35 rotas novas não estão no OpenAPI. Os códigos `RATE_LIMITED` e `UNAUTHORIZED` não seguem o catálogo de erros. Vários textos são cortados por bytes (`title[:256]`, `errMsg[:512]`…) e podem partir um caracter acentuado, o que o PostgreSQL recusa.
+- [ ] **114. Tempo real (SSE):** a revalidação não verifica a expiração absoluta da sessão, `mfa_pending`, a organização activa nem o projecto da credencial. Uma credencial de projecto recebe também eventos sem projecto.
+- [ ] **115. Falta a interface:** não há ecrãs para métricas, regras de métricas, incidentes, silêncios, manutenção, collectors e novos canais. O código de Web Push existe, mas nenhum ecrã o usa. Incluir testes E2E dos fluxos críticos.
+- [ ] **116. Ligar os monitores aos incidentes:** `monitorIncidents` está a `nil` em `cmd/vigia/monitors.go`. Ligar ao serviço de incidentes e às janelas de manutenção, e notificar a abertura e a recuperação.
+- [ ] **117. Código em duplicado (CTO):** há dois agentes e dois pares de adaptadores Slack/Teams. Na junção ficam os da `phase-10`.
