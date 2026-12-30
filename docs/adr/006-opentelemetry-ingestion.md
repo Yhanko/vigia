@@ -1,9 +1,9 @@
 # ADR-006: Ingestão OpenTelemetry (logs e traces por OTLP)
 
-- **Estado:** Proposto
+- **Estado:** Aceite
 - **Data:** 2026-12-30
 - **Responsável:** Dev B
-- **Revisão CTO:** Pendente
+- **Revisão CTO:** Aceite em 2026-12-30 (comunicado pelo CEO)
 - **Fase bloqueada:** Antes da Fase 9
 - **Referências:** README §7.1, §7.9, §9.2, §17.1; TASKS Fase 9; ADR-004, ADR-005, ADR-009, ADR-017, ADR-022
 

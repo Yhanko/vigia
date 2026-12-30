@@ -1,9 +1,9 @@
 # ADR-022: Modelo de armazenamento e pesquisa de logs e traces
 
-- **Estado:** Proposto
+- **Estado:** Aceite
 - **Data:** 2026-12-30
 - **Responsável:** Dev B
-- **Revisão CTO:** Pendente
+- **Revisão CTO:** Aceite em 2026-12-30 (comunicado pelo CEO)
 - **Fase bloqueada:** Antes da Fase 9
 - **Referências:** README §7.9, §8.3, §8.5, §13, §17.1; TASKS Fase 9; ADR-003 (§7), ADR-006, ADR-007, ADR-008, ADR-009
 

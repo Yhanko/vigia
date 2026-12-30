@@ -633,7 +633,7 @@
 
 ## Fase 9 — Logs Estruturados e Traces (Pós-V1)
 
-- [ ] ADR-006 aprovado
+- [x] ADR-006 e ADR-022 aprovados
 - [ ] Hypertable `logs` + `POST /api/v1/ingest/logs` com pesquisa limitada por tempo e resultado (§7.9, §8.3)
 - [ ] Ingestão OpenTelemetry (`POST /api/v1/ingest/otel` / OTLP-HTTP) (§7.9, §9.2)
 - [ ] Aceitar `transaction`/`span` dos SDKs Sentry (hoje descartados na 2.2) e logs Sentry, se fizer sentido de produto
