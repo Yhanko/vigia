@@ -54,9 +54,9 @@ func (fetcherNoopWorker) Work(_ context.Context, _ *river.Job[fetcherNoopArgs]) 
 // registerFetcherWorkers wires River workers for the `collectors` and `checks`
 // queues. Keeping registration isolated in cmd/vigia/fetcher.go avoids
 // conflicts in cmd/vigia/main.go while Phases 6 and 7 proceed in parallel.
-func registerFetcherWorkers(_ fetcherDeps, workers *river.Workers) ([]*river.PeriodicJob, error) {
+func registerFetcherWorkers(d fetcherDeps, workers *river.Workers) ([]*river.PeriodicJob, error) {
 	river.AddWorker(workers, fetcherNoopWorker{})
-	return nil, nil
+	return nil, addCheckWorker(d, workers)
 }
 
 // runFetcher starts the isolated outbound River processor (`vigia fetcher`,
@@ -75,6 +75,12 @@ func runFetcher() error {
 	}
 	slog.SetDefault(logger)
 	reg := metrics.NewRegistry(string(jobs.RoleFetcher), version)
+	obs, logger, err := newSelfObservabilityFromEnv(serviceName, cfg, reg, logger)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+	defer obs.close(logger)
 
 	if cfg.DatabaseURL == "" {
 		return fmt.Errorf("%s: DATABASE_URL is required", serviceName)
@@ -90,6 +96,7 @@ func runFetcher() error {
 	pool, err := database.NewPool(ctx, dsn, database.PoolOptions{
 		MaxConns:         cfg.DatabaseMaxConns,
 		StatementTimeout: cfg.DatabaseStatementTimeout,
+		Tracer:           obs.queryTracer,
 	})
 	if err != nil {
 		return err
@@ -141,6 +148,7 @@ func runFetcher() error {
 		PeriodicJobs: periodicJobs,
 		Logger:       logger,
 		Metrics:      &jobMetrics,
+		Middleware:   obs.riverMiddleware(),
 	})
 	if err != nil {
 		return err
@@ -162,6 +170,7 @@ func runFetcher() error {
 		ReadinessChecks: adminChecks,
 		Metrics:         reg.Handler(),
 	})
+	defer startPprof(os.Getenv, logger)()
 	adminErr := make(chan error, 1)
 	go func() {
 		logger.Info("admin server listening", "addr", adminSrv.Addr)

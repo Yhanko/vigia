@@ -22,3 +22,5 @@ scrape_configs:
         labels: { service: worker }
       - targets: ["dispatcher:9090"]
         labels: { service: dispatcher }
+      - targets: ["fetcher:9090"]
+        labels: { service: fetcher }

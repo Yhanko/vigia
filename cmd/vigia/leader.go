@@ -7,6 +7,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/modules/alerts"
+	"github.com/Yhanko/vigia/internal/modules/monitors"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 )
 
@@ -16,6 +17,7 @@ import (
 func addRescueOnlyWorkers(workers *river.Workers) {
 	jobs.AddRescueOnly[alerts.AlertNotificationArgs](workers)
 	jobs.AddRescueOnly[fetcherNoopArgs](workers)
+	jobs.AddRescueOnly[monitors.CheckArgs](workers)
 }
 
 // probeProviders runs probe now and then at every interval until ctx ends.

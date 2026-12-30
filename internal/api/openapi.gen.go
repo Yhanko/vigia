@@ -227,6 +227,42 @@ func (e CreateInvitationRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for CreateMonitorRequestMethod.
+const (
+	CreateMonitorRequestGet  CreateMonitorRequestMethod = "GET"
+	CreateMonitorRequestHead CreateMonitorRequestMethod = "HEAD"
+)
+
+// Valid indicates whether the value is a known member of the CreateMonitorRequestMethod enum.
+func (e CreateMonitorRequestMethod) Valid() bool {
+	switch e {
+	case CreateMonitorRequestGet:
+		return true
+	case CreateMonitorRequestHead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateMonitorRequestSeverity.
+const (
+	CreateMonitorRequestCritical CreateMonitorRequestSeverity = "critical"
+	CreateMonitorRequestWarning  CreateMonitorRequestSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the CreateMonitorRequestSeverity enum.
+func (e CreateMonitorRequestSeverity) Valid() bool {
+	switch e {
+	case CreateMonitorRequestCritical:
+		return true
+	case CreateMonitorRequestWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateTelegramLinkRequestPurpose.
 const (
 	GroupProject CreateTelegramLinkRequestPurpose = "group_project"
@@ -239,6 +275,129 @@ func (e CreateTelegramLinkRequestPurpose) Valid() bool {
 	case GroupProject:
 		return true
 	case UserChat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardConfigSchemaVersion.
+const (
+	DashboardSchemaV1 DashboardConfigSchemaVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the DashboardConfigSchemaVersion enum.
+func (e DashboardConfigSchemaVersion) Valid() bool {
+	switch e {
+	case DashboardSchemaV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardConfigTimeRange.
+const (
+	DashboardRange1h  DashboardConfigTimeRange = "1h"
+	DashboardRange24h DashboardConfigTimeRange = "24h"
+	DashboardRange30d DashboardConfigTimeRange = "30d"
+	DashboardRange6h  DashboardConfigTimeRange = "6h"
+	DashboardRange7d  DashboardConfigTimeRange = "7d"
+)
+
+// Valid indicates whether the value is a known member of the DashboardConfigTimeRange enum.
+func (e DashboardConfigTimeRange) Valid() bool {
+	switch e {
+	case DashboardRange1h:
+		return true
+	case DashboardRange24h:
+		return true
+	case DashboardRange30d:
+		return true
+	case DashboardRange6h:
+		return true
+	case DashboardRange7d:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetAggregation.
+const (
+	WidgetAggAvg   DashboardWidgetAggregation = "avg"
+	WidgetAggCount DashboardWidgetAggregation = "count"
+	WidgetAggMax   DashboardWidgetAggregation = "max"
+	WidgetAggMin   DashboardWidgetAggregation = "min"
+	WidgetAggRate  DashboardWidgetAggregation = "rate"
+	WidgetAggSum   DashboardWidgetAggregation = "sum"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetAggregation enum.
+func (e DashboardWidgetAggregation) Valid() bool {
+	switch e {
+	case WidgetAggAvg:
+		return true
+	case WidgetAggCount:
+		return true
+	case WidgetAggMax:
+		return true
+	case WidgetAggMin:
+		return true
+	case WidgetAggRate:
+		return true
+	case WidgetAggSum:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetSource.
+const (
+	WidgetSourceErrors    DashboardWidgetSource = "errors"
+	WidgetSourceIncidents DashboardWidgetSource = "incidents"
+	WidgetSourceMetric    DashboardWidgetSource = "metric"
+	WidgetSourceUptime    DashboardWidgetSource = "uptime"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetSource enum.
+func (e DashboardWidgetSource) Valid() bool {
+	switch e {
+	case WidgetSourceErrors:
+		return true
+	case WidgetSourceIncidents:
+		return true
+	case WidgetSourceMetric:
+		return true
+	case WidgetSourceUptime:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetType.
+const (
+	WidgetArea  DashboardWidgetType = "area"
+	WidgetBar   DashboardWidgetType = "bar"
+	WidgetLine  DashboardWidgetType = "line"
+	WidgetStat  DashboardWidgetType = "stat"
+	WidgetTable DashboardWidgetType = "table"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetType enum.
+func (e DashboardWidgetType) Valid() bool {
+	switch e {
+	case WidgetArea:
+		return true
+	case WidgetBar:
+		return true
+	case WidgetLine:
+		return true
+	case WidgetStat:
+		return true
+	case WidgetTable:
 		return true
 	default:
 		return false
@@ -302,6 +461,81 @@ func (e IssueOccurrencesResponseRange) Valid() bool {
 	case IssueOccurrencesResponseRangeN14d:
 		return true
 	case IssueOccurrencesResponseRangeN24h:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResponseMethod.
+const (
+	MonitorResponseGet  MonitorResponseMethod = "GET"
+	MonitorResponseHead MonitorResponseMethod = "HEAD"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResponseMethod enum.
+func (e MonitorResponseMethod) Valid() bool {
+	switch e {
+	case MonitorResponseGet:
+		return true
+	case MonitorResponseHead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResponseSeverity.
+const (
+	MonitorResponseCritical MonitorResponseSeverity = "critical"
+	MonitorResponseWarning  MonitorResponseSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResponseSeverity enum.
+func (e MonitorResponseSeverity) Valid() bool {
+	switch e {
+	case MonitorResponseCritical:
+		return true
+	case MonitorResponseWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResponseState.
+const (
+	MonitorResponseDown    MonitorResponseState = "down"
+	MonitorResponsePending MonitorResponseState = "pending"
+	MonitorResponseUp      MonitorResponseState = "up"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResponseState enum.
+func (e MonitorResponseState) Valid() bool {
+	switch e {
+	case MonitorResponseDown:
+		return true
+	case MonitorResponsePending:
+		return true
+	case MonitorResponseUp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResultResponseStatus.
+const (
+	MonitorResultResponseDown MonitorResultResponseStatus = "down"
+	MonitorResultResponseUp   MonitorResultResponseStatus = "up"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResultResponseStatus enum.
+func (e MonitorResultResponseStatus) Valid() bool {
+	switch e {
+	case MonitorResultResponseDown:
+		return true
+	case MonitorResultResponseUp:
 		return true
 	default:
 		return false
@@ -437,6 +671,42 @@ func (e UpdateMemberRoleRequestRole) Valid() bool {
 	case UpdateMemberRoleRequestRoleMember:
 		return true
 	case UpdateMemberRoleRequestRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateMonitorRequestMethod.
+const (
+	UpdateMonitorRequestGet  UpdateMonitorRequestMethod = "GET"
+	UpdateMonitorRequestHead UpdateMonitorRequestMethod = "HEAD"
+)
+
+// Valid indicates whether the value is a known member of the UpdateMonitorRequestMethod enum.
+func (e UpdateMonitorRequestMethod) Valid() bool {
+	switch e {
+	case UpdateMonitorRequestGet:
+		return true
+	case UpdateMonitorRequestHead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateMonitorRequestSeverity.
+const (
+	UpdateMonitorRequestCritical UpdateMonitorRequestSeverity = "critical"
+	UpdateMonitorRequestWarning  UpdateMonitorRequestSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the UpdateMonitorRequestSeverity enum.
+func (e UpdateMonitorRequestSeverity) Valid() bool {
+	switch e {
+	case UpdateMonitorRequestCritical:
+		return true
+	case UpdateMonitorRequestWarning:
 		return true
 	default:
 		return false
@@ -689,6 +959,15 @@ type CreateCredentialRequest struct {
 // CreateCredentialRequestKind defines model for CreateCredentialRequest.Kind.
 type CreateCredentialRequestKind string
 
+// CreateDashboardRequest defines model for CreateDashboardRequest.
+type CreateDashboardRequest struct {
+	Config DashboardConfig `json:"config"`
+	Name   string          `json:"name"`
+
+	// ProjectId Absent for a dashboard of the whole organization.
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
 // CreateDataErasureRequest defines model for CreateDataErasureRequest.
 type CreateDataErasureRequest struct {
 	// Field Event field that identifies the person.
@@ -719,6 +998,44 @@ type CreateInvitationRequest struct {
 
 // CreateInvitationRequestRole defines model for CreateInvitationRequest.Role.
 type CreateInvitationRequestRole string
+
+// CreateMonitorRequest defines model for CreateMonitorRequest.
+type CreateMonitorRequest struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EnvironmentId Environment of the same project. In an update, empty removes it.
+	EnvironmentId *string `json:"environmentId,omitempty"`
+
+	// ExpectedContent Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+	ExpectedContent *string `json:"expectedContent,omitempty"`
+
+	// ExpectedStatuses Empty accepts any 2xx.
+	ExpectedStatuses *[]int `json:"expectedStatuses,omitempty"`
+
+	// FailureThreshold Failed checks in a row before the monitor is down.
+	FailureThreshold *int                        `json:"failureThreshold,omitempty"`
+	FollowRedirects  *bool                       `json:"followRedirects,omitempty"`
+	IntervalSeconds  *int                        `json:"intervalSeconds,omitempty"`
+	Method           *CreateMonitorRequestMethod `json:"method,omitempty"`
+	Name             string                      `json:"name"`
+
+	// RecoveryThreshold Successful checks in a row before it is up again.
+	RecoveryThreshold *int                          `json:"recoveryThreshold,omitempty"`
+	Retries           *int                          `json:"retries,omitempty"`
+	Severity          *CreateMonitorRequestSeverity `json:"severity,omitempty"`
+
+	// TimeoutMs Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+	TimeoutMs *int `json:"timeoutMs,omitempty"`
+
+	// Url http or https. Private addresses and user:password are refused.
+	Url string `json:"url"`
+}
+
+// CreateMonitorRequestMethod defines model for CreateMonitorRequest.Method.
+type CreateMonitorRequestMethod string
+
+// CreateMonitorRequestSeverity defines model for CreateMonitorRequest.Severity.
+type CreateMonitorRequestSeverity string
 
 // CreateOrganizationRequest defines model for CreateOrganizationRequest.
 type CreateOrganizationRequest struct {
@@ -786,6 +1103,71 @@ type CredentialResponse struct {
 	RevokedAt      *time.Time `json:"revokedAt,omitempty"`
 	Scopes         *[]string  `json:"scopes,omitempty"`
 }
+
+// DashboardConfig defines model for DashboardConfig.
+type DashboardConfig struct {
+	SchemaVersion DashboardConfigSchemaVersion `json:"schemaVersion"`
+	TimeRange     DashboardConfigTimeRange     `json:"timeRange"`
+	Widgets       []DashboardWidget            `json:"widgets"`
+}
+
+// DashboardConfigSchemaVersion defines model for DashboardConfig.SchemaVersion.
+type DashboardConfigSchemaVersion int
+
+// DashboardConfigTimeRange defines model for DashboardConfig.TimeRange.
+type DashboardConfigTimeRange string
+
+// DashboardLayout defines model for DashboardLayout.
+type DashboardLayout struct {
+	H int `json:"h"`
+	W int `json:"w"`
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+// DashboardListResponse defines model for DashboardListResponse.
+type DashboardListResponse struct {
+	Items []DashboardResponse `json:"items"`
+}
+
+// DashboardResponse defines model for DashboardResponse.
+type DashboardResponse struct {
+	Config    DashboardConfig `json:"config"`
+	CreatedAt time.Time       `json:"createdAt"`
+	Id        string          `json:"id"`
+	Name      string          `json:"name"`
+	ProjectId *string         `json:"projectId,omitempty"`
+	Revision  int             `json:"revision"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+// DashboardWidget defines model for DashboardWidget.
+type DashboardWidget struct {
+	Aggregation *DashboardWidgetAggregation `json:"aggregation,omitempty"`
+	Filters     *map[string]string          `json:"filters,omitempty"`
+	GroupBy     *[]string                   `json:"groupBy,omitempty"`
+	Id          string                      `json:"id"`
+	Layout      DashboardLayout             `json:"layout"`
+
+	// Metric Only for the metric source.
+	Metric *string `json:"metric,omitempty"`
+
+	// MonitorId Only for the uptime source.
+	MonitorId *string               `json:"monitorId,omitempty"`
+	ProjectId *string               `json:"projectId,omitempty"`
+	Source    DashboardWidgetSource `json:"source"`
+	Title     string                `json:"title"`
+	Type      DashboardWidgetType   `json:"type"`
+}
+
+// DashboardWidgetAggregation defines model for DashboardWidget.Aggregation.
+type DashboardWidgetAggregation string
+
+// DashboardWidgetSource defines model for DashboardWidget.Source.
+type DashboardWidgetSource string
+
+// DashboardWidgetType defines model for DashboardWidget.Type.
+type DashboardWidgetType string
 
 // DataRequestListResponse defines model for DataRequestListResponse.
 type DataRequestListResponse struct {
@@ -994,6 +1376,109 @@ type MemberResponse struct {
 	UserId         string    `json:"userId"`
 }
 
+// MonitorListResponse defines model for MonitorListResponse.
+type MonitorListResponse struct {
+	Items []MonitorResponse `json:"items"`
+}
+
+// MonitorResponse defines model for MonitorResponse.
+type MonitorResponse struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Enabled   bool      `json:"enabled"`
+
+	// EnvironmentId Environment of the same project. In an update, empty removes it.
+	EnvironmentId *string `json:"environmentId,omitempty"`
+
+	// ExpectedContent Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+	ExpectedContent *string `json:"expectedContent,omitempty"`
+
+	// ExpectedStatuses Empty accepts any 2xx.
+	ExpectedStatuses []int `json:"expectedStatuses"`
+
+	// FailureThreshold Failed checks in a row before the monitor is down.
+	FailureThreshold int                   `json:"failureThreshold"`
+	FollowRedirects  bool                  `json:"followRedirects"`
+	Id               string                `json:"id"`
+	IntervalSeconds  int                   `json:"intervalSeconds"`
+	LastCheckedAt    *time.Time            `json:"lastCheckedAt,omitempty"`
+	Method           MonitorResponseMethod `json:"method"`
+	Name             string                `json:"name"`
+	ProjectId        string                `json:"projectId"`
+
+	// RecoveryThreshold Successful checks in a row before it is up again.
+	RecoveryThreshold int                     `json:"recoveryThreshold"`
+	Retries           int                     `json:"retries"`
+	Severity          MonitorResponseSeverity `json:"severity"`
+	State             MonitorResponseState    `json:"state"`
+	StateChangedAt    *time.Time              `json:"stateChangedAt,omitempty"`
+
+	// TimeoutMs Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+	TimeoutMs int       `json:"timeoutMs"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// Url http or https. Private addresses and user:password are refused.
+	Url string `json:"url"`
+}
+
+// MonitorResponseMethod defines model for MonitorResponse.Method.
+type MonitorResponseMethod string
+
+// MonitorResponseSeverity defines model for MonitorResponse.Severity.
+type MonitorResponseSeverity string
+
+// MonitorResponseState defines model for MonitorResponse.State.
+type MonitorResponseState string
+
+// MonitorResultListResponse defines model for MonitorResultListResponse.
+type MonitorResultListResponse struct {
+	HasMore bool                    `json:"hasMore"`
+	Items   []MonitorResultResponse `json:"items"`
+}
+
+// MonitorResultResponse defines model for MonitorResultResponse.
+type MonitorResultResponse struct {
+	Attempts  int       `json:"attempts"`
+	CheckedAt time.Time `json:"checkedAt"`
+
+	// ErrorCode Why it failed: UNEXPECTED_STATUS, CONTENT_MISMATCH, TIMEOUT, DNS_FAILED, TLS_FAILED, CONNECT_FAILED, BLOCKED_ADDRESS or another connection code.
+	ErrorCode   *string                     `json:"errorCode,omitempty"`
+	HttpStatus  *int                        `json:"httpStatus,omitempty"`
+	LatencyMs   int                         `json:"latencyMs"`
+	Maintenance bool                        `json:"maintenance"`
+	Manual      bool                        `json:"manual"`
+	Status      MonitorResultResponseStatus `json:"status"`
+}
+
+// MonitorResultResponseStatus defines model for MonitorResultResponse.Status.
+type MonitorResultResponseStatus string
+
+// MonitorUptimeDay defines model for MonitorUptimeDay.
+type MonitorUptimeDay struct {
+	// AvgLatencyMs Of the successful checks.
+	AvgLatencyMs float64   `json:"avgLatencyMs"`
+	Checks       int       `json:"checks"`
+	Start        time.Time `json:"start"`
+	UpChecks     int       `json:"upChecks"`
+
+	// UptimePercent Absent when there were no checks.
+	UptimePercent *float64 `json:"uptimePercent,omitempty"`
+}
+
+// MonitorUptimeResponse defines model for MonitorUptimeResponse.
+type MonitorUptimeResponse struct {
+	Checks int `json:"checks"`
+
+	// Days Only days with checks.
+	Days     []MonitorUptimeDay `json:"days"`
+	From     time.Time          `json:"from"`
+	Timezone string             `json:"timezone"`
+	To       time.Time          `json:"to"`
+	UpChecks int                `json:"upChecks"`
+
+	// UptimePercent Absent when there were no checks.
+	UptimePercent *float64 `json:"uptimePercent,omitempty"`
+}
+
 // NotificationDestinationListResponse defines model for NotificationDestinationListResponse.
 type NotificationDestinationListResponse struct {
 	Items []NotificationDestinationResponse `json:"items"`
@@ -1072,6 +1557,7 @@ type OrganizationQuotasResponse struct {
 	MaxEventsPerDay         int64  `json:"maxEventsPerDay"`
 	MaxEventsPerMonth       int64  `json:"maxEventsPerMonth"`
 	MaxMembers              int    `json:"maxMembers"`
+	MaxMonitors             int    `json:"maxMonitors"`
 	MaxNotificationTargets  int    `json:"maxNotificationTargets"`
 	MaxProjects             int    `json:"maxProjects"`
 	MaxWhatsappPerMonth     int    `json:"maxWhatsappPerMonth"`
@@ -1243,6 +1729,12 @@ type TestAlertRuleResponse struct {
 	Suppressed int `json:"suppressed"`
 }
 
+// TestMonitorResponse defines model for TestMonitorResponse.
+type TestMonitorResponse struct {
+	// CheckedAt checkedAt of the result to look for.
+	CheckedAt time.Time `json:"checkedAt"`
+}
+
 // TransferOwnershipRequest defines model for TransferOwnershipRequest.
 type TransferOwnershipRequest struct {
 	ConfirmSlug    string `json:"confirmSlug"`
@@ -1268,6 +1760,15 @@ type UpdateAlertRuleRequest struct {
 // UpdateAlertRuleRequestMinLevel defines model for UpdateAlertRuleRequest.MinLevel.
 type UpdateAlertRuleRequestMinLevel string
 
+// UpdateDashboardRequest defines model for UpdateDashboardRequest.
+type UpdateDashboardRequest struct {
+	Config DashboardConfig `json:"config"`
+	Name   string          `json:"name"`
+
+	// Revision The revision this change was made on.
+	Revision int `json:"revision"`
+}
+
 // UpdateMemberRoleRequest defines model for UpdateMemberRoleRequest.
 type UpdateMemberRoleRequest struct {
 	Role UpdateMemberRoleRequestRole `json:"role"`
@@ -1275,6 +1776,44 @@ type UpdateMemberRoleRequest struct {
 
 // UpdateMemberRoleRequestRole defines model for UpdateMemberRoleRequest.Role.
 type UpdateMemberRoleRequestRole string
+
+// UpdateMonitorRequest defines model for UpdateMonitorRequest.
+type UpdateMonitorRequest struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EnvironmentId Environment of the same project. In an update, empty removes it.
+	EnvironmentId *string `json:"environmentId,omitempty"`
+
+	// ExpectedContent Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+	ExpectedContent *string `json:"expectedContent,omitempty"`
+
+	// ExpectedStatuses Empty accepts any 2xx.
+	ExpectedStatuses *[]int `json:"expectedStatuses,omitempty"`
+
+	// FailureThreshold Failed checks in a row before the monitor is down.
+	FailureThreshold *int                        `json:"failureThreshold,omitempty"`
+	FollowRedirects  *bool                       `json:"followRedirects,omitempty"`
+	IntervalSeconds  *int                        `json:"intervalSeconds,omitempty"`
+	Method           *UpdateMonitorRequestMethod `json:"method,omitempty"`
+	Name             *string                     `json:"name,omitempty"`
+
+	// RecoveryThreshold Successful checks in a row before it is up again.
+	RecoveryThreshold *int                          `json:"recoveryThreshold,omitempty"`
+	Retries           *int                          `json:"retries,omitempty"`
+	Severity          *UpdateMonitorRequestSeverity `json:"severity,omitempty"`
+
+	// TimeoutMs Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+	TimeoutMs *int `json:"timeoutMs,omitempty"`
+
+	// Url http or https. Private addresses and user:password are refused.
+	Url *string `json:"url,omitempty"`
+}
+
+// UpdateMonitorRequestMethod defines model for UpdateMonitorRequest.Method.
+type UpdateMonitorRequestMethod string
+
+// UpdateMonitorRequestSeverity defines model for UpdateMonitorRequest.Severity.
+type UpdateMonitorRequestSeverity string
 
 // UpdateOrganizationRequest defines model for UpdateOrganizationRequest.
 type UpdateOrganizationRequest struct {
@@ -1323,6 +1862,9 @@ type CSRFTokenHeader = string
 // CredentialIDPath defines model for CredentialIDPath.
 type CredentialIDPath = string
 
+// DashboardIDPath defines model for DashboardIDPath.
+type DashboardIDPath = string
+
 // DataRequestIDPath defines model for DataRequestIDPath.
 type DataRequestIDPath = string
 
@@ -1340,6 +1882,9 @@ type IssueIDPath = string
 
 // MemberIDPath defines model for MemberIDPath.
 type MemberIDPath = string
+
+// MonitorIDPath defines model for MonitorIDPath.
+type MonitorIDPath = string
 
 // OrgIDPath defines model for OrgIDPath.
 type OrgIDPath = string
@@ -1467,6 +2012,24 @@ type RotateOrganizationCredentialParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// CreateDashboardParams defines parameters for CreateDashboard.
+type CreateDashboardParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// DeleteDashboardParams defines parameters for DeleteDashboard.
+type DeleteDashboardParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UpdateDashboardParams defines parameters for UpdateDashboard.
+type UpdateDashboardParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // CreateDataExportParams defines parameters for CreateDataExport.
 type CreateDataExportParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1545,6 +2108,48 @@ type RemoveOrganizationMemberParams struct {
 type UpdateOrganizationMemberParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// DeleteMonitorParams defines parameters for DeleteMonitor.
+type DeleteMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UpdateMonitorParams defines parameters for UpdateMonitor.
+type UpdateMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// ListMonitorResultsParams defines parameters for ListMonitorResults.
+type ListMonitorResultsParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 31 days after from.
+	To time.Time `form:"to" json:"to"`
+
+	// Limit Most results to return. For the next page use the oldest checkedAt as to.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// TestMonitorParams defines parameters for TestMonitor.
+type TestMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// GetMonitorUptimeParams defines parameters for GetMonitorUptime.
+type GetMonitorUptimeParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 31 days after from.
+	To time.Time `form:"to" json:"to"`
+
+	// Timezone IANA time zone in which days start. Default UTC.
+	Timezone *string `form:"timezone,omitempty" json:"timezone,omitempty"`
 }
 
 // CreateEmailNotificationDestinationParams defines parameters for CreateEmailNotificationDestination.
@@ -1650,6 +2255,12 @@ type ListProjectIssuesParamsStatus string
 // ListProjectIssuesParamsLevel defines parameters for ListProjectIssues.
 type ListProjectIssuesParamsLevel string
 
+// CreateProjectMonitorParams defines parameters for CreateProjectMonitor.
+type CreateProjectMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // ListProjectReleasesParams defines parameters for ListProjectReleases.
 type ListProjectReleasesParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1713,6 +2324,12 @@ type UpdateOrganizationAlertRuleJSONRequestBody = UpdateAlertRuleRequest
 // RotateOrganizationCredentialJSONRequestBody defines body for RotateOrganizationCredential for application/json ContentType.
 type RotateOrganizationCredentialJSONRequestBody = RotateCredentialRequest
 
+// CreateDashboardJSONRequestBody defines body for CreateDashboard for application/json ContentType.
+type CreateDashboardJSONRequestBody = CreateDashboardRequest
+
+// UpdateDashboardJSONRequestBody defines body for UpdateDashboard for application/json ContentType.
+type UpdateDashboardJSONRequestBody = UpdateDashboardRequest
+
 // CreateOrganizationInvitationJSONRequestBody defines body for CreateOrganizationInvitation for application/json ContentType.
 type CreateOrganizationInvitationJSONRequestBody = CreateInvitationRequest
 
@@ -1724,6 +2341,9 @@ type ResolveOrganizationIssueJSONRequestBody = ResolveIssueRequest
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = UpdateMemberRoleRequest
+
+// UpdateMonitorJSONRequestBody defines body for UpdateMonitor for application/json ContentType.
+type UpdateMonitorJSONRequestBody = UpdateMonitorRequest
 
 // CreateEmailNotificationDestinationJSONRequestBody defines body for CreateEmailNotificationDestination for application/json ContentType.
 type CreateEmailNotificationDestinationJSONRequestBody = CreateEmailDestinationRequest
@@ -1757,6 +2377,9 @@ type CreateDataErasureJSONRequestBody = CreateDataErasureRequest
 
 // CreateProjectEnvironmentJSONRequestBody defines body for CreateProjectEnvironment for application/json ContentType.
 type CreateProjectEnvironmentJSONRequestBody = CreateEnvironmentRequest
+
+// CreateProjectMonitorJSONRequestBody defines body for CreateProjectMonitor for application/json ContentType.
+type CreateProjectMonitorJSONRequestBody = CreateMonitorRequest
 
 // CreateOrganizationTeamJSONRequestBody defines body for CreateOrganizationTeam for application/json ContentType.
 type CreateOrganizationTeamJSONRequestBody = CreateTeamRequest
@@ -1835,6 +2458,21 @@ type ServerInterface interface {
 	// RotateOrganizationCredential Rotate an API credential with optional overlap window (new secret shown once)
 	// (POST /organizations/{orgId}/credentials/{credentialId}/rotate)
 	RotateOrganizationCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, credentialId CredentialIDPath, params RotateOrganizationCredentialParams)
+	// ListDashboards List the saved dashboards of the organization
+	// (GET /organizations/{orgId}/dashboards)
+	ListDashboards(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
+	// CreateDashboard Save a dashboard
+	// (POST /organizations/{orgId}/dashboards)
+	CreateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDashboardParams)
+	// DeleteDashboard Delete a dashboard
+	// (DELETE /organizations/{orgId}/dashboards/{dashboardId})
+	DeleteDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params DeleteDashboardParams)
+	// GetDashboard Get a dashboard
+	// (GET /organizations/{orgId}/dashboards/{dashboardId})
+	GetDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath)
+	// UpdateDashboard Replace a dashboard. Answers 409 when revision is not the current one
+	// (PUT /organizations/{orgId}/dashboards/{dashboardId})
+	UpdateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params UpdateDashboardParams)
 	// CreateDataExport Queue an export of all data of the organization (owner, recent authentication)
 	// (POST /organizations/{orgId}/data-exports)
 	CreateDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDataExportParams)
@@ -1889,6 +2527,24 @@ type ServerInterface interface {
 	// UpdateOrganizationMember Update a member's role
 	// (PATCH /organizations/{orgId}/members/{memberId})
 	UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, memberId MemberIDPath, params UpdateOrganizationMemberParams)
+	// DeleteMonitor Delete a monitor and its results
+	// (DELETE /organizations/{orgId}/monitors/{monitorId})
+	DeleteMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params DeleteMonitorParams)
+	// GetMonitor Get a monitor
+	// (GET /organizations/{orgId}/monitors/{monitorId})
+	GetMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath)
+	// UpdateMonitor Change a monitor. A new URL or a change of enabled restarts its state
+	// (PATCH /organizations/{orgId}/monitors/{monitorId})
+	UpdateMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params UpdateMonitorParams)
+	// ListMonitorResults List check results, newest first
+	// (GET /organizations/{orgId}/monitors/{monitorId}/results)
+	ListMonitorResults(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params ListMonitorResultsParams)
+	// TestMonitor Run one check now. The result appears in the results and changes neither state nor uptime
+	// (POST /organizations/{orgId}/monitors/{monitorId}/test)
+	TestMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params TestMonitorParams)
+	// GetMonitorUptime Availability in a period, split by day
+	// (GET /organizations/{orgId}/monitors/{monitorId}/uptime)
+	GetMonitorUptime(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params GetMonitorUptimeParams)
 	// ListNotificationDestinations List the authenticated user's notification destinations in an organization
 	// (GET /organizations/{orgId}/notification-destinations)
 	ListNotificationDestinations(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -1955,6 +2611,12 @@ type ServerInterface interface {
 	// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 	// (GET /organizations/{orgId}/projects/{projectId}/issues)
 	ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams)
+	// ListProjectMonitors List the uptime monitors of a project
+	// (GET /organizations/{orgId}/projects/{projectId}/monitors)
+	ListProjectMonitors(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
+	// CreateProjectMonitor Create an uptime monitor
+	// (POST /organizations/{orgId}/projects/{projectId}/monitors)
+	CreateProjectMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectMonitorParams)
 	// ListProjectReleases List the releases seen in a project's error events, most recent first
 	// (GET /organizations/{orgId}/projects/{projectId}/releases)
 	ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams)
@@ -2122,6 +2784,36 @@ func (_ Unimplemented) RotateOrganizationCredential(w http.ResponseWriter, r *ht
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListDashboards List the saved dashboards of the organization
+// (GET /organizations/{orgId}/dashboards)
+func (_ Unimplemented) ListDashboards(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateDashboard Save a dashboard
+// (POST /organizations/{orgId}/dashboards)
+func (_ Unimplemented) CreateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteDashboard Delete a dashboard
+// (DELETE /organizations/{orgId}/dashboards/{dashboardId})
+func (_ Unimplemented) DeleteDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params DeleteDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetDashboard Get a dashboard
+// (GET /organizations/{orgId}/dashboards/{dashboardId})
+func (_ Unimplemented) GetDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateDashboard Replace a dashboard. Answers 409 when revision is not the current one
+// (PUT /organizations/{orgId}/dashboards/{dashboardId})
+func (_ Unimplemented) UpdateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params UpdateDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // CreateDataExport Queue an export of all data of the organization (owner, recent authentication)
 // (POST /organizations/{orgId}/data-exports)
 func (_ Unimplemented) CreateDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDataExportParams) {
@@ -2227,6 +2919,42 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 // UpdateOrganizationMember Update a member's role
 // (PATCH /organizations/{orgId}/members/{memberId})
 func (_ Unimplemented) UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, memberId MemberIDPath, params UpdateOrganizationMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteMonitor Delete a monitor and its results
+// (DELETE /organizations/{orgId}/monitors/{monitorId})
+func (_ Unimplemented) DeleteMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params DeleteMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMonitor Get a monitor
+// (GET /organizations/{orgId}/monitors/{monitorId})
+func (_ Unimplemented) GetMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateMonitor Change a monitor. A new URL or a change of enabled restarts its state
+// (PATCH /organizations/{orgId}/monitors/{monitorId})
+func (_ Unimplemented) UpdateMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params UpdateMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMonitorResults List check results, newest first
+// (GET /organizations/{orgId}/monitors/{monitorId}/results)
+func (_ Unimplemented) ListMonitorResults(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params ListMonitorResultsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestMonitor Run one check now. The result appears in the results and changes neither state nor uptime
+// (POST /organizations/{orgId}/monitors/{monitorId}/test)
+func (_ Unimplemented) TestMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params TestMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMonitorUptime Availability in a period, split by day
+// (GET /organizations/{orgId}/monitors/{monitorId}/uptime)
+func (_ Unimplemented) GetMonitorUptime(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params GetMonitorUptimeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2359,6 +3087,18 @@ func (_ Unimplemented) CreateProjectEnvironment(w http.ResponseWriter, r *http.R
 // ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 // (GET /organizations/{orgId}/projects/{projectId}/issues)
 func (_ Unimplemented) ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectMonitors List the uptime monitors of a project
+// (GET /organizations/{orgId}/projects/{projectId}/monitors)
+func (_ Unimplemented) ListProjectMonitors(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateProjectMonitor Create an uptime monitor
+// (POST /organizations/{orgId}/projects/{projectId}/monitors)
+func (_ Unimplemented) CreateProjectMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectMonitorParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3357,6 +4097,247 @@ func (siw *ServerInterfaceWrapper) RotateOrganizationCredential(w http.ResponseW
 	handler.ServeHTTP(w, r)
 }
 
+// ListDashboards operation middleware
+func (siw *ServerInterfaceWrapper) ListDashboards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDashboards(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDashboard operation middleware
+func (siw *ServerInterfaceWrapper) CreateDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDashboardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDashboard(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDashboard operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboardId" -------------
+	var dashboardId DashboardIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboardId", chi.URLParam(r, "dashboardId"), &dashboardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboardId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDashboardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDashboard(w, r, orgId, dashboardId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboardId" -------------
+	var dashboardId DashboardIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboardId", chi.URLParam(r, "dashboardId"), &dashboardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboardId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDashboard(w, r, orgId, dashboardId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDashboard operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboardId" -------------
+	var dashboardId DashboardIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboardId", chi.URLParam(r, "dashboardId"), &dashboardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboardId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateDashboardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDashboard(w, r, orgId, dashboardId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateDataExport operation middleware
 func (siw *ServerInterfaceWrapper) CreateDataExport(w http.ResponseWriter, r *http.Request) {
 
@@ -4286,6 +5267,384 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMember(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationMember(w, r, orgId, memberId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMonitor operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMonitor(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMonitor operation middleware
+func (siw *ServerInterfaceWrapper) GetMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMonitor(w, r, orgId, monitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMonitor operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMonitor(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMonitorResults operation middleware
+func (siw *ServerInterfaceWrapper) ListMonitorResults(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMonitorResultsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMonitorResults(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestMonitor operation middleware
+func (siw *ServerInterfaceWrapper) TestMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TestMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestMonitor(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMonitorUptime operation middleware
+func (siw *ServerInterfaceWrapper) GetMonitorUptime(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMonitorUptimeParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "timezone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timezone", r.URL.Query(), &params.Timezone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timezone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timezone", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMonitorUptime(w, r, orgId, monitorId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5459,6 +6818,104 @@ func (siw *ServerInterfaceWrapper) ListProjectIssues(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListProjectMonitors operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectMonitors(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectMonitors(w, r, orgId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProjectMonitor operation middleware
+func (siw *ServerInterfaceWrapper) CreateProjectMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateProjectMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProjectMonitor(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectReleases operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r *http.Request) {
 
@@ -6040,6 +7497,45 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/data-exports/{requestId}/download", wrapper.DownloadDataExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/monitors", wrapper.ListProjectMonitors)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/monitors", wrapper.CreateProjectMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}", wrapper.DeleteMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}", wrapper.GetMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}", wrapper.UpdateMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/test", wrapper.TestMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/results", wrapper.ListMonitorResults)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/uptime", wrapper.GetMonitorUptime)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/dashboards", wrapper.ListDashboards)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/dashboards", wrapper.CreateDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/dashboards/{dashboardId}", wrapper.DeleteDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/dashboards/{dashboardId}", wrapper.GetDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/organizations/{orgId}/dashboards/{dashboardId}", wrapper.UpdateDashboard)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/data-requests", wrapper.ListDataRequests)

@@ -20,6 +20,7 @@ var (
 var workerKinds = map[string]bool{
 	"ProcessErrorEventArgs": true, "EvaluateSpikesArgs": true, "AssembleBundleArgs": true,
 	"RetentionSweepArgs": true, "FlushUsageArgs": true, "ProcessRequestArgs": true, "CleanupArgs": true,
+	"ScheduleArgs": true, "MonitorRetentionArgs": true,
 }
 
 // Declared, but no longer inserted by any process.

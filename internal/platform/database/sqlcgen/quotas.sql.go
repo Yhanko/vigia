@@ -107,7 +107,7 @@ const getOrganizationPlan = `-- name: GetOrganizationPlan :one
 SELECT p.id, p.name, p.max_events_per_month, p.max_events_per_day,
        p.rate_limit_org_per_min, p.rate_limit_key_per_min,
        p.max_whatsapp_per_month, p.max_projects, p.max_members,
-       p.max_alert_rules_per_project, p.max_notification_targets,
+       p.max_alert_rules_per_project, p.max_notification_targets, p.max_monitors,
        p.max_artifact_bytes, p.event_retention_days
 FROM plans p
 JOIN organizations o ON o.plan = p.id
@@ -126,6 +126,7 @@ type GetOrganizationPlanRow struct {
 	MaxMembers              int32  `json:"max_members"`
 	MaxAlertRulesPerProject int32  `json:"max_alert_rules_per_project"`
 	MaxNotificationTargets  int32  `json:"max_notification_targets"`
+	MaxMonitors             int32  `json:"max_monitors"`
 	MaxArtifactBytes        int64  `json:"max_artifact_bytes"`
 	EventRetentionDays      int32  `json:"event_retention_days"`
 }
@@ -145,6 +146,7 @@ func (q *Queries) GetOrganizationPlan(ctx context.Context, id pgtype.UUID) (GetO
 		&i.MaxMembers,
 		&i.MaxAlertRulesPerProject,
 		&i.MaxNotificationTargets,
+		&i.MaxMonitors,
 		&i.MaxArtifactBytes,
 		&i.EventRetentionDays,
 	)

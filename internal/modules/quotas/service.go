@@ -140,6 +140,7 @@ type Plan struct {
 	MaxMembers              int32
 	MaxAlertRulesPerProject int32
 	MaxNotificationTargets  int32
+	MaxMonitors             int32
 	MaxArtifactBytes        int64
 	EventRetentionDays      int32
 }
@@ -572,6 +573,17 @@ func (s *Service) NotificationTargetLimitReachedTx(ctx context.Context, tx pgx.T
 	return n >= plan.MaxNotificationTargets, err
 }
 
+// MonitorLimitReachedTx reports whether the organization already has every
+// monitor its plan allows. Same transaction rule as AlertRuleLimitReachedTx.
+func (s *Service) MonitorLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) (bool, error) {
+	plan, err := s.lockedPlanTx(ctx, tx, orgUUID, "monitors")
+	if err != nil {
+		return false, err
+	}
+	n, err := s.q.WithTx(tx).CountMonitorsByOrg(ctx, orgUUID)
+	return n >= plan.MaxMonitors, err
+}
+
 func (s *Service) lockedPlanTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID, resource string) (sqlcgen.GetOrganizationPlanRow, error) {
 	qtx := s.q.WithTx(tx)
 	if err := qtx.LockOrganizationQuota(ctx, sqlcgen.LockOrganizationQuotaParams{Resource: resource, OrganizationID: orgUUID}); err != nil {
@@ -992,6 +1004,7 @@ func mapPlan(r sqlcgen.GetOrganizationPlanRow) Plan {
 		MaxMembers:              r.MaxMembers,
 		MaxAlertRulesPerProject: r.MaxAlertRulesPerProject,
 		MaxNotificationTargets:  r.MaxNotificationTargets,
+		MaxMonitors:             r.MaxMonitors,
 		MaxArtifactBytes:        r.MaxArtifactBytes,
 		EventRetentionDays:      r.EventRetentionDays,
 	}

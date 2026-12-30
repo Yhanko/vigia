@@ -165,6 +165,18 @@ type AuditLog struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type Dashboard struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Name           string             `json:"name"`
+	Config         []byte             `json:"config"`
+	Revision       int32              `json:"revision"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type DataRequest struct {
 	ID               pgtype.UUID        `json:"id"`
 	OrganizationID   pgtype.UUID        `json:"organization_id"`
@@ -262,6 +274,49 @@ type Membership struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type Monitor struct {
+	ID                   pgtype.UUID        `json:"id"`
+	OrganizationID       pgtype.UUID        `json:"organization_id"`
+	ProjectID            pgtype.UUID        `json:"project_id"`
+	EnvironmentID        pgtype.UUID        `json:"environment_id"`
+	Name                 string             `json:"name"`
+	Url                  string             `json:"url"`
+	Method               string             `json:"method"`
+	IntervalSeconds      int32              `json:"interval_seconds"`
+	TimeoutMs            int32              `json:"timeout_ms"`
+	Retries              int32              `json:"retries"`
+	ExpectedStatuses     []int32            `json:"expected_statuses"`
+	ExpectedContent      *string            `json:"expected_content"`
+	FollowRedirects      bool               `json:"follow_redirects"`
+	FailureThreshold     int32              `json:"failure_threshold"`
+	RecoveryThreshold    int32              `json:"recovery_threshold"`
+	Severity             string             `json:"severity"`
+	Enabled              bool               `json:"enabled"`
+	State                string             `json:"state"`
+	ConsecutiveFailures  int32              `json:"consecutive_failures"`
+	ConsecutiveSuccesses int32              `json:"consecutive_successes"`
+	StateChangedAt       pgtype.Timestamptz `json:"state_changed_at"`
+	LastCheckedAt        pgtype.Timestamptz `json:"last_checked_at"`
+	NextCheckAt          pgtype.Timestamptz `json:"next_check_at"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MonitorCheckResult struct {
+	CheckedAt      pgtype.Timestamptz `json:"checked_at"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	MonitorID      pgtype.UUID        `json:"monitor_id"`
+	Status         string             `json:"status"`
+	HttpStatus     *int32             `json:"http_status"`
+	LatencyMs      int32              `json:"latency_ms"`
+	ErrorCode      *string            `json:"error_code"`
+	Attempts       int32              `json:"attempts"`
+	Maintenance    bool               `json:"maintenance"`
+	Manual         bool               `json:"manual"`
+}
+
 type Notification struct {
 	ID                pgtype.UUID        `json:"id"`
 	OrganizationID    pgtype.UUID        `json:"organization_id"`
@@ -353,6 +408,7 @@ type Plan struct {
 	EventRetentionDays      int32              `json:"event_retention_days"`
 	CreatedAt               pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	MaxMonitors             int32              `json:"max_monitors"`
 }
 
 type PlatformHeartbeat struct {

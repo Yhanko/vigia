@@ -1588,6 +1588,434 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/monitors:
+    get:
+      operationId: listProjectMonitors
+      summary: List the uptime monitors of a project
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+      responses:
+        "200":
+          description: Monitors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createProjectMonitor
+      summary: Create an uptime monitor
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMonitorRequest"
+      responses:
+        "201":
+          description: Monitor created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/monitors/{monitorId}:
+    get:
+      operationId: getMonitor
+      summary: Get a monitor
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MonitorIDPath"
+      responses:
+        "200":
+          description: Monitor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    patch:
+      operationId: updateMonitor
+      summary: Change a monitor. A new URL or a change of enabled restarts its state
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MonitorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMonitorRequest"
+      responses:
+        "200":
+          description: Monitor updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteMonitor
+      summary: Delete a monitor and its results
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MonitorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Monitor deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/monitors/{monitorId}/test:
+    post:
+      operationId: testMonitor
+      summary: Run one check now. The result appears in the results and changes neither state nor uptime
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MonitorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "202":
+          description: Check queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestMonitorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/monitors/{monitorId}/results:
+    get:
+      operationId: listMonitorResults
+      summary: List check results, newest first
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MonitorIDPath"
+        - name: from
+          in: query
+          required: true
+          description: Start of the period, included.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the period, excluded. At most 31 days after from.
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          description: Most results to return. For the next page use the oldest checkedAt as to.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorResultListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/monitors/{monitorId}/uptime:
+    get:
+      operationId: getMonitorUptime
+      summary: Availability in a period, split by day
+      security:
+        - sessionCookie: []
+      tags:
+        - monitors
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MonitorIDPath"
+        - name: from
+          in: query
+          required: true
+          description: Start of the period, included.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the period, excluded. At most 31 days after from.
+          schema:
+            type: string
+            format: date-time
+        - name: timezone
+          in: query
+          required: false
+          description: IANA time zone in which days start. Default UTC.
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: Successful checks divided by checks made, without manual checks and maintenance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorUptimeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/dashboards:
+    get:
+      operationId: listDashboards
+      summary: List the saved dashboards of the organization
+      security:
+        - sessionCookie: []
+      tags:
+        - dashboards
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Dashboards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createDashboard
+      summary: Save a dashboard
+      security:
+        - sessionCookie: []
+      tags:
+        - dashboards
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDashboardRequest"
+      responses:
+        "201":
+          description: Dashboard created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/dashboards/{dashboardId}:
+    get:
+      operationId: getDashboard
+      summary: Get a dashboard
+      security:
+        - sessionCookie: []
+      tags:
+        - dashboards
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DashboardIDPath"
+      responses:
+        "200":
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    put:
+      operationId: updateDashboard
+      summary: Replace a dashboard. Answers 409 when revision is not the current one
+      security:
+        - sessionCookie: []
+      tags:
+        - dashboards
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DashboardIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDashboardRequest"
+      responses:
+        "200":
+          description: Dashboard updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteDashboard
+      summary: Delete a dashboard
+      security:
+        - sessionCookie: []
+      tags:
+        - dashboards
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DashboardIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Dashboard deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/data-requests:
     get:
       operationId: listDataRequests
@@ -2432,6 +2860,26 @@ components:
       in: path
       required: true
       description: Alert rule UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+
+    MonitorIDPath:
+      name: monitorId
+      in: path
+      required: true
+      description: Monitor UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+
+    DashboardIDPath:
+      name: dashboardId
+      in: path
+      required: true
+      description: Dashboard UUID.
       schema:
         type: string
         format: uuid
@@ -3466,6 +3914,7 @@ components:
         - maxMembers
         - maxAlertRulesPerProject
         - maxNotificationTargets
+        - maxMonitors
         - maxArtifactBytes
         - eventRetentionDays
       properties:
@@ -3492,6 +3941,8 @@ components:
         maxAlertRulesPerProject:
           type: integer
         maxNotificationTargets:
+          type: integer
+        maxMonitors:
           type: integer
         maxArtifactBytes:
           type: integer
@@ -3851,6 +4302,518 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AlertRuleResponse"
+
+    CreateMonitorRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - url
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        url:
+          type: string
+          maxLength: 2048
+          description: http or https. Private addresses and user:password are refused.
+        environmentId:
+          type: string
+          description: Environment of the same project. In an update, empty removes it.
+        method:
+          type: string
+          enum: [GET, HEAD]
+          x-enum-varnames: [CreateMonitorRequestGet, CreateMonitorRequestHead]
+        intervalSeconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+        timeoutMs:
+          type: integer
+          minimum: 1000
+          maximum: 30000
+          description: Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+        retries:
+          type: integer
+          minimum: 0
+          maximum: 3
+        expectedStatuses:
+          type: array
+          maxItems: 20
+          description: Empty accepts any 2xx.
+          items:
+            type: integer
+        expectedContent:
+          type: string
+          maxLength: 200
+          description: Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+        followRedirects:
+          type: boolean
+        failureThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Failed checks in a row before the monitor is down.
+        recoveryThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Successful checks in a row before it is up again.
+        severity:
+          type: string
+          enum: [warning, critical]
+          x-enum-varnames: [CreateMonitorRequestWarning, CreateMonitorRequestCritical]
+        enabled:
+          type: boolean
+
+    UpdateMonitorRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        url:
+          type: string
+          maxLength: 2048
+          description: http or https. Private addresses and user:password are refused.
+        environmentId:
+          type: string
+          description: Environment of the same project. In an update, empty removes it.
+        method:
+          type: string
+          enum: [GET, HEAD]
+          x-enum-varnames: [UpdateMonitorRequestGet, UpdateMonitorRequestHead]
+        intervalSeconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+        timeoutMs:
+          type: integer
+          minimum: 1000
+          maximum: 30000
+          description: Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+        retries:
+          type: integer
+          minimum: 0
+          maximum: 3
+        expectedStatuses:
+          type: array
+          maxItems: 20
+          description: Empty accepts any 2xx.
+          items:
+            type: integer
+        expectedContent:
+          type: string
+          maxLength: 200
+          description: Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+        followRedirects:
+          type: boolean
+        failureThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Failed checks in a row before the monitor is down.
+        recoveryThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Successful checks in a row before it is up again.
+        severity:
+          type: string
+          enum: [warning, critical]
+          x-enum-varnames: [UpdateMonitorRequestWarning, UpdateMonitorRequestCritical]
+        enabled:
+          type: boolean
+
+    MonitorResponse:
+      type: object
+      required:
+        - id
+        - projectId
+        - name
+        - url
+        - method
+        - intervalSeconds
+        - timeoutMs
+        - retries
+        - expectedStatuses
+        - followRedirects
+        - failureThreshold
+        - recoveryThreshold
+        - severity
+        - enabled
+        - state
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        url:
+          type: string
+          maxLength: 2048
+          description: http or https. Private addresses and user:password are refused.
+        environmentId:
+          type: string
+          description: Environment of the same project. In an update, empty removes it.
+        method:
+          type: string
+          enum: [GET, HEAD]
+          x-enum-varnames: [MonitorResponseGet, MonitorResponseHead]
+        intervalSeconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+        timeoutMs:
+          type: integer
+          minimum: 1000
+          maximum: 30000
+          description: Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+        retries:
+          type: integer
+          minimum: 0
+          maximum: 3
+        expectedStatuses:
+          type: array
+          maxItems: 20
+          description: Empty accepts any 2xx.
+          items:
+            type: integer
+        expectedContent:
+          type: string
+          maxLength: 200
+          description: Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+        followRedirects:
+          type: boolean
+        failureThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Failed checks in a row before the monitor is down.
+        recoveryThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Successful checks in a row before it is up again.
+        severity:
+          type: string
+          enum: [warning, critical]
+          x-enum-varnames: [MonitorResponseWarning, MonitorResponseCritical]
+        enabled:
+          type: boolean
+        state:
+          type: string
+          enum: [pending, up, down]
+          x-enum-varnames: [MonitorResponsePending, MonitorResponseUp, MonitorResponseDown]
+        stateChangedAt:
+          type: string
+          format: date-time
+        lastCheckedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MonitorListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonitorResponse"
+
+    TestMonitorResponse:
+      type: object
+      required:
+        - checkedAt
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+          description: checkedAt of the result to look for.
+
+    MonitorResultResponse:
+      type: object
+      required:
+        - checkedAt
+        - status
+        - latencyMs
+        - attempts
+        - maintenance
+        - manual
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [up, down]
+          x-enum-varnames: [MonitorResultResponseUp, MonitorResultResponseDown]
+        httpStatus:
+          type: integer
+        latencyMs:
+          type: integer
+        errorCode:
+          type: string
+          description: "Why it failed: UNEXPECTED_STATUS, CONTENT_MISMATCH, TIMEOUT, DNS_FAILED, TLS_FAILED, CONNECT_FAILED, BLOCKED_ADDRESS or another connection code."
+        attempts:
+          type: integer
+        maintenance:
+          type: boolean
+        manual:
+          type: boolean
+
+    MonitorResultListResponse:
+      type: object
+      required:
+        - items
+        - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonitorResultResponse"
+        hasMore:
+          type: boolean
+
+    MonitorUptimeResponse:
+      type: object
+      required:
+        - from
+        - to
+        - timezone
+        - checks
+        - upChecks
+        - days
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+        checks:
+          type: integer
+        upChecks:
+          type: integer
+        uptimePercent:
+          type: number
+          format: double
+          description: Absent when there were no checks.
+        days:
+          type: array
+          description: Only days with checks.
+          items:
+            $ref: "#/components/schemas/MonitorUptimeDay"
+
+    MonitorUptimeDay:
+      type: object
+      required:
+        - start
+        - checks
+        - upChecks
+        - avgLatencyMs
+      properties:
+        start:
+          type: string
+          format: date-time
+        checks:
+          type: integer
+        upChecks:
+          type: integer
+        uptimePercent:
+          type: number
+          format: double
+          description: Absent when there were no checks.
+        avgLatencyMs:
+          type: number
+          format: double
+          description: Of the successful checks.
+
+    CreateDashboardRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - config
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        projectId:
+          type: string
+          description: Absent for a dashboard of the whole organization.
+        config:
+          $ref: "#/components/schemas/DashboardConfig"
+
+    UpdateDashboardRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - revision
+        - config
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        revision:
+          type: integer
+          minimum: 1
+          description: The revision this change was made on.
+        config:
+          $ref: "#/components/schemas/DashboardConfig"
+
+    DashboardResponse:
+      type: object
+      required:
+        - id
+        - name
+        - revision
+        - config
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        name:
+          type: string
+        revision:
+          type: integer
+        config:
+          $ref: "#/components/schemas/DashboardConfig"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DashboardListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DashboardResponse"
+
+    DashboardConfig:
+      type: object
+      additionalProperties: false
+      required:
+        - schemaVersion
+        - timeRange
+        - widgets
+      properties:
+        schemaVersion:
+          type: integer
+          enum: [1]
+          x-enum-varnames: [DashboardSchemaV1]
+        timeRange:
+          type: string
+          enum: [1h, 6h, 24h, 7d, 30d]
+          x-enum-varnames: [DashboardRange1h, DashboardRange6h, DashboardRange24h, DashboardRange7d, DashboardRange30d]
+        widgets:
+          type: array
+          maxItems: 24
+          items:
+            $ref: "#/components/schemas/DashboardWidget"
+
+    DashboardWidget:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - type
+        - source
+        - layout
+      properties:
+        id:
+          type: string
+          maxLength: 40
+        title:
+          type: string
+          maxLength: 120
+        type:
+          type: string
+          enum: [line, area, bar, stat, table]
+          x-enum-varnames: [WidgetLine, WidgetArea, WidgetBar, WidgetStat, WidgetTable]
+        source:
+          type: string
+          enum: [metric, errors, uptime, incidents]
+          x-enum-varnames: [WidgetSourceMetric, WidgetSourceErrors, WidgetSourceUptime, WidgetSourceIncidents]
+        metric:
+          type: string
+          description: Only for the metric source.
+        aggregation:
+          type: string
+          enum: [avg, min, max, sum, count, rate]
+          x-enum-varnames: [WidgetAggAvg, WidgetAggMin, WidgetAggMax, WidgetAggSum, WidgetAggCount, WidgetAggRate]
+        groupBy:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+        filters:
+          type: object
+          additionalProperties:
+            type: string
+        projectId:
+          type: string
+        monitorId:
+          type: string
+          description: Only for the uptime source.
+        layout:
+          $ref: "#/components/schemas/DashboardLayout"
+
+    DashboardLayout:
+      type: object
+      additionalProperties: false
+      required:
+        - x
+        - y
+        - w
+        - h
+      properties:
+        x:
+          type: integer
+          minimum: 0
+          maximum: 11
+        y:
+          type: integer
+          minimum: 0
+          maximum: 199
+        w:
+          type: integer
+          minimum: 1
+          maximum: 12
+        h:
+          type: integer
+          minimum: 1
+          maximum: 200
 
     CreateAlertRuleRequest:
       type: object

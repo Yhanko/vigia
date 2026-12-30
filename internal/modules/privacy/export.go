@@ -52,6 +52,12 @@ var exportSections = []exportSection{
 		last_environment, last_release, created_at FROM issues WHERE organization_id = $1 ORDER BY first_seen`},
 	{"event", "issue_events", `SELECT id, project_id, issue_id, event_id, environment, release, level, platform, received_at, occurred_at, tags, payload
 		FROM issue_events WHERE organization_id = $1 ORDER BY received_at`},
+	{"monitor", "monitors", `SELECT id, project_id, environment_id, name, url, method, interval_seconds, timeout_ms, retries, expected_statuses, expected_content,
+		follow_redirects, failure_threshold, recovery_threshold, severity, enabled, state, state_changed_at, last_checked_at, created_by, created_at, updated_at
+		FROM monitors WHERE organization_id = $1 ORDER BY created_at`},
+	{"monitor_check", "monitor_check_results", `SELECT monitor_id, checked_at, status, http_status, latency_ms, error_code, attempts, maintenance, manual
+		FROM monitor_check_results WHERE organization_id = $1 ORDER BY checked_at`},
+	{"dashboard", "dashboards", `SELECT id, project_id, name, config, revision, created_by, created_at, updated_at FROM dashboards WHERE organization_id = $1 ORDER BY created_at`},
 	{"audit_log", "audit_logs", `SELECT id, actor_type, actor_id, action, resource_type, resource_id, result, ip_prefix, user_agent, changes, created_at
 		FROM audit_logs WHERE organization_id = $1 ORDER BY created_at`},
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/audit"
 	"github.com/Yhanko/vigia/internal/modules/credentials"
+	"github.com/Yhanko/vigia/internal/modules/dashboards"
 	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/identity/password"
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
@@ -241,6 +242,7 @@ func runAPI() error {
 		orgHandler        *organizations.Handler
 		audHandler        *audit.Handler
 		privHandler       *privacy.Handler
+		phase7            phase7API
 		projHandler       *projects.Handler
 		credHandler       *credentials.Handler
 		quotaHandler      *quotas.Handler
@@ -512,6 +514,12 @@ func runAPI() error {
 			return err
 		}
 
+		phase7.monitors, err = newMonitorsHandler(pool, orgSvc, quotaCheckerSvc, riverInsertClient, clk, cfg.TrustedProxies, logger)
+		if err != nil {
+			return err
+		}
+		phase7.dashboards = dashboards.NewHandler(dashboards.NewService(pool, orgSvc, clk), cfg.TrustedProxies, logger)
+
 		privHandler, err = newPrivacyHandler(cfg, pool, encrypter, orgSvc, riverInsertClient, clk, logger)
 		if err != nil {
 			return err
@@ -634,6 +642,7 @@ func runAPI() error {
 		orgs:          orgHandler,
 		audit:         audHandler,
 		privacy:       privHandler,
+		phase7:        phase7,
 		projects:      projHandler,
 		credentials:   credHandler,
 		quotas:        quotaHandler,
@@ -726,6 +735,7 @@ type compositeAPIServer struct {
 	issues        *issues.Handler
 	alerts        *alerts.Handler
 	notifications *notifications.Handler
+	phase7        phase7API
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -1586,6 +1596,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			return fmt.Errorf("%s: %w", serviceName, err)
 		}
 		periodicJobs = append(periodicJobs, privacyJobs...)
+		periodicJobs = append(periodicJobs, addMonitorWorkers(workers, pool, workerInsertClient)...)
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
 			river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {

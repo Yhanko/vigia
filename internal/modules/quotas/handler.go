@@ -78,6 +78,7 @@ func (h *Handler) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, 
 		MaxMembers:              int(p.MaxMembers),
 		MaxAlertRulesPerProject: int(p.MaxAlertRulesPerProject),
 		MaxNotificationTargets:  int(p.MaxNotificationTargets),
+		MaxMonitors:             int(p.MaxMonitors),
 		MaxArtifactBytes:        p.MaxArtifactBytes,
 		EventRetentionDays:      int(p.EventRetentionDays),
 	})
