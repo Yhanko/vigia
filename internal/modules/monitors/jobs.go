@@ -263,7 +263,7 @@ func (c *Checker) record(ctx context.Context, tx pgx.Tx, probedURL string, args 
 			Title: m.Name + " is down", Severity: m.Severity, OccurredAt: args.ScheduledAt,
 		})
 	case recovered:
-		err = c.incidents.Recover(ctx, tx, scope.OrganizationID, dedupKey(m.ID), args.ScheduledAt)
+		_, err = c.incidents.Recover(ctx, tx, scope.OrganizationID, dedupKey(m.ID), args.ScheduledAt)
 	case noTransition:
 		return nil
 	}

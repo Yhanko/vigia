@@ -17,6 +17,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/redaction"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 // ServiceConfig wires explicit dependencies into incidents.Service.
@@ -79,9 +80,7 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 	if dedupKey == "" || len(dedupKey) > 256 || title == "" {
 		return uuid.Nil, false, fmt.Errorf("%w: dedup_key and title are required", ErrInvalidInput)
 	}
-	if len(title) > 256 {
-		title = title[:256]
-	}
+	title = textutil.Truncate(title, 256)
 	sev := strings.ToLower(strings.TrimSpace(in.Severity))
 	if sev == "" {
 		sev = SeverityWarning
@@ -203,10 +202,11 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 
 // Recover resolves an active incident matching (organization_id, dedup_key)
 // inside the caller's transaction and appends a "resolved" event to its timeline.
+// It returns the incident, or uuid.Nil when none was active.
 // Satisfies docs/plans/fases-3-a-10.md §3 contract for Dev B monitors.
-func (s *Service) Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) error {
+func (s *Service) Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) (uuid.UUID, error) {
 	if organizationID == uuid.Nil || strings.TrimSpace(dedupKey) == "" {
-		return fmt.Errorf("%w: organization_id and dedup_key are required", ErrInvalidInput)
+		return uuid.Nil, fmt.Errorf("%w: organization_id and dedup_key are required", ErrInvalidInput)
 	}
 	if at.IsZero() {
 		at = s.clk.Now().UTC()
@@ -226,26 +226,30 @@ func (s *Service) Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UU
 		RETURNING id
 	`, organizationID, strings.TrimSpace(dedupKey), at).Scan(&incID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // idempotent when already resolved or absent
+		return uuid.Nil, nil // idempotent when already resolved or absent
 	}
 	if err != nil {
-		return fmt.Errorf("recover incident: %w", err)
+		return uuid.Nil, fmt.Errorf("recover incident: %w", err)
 	}
-	return s.appendEventTx(ctx, tx, organizationID, incID, EventResolved, nil, "Automatically resolved on condition recovery.", map[string]any{"auto_recovered": true})
+	return incID, s.appendEventTx(ctx, tx, organizationID, incID, EventResolved, nil, "Automatically resolved on condition recovery.", map[string]any{"auto_recovered": true})
 }
 
 // InMaintenance reports whether scope falls inside an active, non-cancelled
 // maintenance window at instant `at`.
 // Satisfies docs/plans/fases-3-a-10.md §3 contract for Dev B monitors.
 func (s *Service) InMaintenance(ctx context.Context, tx pgx.Tx, scope Scope, at time.Time) (bool, error) {
+	if at.IsZero() {
+		at = s.clk.Now()
+	}
+	return InMaintenanceTx(ctx, tx, scope, at)
+}
+
+// InMaintenanceTx is InMaintenance for callers without a Service.
+func InMaintenanceTx(ctx context.Context, tx pgx.Tx, scope Scope, at time.Time) (bool, error) {
 	if scope.OrganizationID == uuid.Nil {
 		return false, fmt.Errorf("%w: organization_id is required", ErrInvalidInput)
 	}
-	if at.IsZero() {
-		at = s.clk.Now().UTC()
-	} else {
-		at = at.UTC()
-	}
+	at = at.UTC()
 	var projArg *uuid.UUID
 	if scope.ProjectID != uuid.Nil {
 		p := scope.ProjectID
@@ -271,14 +275,18 @@ func (s *Service) InMaintenance(ctx context.Context, tx pgx.Tx, scope Scope, at 
 // scope, optional alert rule ID, and label set at instant `at`.
 // Applies to BOTH Phase 4 metric alerts AND Phase 2 error alerts!
 func (s *Service) IsSilenced(ctx context.Context, tx pgx.Tx, scope Scope, ruleID *uuid.UUID, labels map[string]string, at time.Time) (bool, error) {
+	if at.IsZero() {
+		at = s.clk.Now()
+	}
+	return IsSilencedTx(ctx, tx, scope, ruleID, labels, at)
+}
+
+// IsSilencedTx is IsSilenced for callers without a Service.
+func IsSilencedTx(ctx context.Context, tx pgx.Tx, scope Scope, ruleID *uuid.UUID, labels map[string]string, at time.Time) (bool, error) {
 	if scope.OrganizationID == uuid.Nil {
 		return false, fmt.Errorf("%w: organization_id is required", ErrInvalidInput)
 	}
-	if at.IsZero() {
-		at = s.clk.Now().UTC()
-	} else {
-		at = at.UTC()
-	}
+	at = at.UTC()
 	var projArg *uuid.UUID
 	if scope.ProjectID != uuid.Nil {
 		p := scope.ProjectID

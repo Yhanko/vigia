@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Yhanko/vigia/internal/modules/incidents"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/database"
@@ -343,6 +344,24 @@ func (s *Service) EvaluateIssueEventTx(ctx context.Context, tx pgx.Tx, ev IssueE
 	return sum, nil
 }
 
+// errorAlertSuppressionTx checks silences and maintenance windows for an error
+// alert. Events carry the name of their environment. A name that is not
+// registered is only covered by what applies to every environment.
+func errorAlertSuppressionTx(ctx context.Context, tx pgx.Tx, rule sqlcgen.AlertRule, environment string, now time.Time) (string, error) {
+	scope := incidents.Scope{OrganizationID: rule.OrganizationID.Bytes, ProjectID: rule.ProjectID.Bytes}
+	var envID uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT id FROM environments WHERE organization_id = $1 AND project_id = $2 AND name = $3`,
+		scope.OrganizationID, scope.ProjectID, environment).Scan(&envID)
+	switch {
+	case err == nil:
+		scope.EnvironmentID = &envID
+	case !errors.Is(err, pgx.ErrNoRows):
+		return "", fmt.Errorf("find environment: %w", err)
+	}
+	ruleID := uuid.UUID(rule.ID.Bytes)
+	return SuppressionTx(ctx, tx, scope, &ruleID, nil, now)
+}
+
 // evaluateAndDispatchScopeTx enforces cooldown, recipient resolution, 10/h
 // per-destination rate limit, digest accumulation, dispatch recording, and
 // transactional River InsertTx enqueueing.
@@ -365,7 +384,7 @@ func (s *Service) evaluateAndDispatchScopeTx(
 
 	// 0. Honor active maintenance windows and silences (Phase 4 applies to Phase 2 error alerts too).
 	if !bypassCooldown {
-		if reason, mErr := checkSilenceOrMaintenanceTx(ctx, tx, rRow.OrganizationID, rRow.ProjectID, rRow.ID, now); mErr != nil {
+		if reason, mErr := errorAlertSuppressionTx(ctx, tx, rRow, environment, now); mErr != nil {
 			return sum, mErr
 		} else if reason != "" {
 			if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, "rule:"+rRow.ID.String(), "suppressed", reason, eventCount, map[string]any{

@@ -29,8 +29,9 @@ const (
 type IncidentNotice struct {
 	Scope             incidents.Scope
 	IncidentID        uuid.UUID
-	MetricAlertRuleID *uuid.UUID // only for metric rules
-	Trigger           string     // TriggerMetric, TriggerMonitor, TriggerPlatform or TriggerRecovered
+	MetricAlertRuleID *uuid.UUID        // only for metric rules
+	Trigger           string            // TriggerMetric, TriggerMonitor, TriggerPlatform or TriggerRecovered
+	Labels            map[string]string // of the series, matched against silences
 	Title             string
 	Severity          string
 	OccurredAt        time.Time
@@ -58,6 +59,66 @@ func NewIncidentNotifier(timeline IncidentTimeline, enqueuer TxEnqueuer, logger 
 		logger = slog.Default()
 	}
 	return &IncidentNotifier{timeline: timeline, enqueuer: enqueuer, logger: logger}, nil
+}
+
+// SuppressionTx tells whether a maintenance window or a silence covers the scope
+// at that time: SuppressionMaintenance, SuppressionSilenced or "". Every kind of
+// alert decides through it, always with its environment.
+func SuppressionTx(ctx context.Context, tx pgx.Tx, scope incidents.Scope, ruleID *uuid.UUID, labels map[string]string, at time.Time) (string, error) {
+	if active, err := incidents.InMaintenanceTx(ctx, tx, scope, at); err != nil {
+		return "", fmt.Errorf("check maintenance windows: %w", err)
+	} else if active {
+		return SuppressionMaintenance, nil
+	}
+	if active, err := incidents.IsSilencedTx(ctx, tx, scope, ruleID, labels, at); err != nil {
+		return "", fmt.Errorf("check silences: %w", err)
+	} else if active {
+		return SuppressionSilenced, nil
+	}
+	return "", nil
+}
+
+// OpenedTx tells people about an incident that opened, unless a silence or a
+// maintenance window covers it. Either way the timeline shows what happened.
+func (n *IncidentNotifier) OpenedTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice) ([]MetricAlertStreamEvent, error) {
+	reason, err := SuppressionTx(ctx, tx, notice.Scope, notice.MetricAlertRuleID, notice.Labels, notice.OccurredAt)
+	if err != nil {
+		return nil, err
+	}
+	return n.notifyOrRecordTx(ctx, tx, notice, reason)
+}
+
+// RecoveredTx tells people that an incident is over, if they knew about it.
+func (n *IncidentNotifier) RecoveredTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice) ([]MetricAlertStreamEvent, error) {
+	var known bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM in_app_notifications a
+			WHERE a.organization_id = $1 AND a.incident_id = $2 AND a.event_type = 'incident.created'
+			  AND a.created_at >= (
+				SELECT max(ev.created_at) FROM incident_events ev
+				WHERE ev.organization_id = $1 AND ev.incident_id = $2 AND ev.event_type IN ('opened', 'reopened')))
+	`, notice.Scope.OrganizationID, notice.IncidentID).Scan(&known); err != nil {
+		return nil, fmt.Errorf("check previous notifications: %w", err)
+	}
+	if !known {
+		return nil, nil
+	}
+	notice.Trigger = TriggerRecovered
+	return n.OpenedTx(ctx, tx, notice)
+}
+
+func (n *IncidentNotifier) notifyOrRecordTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice, suppressed string) ([]MetricAlertStreamEvent, error) {
+	detail := ""
+	switch suppressed {
+	case "":
+		return n.NotifyTx(ctx, tx, notice)
+	case SuppressionMaintenance:
+		detail = "Suppressed by active maintenance window."
+	default:
+		detail = "Suppressed by active silence."
+	}
+	return nil, n.timeline.RecordNotificationEvent(ctx, tx, notice.Scope.OrganizationID, notice.IncidentID, incidents.EventNotificationSuppressed, "all", detail)
 }
 
 // NotifyTx records the in-application notifications and enqueues the external

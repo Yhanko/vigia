@@ -72,9 +72,9 @@ func (f *fakeIncidents) Open(_ context.Context, _ pgx.Tx, in OpenInput) (uuid.UU
 	return uuid.New(), true, f.err
 }
 
-func (f *fakeIncidents) Recover(_ context.Context, _ pgx.Tx, _ uuid.UUID, key string, _ time.Time) error {
+func (f *fakeIncidents) Recover(_ context.Context, _ pgx.Tx, _ uuid.UUID, key string, _ time.Time) (uuid.UUID, error) {
 	f.log = append(f.log, "recover "+key)
-	return f.err
+	return uuid.Nil, f.err
 }
 
 func (f *fakeIncidents) InMaintenance(context.Context, pgx.Tx, Scope, time.Time) (bool, error) {

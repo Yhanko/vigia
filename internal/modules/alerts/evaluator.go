@@ -2,27 +2,39 @@ package alerts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"log/slog"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/Yhanko/vigia/internal/modules/incidents"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 const (
 	metaAlertConsecutiveErrorThreshold = 3
-	defaultEvalLockTTL                 = 25 * time.Second
+	// evalWorkers rules are evaluated at the same time, so a slow query delays
+	// a few rules and not all of them.
+	evalWorkers = 4
+	// maxRulesPerCycle bounds one cycle. The rules left are the first of the next.
+	maxRulesPerCycle = 1000
+	ruleTimeout      = 10 * time.Second
+	defaultScope     = "default"
+	maxTitle         = 200 // in_app_notifications.title
 )
 
 // MetricAlertStreamEvent carries a minimal (< 1 KiB) alert or incident change
@@ -53,12 +65,10 @@ type EvaluatorMetrics struct {
 }
 
 // MetricEvaluator runs inside `vigia evaluator` (or directly in tests),
-// evaluating active metric alert rules with distributed locking, missed
-// schedule detection, silence/maintenance suppression, incident integration,
-// in-app notifications, SSE publishing, and meta-alerting on engine failures.
+// evaluating the metric alert rules that are due. Each rule is locked by its own
+// row, so several evaluators can run at once.
 type MetricEvaluator struct {
 	pool      *pgxpool.Pool
-	rdb       *redis.Client
 	incidents *incidents.Service
 	notifier  *IncidentNotifier
 	publisher MetricStreamPublisher
@@ -70,7 +80,6 @@ type MetricEvaluator struct {
 // MetricEvaluatorConfig configures MetricEvaluator.
 type MetricEvaluatorConfig struct {
 	Pool      *pgxpool.Pool
-	Redis     *redis.Client
 	Incidents *incidents.Service
 	Enqueuer  TxEnqueuer
 	Publisher MetricStreamPublisher
@@ -105,7 +114,6 @@ func NewMetricEvaluator(cfg MetricEvaluatorConfig) (*MetricEvaluator, error) {
 	}
 	return &MetricEvaluator{
 		pool:      cfg.Pool,
-		rdb:       cfg.Redis,
 		incidents: cfg.Incidents,
 		notifier:  notifier,
 		publisher: cfg.Publisher,
@@ -118,431 +126,516 @@ func NewMetricEvaluator(cfg MetricEvaluatorConfig) (*MetricEvaluator, error) {
 // Metrics returns the evaluator's operational counters.
 func (e *MetricEvaluator) Metrics() *EvaluatorMetrics { return e.metrics }
 
-// RunCycle discovers all active metric alert rules via the parameterless
-// SECURITY DEFINER helper and evaluates each due rule inside its own
-// tenant-scoped WithTenantTx.
+// RunCycle evaluates every rule whose time has come, the most delayed first.
+// It returns how many were evaluated, with success or not.
 func (e *MetricEvaluator) RunCycle(ctx context.Context) (int, error) {
-	type ruleRef struct {
-		orgID      uuid.UUID
-		ruleID     uuid.UUID
-		intervalSc int
-	}
-	rows, err := e.pool.Query(ctx, `SELECT organization_id, rule_id, evaluation_interval_seconds FROM list_active_metric_alert_rules()`)
+	type ruleRef struct{ OrgID, RuleID uuid.UUID }
+	rows, err := e.pool.Query(ctx, `SELECT organization_id, rule_id FROM list_due_metric_alert_rules($1, $2)`, e.clk.Now().UTC(), maxRulesPerCycle)
 	if err != nil {
-		return 0, fmt.Errorf("list active metric rules: %w", err)
+		return 0, fmt.Errorf("list due metric rules: %w", err)
 	}
-	var refs []ruleRef
-	for rows.Next() {
-		var r ruleRef
-		if sErr := rows.Scan(&r.orgID, &r.ruleID, &r.intervalSc); sErr != nil {
-			rows.Close()
-			return 0, sErr
-		}
-		refs = append(refs, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
+	refs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ruleRef])
+	if err != nil {
+		return 0, fmt.Errorf("list due metric rules: %w", err)
 	}
 
-	evaluated := 0
+	var evaluated atomic.Int64
+	var wg sync.WaitGroup
+	next := make(chan ruleRef)
+	for range min(evalWorkers, len(refs)) {
+		wg.Go(func() {
+			for ref := range next {
+				tid, err := database.ParseTenantID(ref.OrgID.String())
+				if err != nil {
+					continue
+				}
+				ran, err := e.evaluate(ctx, tid, ref.RuleID, true)
+				if err != nil && ctx.Err() == nil {
+					e.logger.Error("metric rule evaluation failed",
+						"organization_id", ref.OrgID.String(), "rule_id", ref.RuleID.String(), "error", err)
+				}
+				if ran {
+					evaluated.Add(1)
+				}
+			}
+		})
+	}
 	for _, ref := range refs {
 		if ctx.Err() != nil {
-			return evaluated, ctx.Err()
+			break
 		}
-		tid, pErr := database.ParseTenantID(ref.orgID.String())
-		if pErr != nil {
-			continue
-		}
-		if evalErr := e.EvaluateRule(ctx, tid, ref.ruleID); evalErr != nil {
-			e.metrics.EvaluationErrors.Add(1)
-			e.logger.Error("metric rule evaluation failed",
-				"organization_id", ref.orgID.String(),
-				"rule_id", ref.ruleID.String(),
-				"error", evalErr,
-			)
-			continue
-		}
-		evaluated++
+		next <- ref
 	}
-	return evaluated, nil
+	close(next)
+	wg.Wait()
+	return int(evaluated.Load()), ctx.Err()
 }
 
-// EvaluateRule evaluates a single metric alert rule under distributed lock
-// per (rule_id, scope_key), updating metric_alert_states, opening/recovering
-// incidents, creating in-app notifications, enqueuing external notifications,
-// and publishing SSE events post-commit.
+// EvaluateRule evaluates one rule now, whatever its schedule.
 func (e *MetricEvaluator) EvaluateRule(ctx context.Context, tenantID database.TenantID, ruleID uuid.UUID) error {
+	_, err := e.evaluate(ctx, tenantID, ruleID, false)
+	return err
+}
+
+// evaluate runs one rule in one transaction. When it fails, everything is
+// undone and a second transaction records the failure: PostgreSQL accepts
+// nothing more in the first one. ran is false when there was nothing to do.
+func (e *MetricEvaluator) evaluate(ctx context.Context, tenantID database.TenantID, ruleID uuid.UUID, onlyDue bool) (ran bool, err error) {
 	now := e.clk.Now().UTC()
-	orgUUID, err := uuid.Parse(tenantID.String())
+	orgID, err := uuid.Parse(tenantID.String())
 	if err != nil {
-		return err
+		return false, err
 	}
-
-	// Acquire a distributed rule-level lease in Redis if configured.
-	lockRelease, acquired := e.acquireDistributedLock(ctx, ruleID.String(), "rule")
-	if !acquired {
-		return nil // another evaluator replica owns this cycle
-	}
-	defer lockRelease()
-
-	var postCommitEvents []MetricAlertStreamEvent
-
-	err = database.WithTenantTx(ctx, e.pool, tenantID, func(tx pgx.Tx) error {
-		// Advisory lock fallback in PostgreSQL ensures single evaluator even without Redis.
-		var locked bool
-		if lErr := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, advisoryLockKey(ruleID.String(), "rule")).Scan(&locked); lErr != nil {
-			return lErr
-		}
-		if !locked {
-			return nil
-		}
-
-		var (
-			projectID      uuid.UUID
-			envID          *uuid.UUID
-			name           string
-			qBytes         []byte
-			operator       string
-			threshold      float64
-			forSec         int
-			intervalSec    int
-			severity       string
-			noDataBehavior string
-			repeatMin      int
-			enabled        bool
-		)
-		rErr := tx.QueryRow(ctx, `
-			SELECT project_id, environment_id, name, query_definition,
-			       operator, threshold_value, for_seconds, evaluation_interval_seconds,
-			       severity, no_data_behavior, repeat_interval_minutes, enabled
-			FROM metric_alert_rules
-			WHERE organization_id = $1 AND id = $2
-		`, orgUUID, ruleID).Scan(
-			&projectID, &envID, &name, &qBytes,
-			&operator, &threshold, &forSec, &intervalSec,
-			&severity, &noDataBehavior, &repeatMin, &enabled,
-		)
-		if errors.Is(rErr, pgx.ErrNoRows) || !enabled {
-			return nil
-		}
-		if rErr != nil {
-			return rErr
-		}
-
-		var qDef MetricQueryDefinition
-		if uErr := json.Unmarshal(qBytes, &qDef); uErr != nil {
-			return e.recordEvalErrorTx(ctx, tx, orgUUID, projectID, envID, ruleID, name, "default", fmt.Sprintf("invalid query_definition: %v", uErr), now, &postCommitEvents)
-		}
-		win, vErr := qDef.Validate()
-		if vErr != nil {
-			return e.recordEvalErrorTx(ctx, tx, orgUUID, projectID, envID, ruleID, name, "default", vErr.Error(), now, &postCommitEvents)
-		}
-
-		samples, qErr := queryMetricRuleValuesTx(ctx, tx, orgUUID, projectID, envID, qDef, now.Add(-win), now)
-		if qErr != nil {
-			return e.recordEvalErrorTx(ctx, tx, orgUUID, projectID, envID, ruleID, name, "default", qErr.Error(), now, &postCommitEvents)
-		}
-
-		// When no samples match, evaluate the default scope with noData=true.
-		type scopeEval struct {
-			scopeKey string
-			labels   map[string]string
-			hasData  bool
-			value    float64
-		}
-		scopes := make([]scopeEval, 0, max(1, len(samples)))
-		if len(samples) == 0 {
-			scopes = append(scopes, scopeEval{scopeKey: "default", labels: cloneLabels(qDef.Filters), hasData: false})
-		} else {
-			for _, smp := range samples {
-				scopes = append(scopes, scopeEval{scopeKey: smp.ScopeKey, labels: smp.Labels, hasData: true, value: smp.Value})
+	run := func(ctx context.Context, do func(pgx.Tx, *evalRule) ([]MetricAlertStreamEvent, error)) error {
+		ran = false
+		var events []MetricAlertStreamEvent
+		if err := database.WithTenantTx(ctx, e.pool, tenantID, func(tx pgx.Tx) error {
+			rule, err := lockRuleTx(ctx, tx, orgID, ruleID)
+			if err != nil || rule == nil || (onlyDue && !rule.due(now)) {
+				return err
 			}
+			ran = true
+			if events, err = do(tx, rule); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE metric_alert_rules SET next_evaluation_at = $3 WHERE organization_id = $1 AND id = $2`,
+				orgID, ruleID, rule.nextEvaluation(now))
+			return err
+		}); err != nil {
+			return err
 		}
-
-		cfg := EvalRuleConfig{
-			ForDuration:    time.Duration(forSec) * time.Second,
-			RepeatInterval: time.Duration(repeatMin) * time.Minute,
-			NoDataBehavior: noDataBehavior,
-		}
-		envStr := ""
-		if envID != nil {
-			envStr = envID.String()
-		}
-
-		for _, sc := range scopes {
-			scopeRelease, scOK := e.acquireDistributedLock(ctx, ruleID.String(), sc.scopeKey)
-			if !scOK {
-				continue
-			}
-			defer scopeRelease()
-
-			var (
-				prev       EvalStateSnapshot
-				lastEvalAt *time.Time
-			)
-			stErr := tx.QueryRow(ctx, `
-				SELECT state, pending_since, firing_since, resolved_at, last_notified_at, last_evaluated_at
-				FROM metric_alert_states
-				WHERE organization_id = $1 AND alert_rule_id = $2 AND scope_key = $3
-				FOR UPDATE
-			`, orgUUID, ruleID, sc.scopeKey).Scan(
-				&prev.State, &prev.PendingSince, &prev.FiringSince, &prev.ResolvedAt, &prev.LastNotifiedAt, &lastEvalAt,
-			)
-			if errors.Is(stErr, pgx.ErrNoRows) {
-				prev.State = StateNormal
-			} else if stErr != nil {
-				return stErr
-			}
-
-			// Missed schedule detection (README §7.5).
-			if lastEvalAt != nil && now.Sub(lastEvalAt.UTC()) > 2*time.Duration(intervalSec)*time.Second {
-				e.metrics.MissedSchedules.Add(1)
-				e.logger.Warn("missed alert rule schedule detected",
-					"organization_id", orgUUID.String(),
-					"rule_id", ruleID.String(),
-					"scope_key", sc.scopeKey,
-					"gap_seconds", int(now.Sub(lastEvalAt.UTC()).Seconds()),
-					"expected_interval_seconds", intervalSec,
-				)
-			}
-
-			condTrue := sc.hasData && CompareThreshold(sc.value, operator, threshold)
-			res := EvaluateTransition(prev, condTrue, !sc.hasData, cfg, now)
-
-			var valPtr *float64
-			if sc.hasData {
-				v := sc.value
-				valPtr = &v
-			}
-			if _, uErr := tx.Exec(ctx, `
-				INSERT INTO metric_alert_states (
-					organization_id, alert_rule_id, scope_key, state,
-					pending_since, firing_since, resolved_at,
-					last_value, last_evaluated_at, last_notified_at,
-					last_evaluation_error, consecutive_errors, updated_at
-				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, '', 0, now())
-				ON CONFLICT (organization_id, alert_rule_id, scope_key)
-				DO UPDATE SET
-					state                 = EXCLUDED.state,
-					pending_since         = EXCLUDED.pending_since,
-					firing_since          = EXCLUDED.firing_since,
-					resolved_at           = EXCLUDED.resolved_at,
-					last_value            = EXCLUDED.last_value,
-					last_evaluated_at     = EXCLUDED.last_evaluated_at,
-					last_notified_at      = EXCLUDED.last_notified_at,
-					last_evaluation_error = '',
-					consecutive_errors    = 0,
-					updated_at            = now()
-			`, orgUUID, ruleID, sc.scopeKey, res.Next.State,
-				res.Next.PendingSince, res.Next.FiringSince, res.Next.ResolvedAt,
-				valPtr, now, res.Next.LastNotifiedAt); uErr != nil {
-				return uErr
-			}
-			e.metrics.RulesEvaluated.Add(1)
-
-			if res.Transition != TransitionNone {
-				postCommitEvents = append(postCommitEvents, MetricAlertStreamEvent{
-					OrganizationID: orgUUID.String(),
-					Type:           "alert.state_changed",
-					ResourceID:     ruleID.String(),
-					ProjectID:      projectID.String(),
-					EnvironmentID:  envStr,
-					Severity:       severity,
-					Status:         res.Next.State,
-					OccurredAt:     now,
-				})
-			}
-
-			dedupKey := fmt.Sprintf("alert_rule:%s:%s", ruleID.String(), sc.scopeKey)
-			incScope := incidents.Scope{OrganizationID: orgUUID, ProjectID: projectID, EnvironmentID: envID}
-
-			if res.OpenIncident {
-				incID, created, oErr := e.incidents.Open(ctx, tx, incidents.OpenInput{
-					OrganizationID: orgUUID,
-					ProjectID:      projectID,
-					EnvironmentID:  envID,
-					SourceType:     incidents.SourceAlertRule,
-					SourceID:       ruleID,
-					DedupKey:       dedupKey,
-					Title:          name,
-					Severity:       severity,
-					OccurredAt:     now,
-				})
-				if oErr != nil {
-					return oErr
-				}
-				evType := "incident.updated"
-				if created {
-					evType = "incident.created"
-				}
-				postCommitEvents = append(postCommitEvents, MetricAlertStreamEvent{
-					OrganizationID: orgUUID.String(),
-					Type:           evType,
-					ResourceID:     incID.String(),
-					ProjectID:      projectID.String(),
-					EnvironmentID:  envStr,
-					Severity:       severity,
-					Status:         incidents.StatusOpen,
-					OccurredAt:     now,
-				})
-
-				if res.ShouldNotify {
-					inMaint, mErr := e.incidents.InMaintenance(ctx, tx, incScope, now)
-					if mErr != nil {
-						return mErr
-					}
-					silenced := false
-					if !inMaint {
-						silenced, mErr = e.incidents.IsSilenced(ctx, tx, incScope, &ruleID, sc.labels, now)
-						if mErr != nil {
-							return mErr
-						}
-					}
-					if inMaint {
-						_ = e.incidents.RecordNotificationEvent(ctx, tx, orgUUID, incID, incidents.EventNotificationSuppressed, "all", "Suppressed by active maintenance window.")
-					} else if silenced {
-						_ = e.incidents.RecordNotificationEvent(ctx, tx, orgUUID, incID, incidents.EventNotificationSuppressed, "all", "Suppressed by active silence.")
-					} else {
-						events, nErr := e.notifier.NotifyTx(ctx, tx, IncidentNotice{
-							Scope:             incScope,
-							IncidentID:        incID,
-							MetricAlertRuleID: &ruleID,
-							Trigger:           TriggerMetric,
-							Title:             name,
-							Severity:          severity,
-							OccurredAt:        now,
-						})
-						if nErr != nil {
-							return nErr
-						}
-						postCommitEvents = append(postCommitEvents, events...)
-					}
-				}
-			}
-
-			if res.RecoverIncident {
-				if rErr := e.incidents.Recover(ctx, tx, orgUUID, dedupKey, now); rErr != nil {
-					return rErr
-				}
-				postCommitEvents = append(postCommitEvents, MetricAlertStreamEvent{
-					OrganizationID: orgUUID.String(),
-					Type:           "incident.updated",
-					ResourceID:     ruleID.String(),
-					ProjectID:      projectID.String(),
-					EnvironmentID:  envStr,
-					Severity:       severity,
-					Status:         incidents.StatusResolved,
-					OccurredAt:     now,
-				})
+		if e.publisher != nil { // best effort, after the commit (ADR-011 §3.3)
+			for _, ev := range events {
+				e.publisher.PublishStreamEvent(ctx, ev)
 			}
 		}
 		return nil
-	})
-	if err != nil {
-		return err
 	}
 
-	// Best-effort post-commit SSE fan-out (ADR-011 §3.3).
-	if e.publisher != nil {
-		for _, ev := range postCommitEvents {
-			e.publisher.PublishStreamEvent(ctx, ev)
+	ruleCtx, cancel := context.WithTimeout(ctx, ruleTimeout)
+	defer cancel()
+	evalErr := run(ruleCtx, func(tx pgx.Tx, rule *evalRule) ([]MetricAlertStreamEvent, error) {
+		if rule.missedSchedule(now) {
+			e.metrics.MissedSchedules.Add(1)
+			e.logger.Warn("missed alert rule schedule detected", "organization_id", orgID.String(), "rule_id", ruleID.String(),
+				"delay_seconds", int(now.Sub(*rule.nextAt).Seconds()), "expected_interval_seconds", int(rule.interval.Seconds()))
 		}
+		return e.evaluateRuleTx(ruleCtx, tx, rule, now)
+	})
+	if evalErr == nil {
+		return ran, nil
 	}
-	return nil
+	e.metrics.EvaluationErrors.Add(1)
+	if !ran || ctx.Err() != nil {
+		return false, evalErr // not the fault of the rule: it stays due
+	}
+	e.logger.Warn("metric rule could not be evaluated", "organization_id", orgID.String(), "rule_id", ruleID.String(), "error", evalErr)
+	if err := run(ctx, func(tx pgx.Tx, rule *evalRule) ([]MetricAlertStreamEvent, error) {
+		return e.recordFailureTx(ctx, tx, rule, failureText(evalErr), now)
+	}); err != nil {
+		return false, errors.Join(evalErr, err)
+	}
+	return ran, nil
 }
 
-func (e *MetricEvaluator) recordEvalErrorTx(
-	ctx context.Context,
-	tx pgx.Tx,
-	orgID, projectID uuid.UUID,
-	envID *uuid.UUID,
-	ruleID uuid.UUID,
-	ruleName, scopeKey, errMsg string,
-	now time.Time,
-	events *[]MetricAlertStreamEvent,
-) error {
-	if len(errMsg) > 512 {
-		errMsg = errMsg[:512]
-	}
-	var consecutive int
+// evalRule is a rule being evaluated, locked until the transaction ends.
+type evalRule struct {
+	id        uuid.UUID
+	scope     incidents.Scope
+	name      string
+	query     []byte
+	operator  string
+	threshold float64
+	severity  string
+	interval  time.Duration
+	nextAt    *time.Time
+	cfg       EvalRuleConfig
+}
+
+// lockRuleTx returns nil when the rule is gone, disabled, or being evaluated by
+// another process.
+func lockRuleTx(ctx context.Context, tx pgx.Tx, orgID, ruleID uuid.UUID) (*evalRule, error) {
+	r := &evalRule{id: ruleID, scope: incidents.Scope{OrganizationID: orgID}}
+	var forSeconds, interval, repeatMinutes int
 	err := tx.QueryRow(ctx, `
-		INSERT INTO metric_alert_states (
-			organization_id, alert_rule_id, scope_key, state,
-			last_evaluated_at, last_evaluation_error, consecutive_errors, updated_at
-		) VALUES ($1, $2, $3, 'normal', $4, $5, 1, now())
-		ON CONFLICT (organization_id, alert_rule_id, scope_key)
-		DO UPDATE SET
-			last_evaluated_at     = EXCLUDED.last_evaluated_at,
-			last_evaluation_error = EXCLUDED.last_evaluation_error,
-			consecutive_errors    = metric_alert_states.consecutive_errors + 1,
-			updated_at            = now()
-		RETURNING consecutive_errors
-	`, orgID, ruleID, scopeKey, now, errMsg).Scan(&consecutive)
+		SELECT project_id, environment_id, name, query_definition, operator, threshold_value, severity,
+		       for_seconds, evaluation_interval_seconds, no_data_behavior, repeat_interval_minutes, next_evaluation_at
+		FROM metric_alert_rules
+		WHERE organization_id = $1 AND id = $2 AND enabled
+		FOR NO KEY UPDATE SKIP LOCKED
+	`, orgID, ruleID).Scan(&r.scope.ProjectID, &r.scope.EnvironmentID, &r.name, &r.query, &r.operator, &r.threshold, &r.severity,
+		&forSeconds, &interval, &r.cfg.NoDataBehavior, &repeatMinutes, &r.nextAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("read metric rule: %w", err)
+	}
+	r.interval = time.Duration(interval) * time.Second
+	r.cfg.ForDuration = time.Duration(forSeconds) * time.Second
+	r.cfg.RepeatInterval = time.Duration(repeatMinutes) * time.Minute
+	return r, nil
+}
+
+func (r *evalRule) due(now time.Time) bool { return r.nextAt == nil || !r.nextAt.After(now) }
+
+func (r *evalRule) missedSchedule(now time.Time) bool {
+	return r.nextAt != nil && !r.nextAt.Add(r.interval).After(now)
+}
+
+// nextEvaluation keeps the rhythm of the rule: a cycle that arrives a little
+// late does not push the following ones.
+func (r *evalRule) nextEvaluation(now time.Time) time.Time {
+	if r.nextAt != nil {
+		if next := r.nextAt.Add(r.interval); next.After(now) && r.due(now) {
+			return next
+		}
+	}
+	return now.Add(r.interval)
+}
+
+// evalScope is one series, or group of series, compared with the threshold.
+type evalScope struct {
+	key     string
+	labels  map[string]string
+	prev    EvalStateSnapshot
+	noData  bool
+	cleared bool // no longer applies: it can only recover
+	value   float64
+}
+
+type savedState struct {
+	snapshot EvalStateSnapshot
+	labels   map[string]string
+	errors   int
+}
+
+func (s savedState) active() bool {
+	return s.snapshot.State == StatePending || s.snapshot.State == StateFiring
+}
+
+func (e *MetricEvaluator) evaluateRuleTx(ctx context.Context, tx pgx.Tx, rule *evalRule, now time.Time) ([]MetricAlertStreamEvent, error) {
+	var query MetricQueryDefinition
+	if err := json.Unmarshal(rule.query, &query); err != nil {
+		return nil, fmt.Errorf("%w: query_definition is not valid JSON", ErrInvalidInput)
+	}
+	window, err := query.Validate()
+	if err != nil {
+		return nil, err
+	}
+	states, err := loadStatesTx(ctx, tx, rule)
+	if err != nil {
+		return nil, err
+	}
+	samples, truncated, err := queryMetricRuleValuesTx(ctx, tx, rule.scope, query, now.Add(-window), now, followedGroups(states))
+	if err != nil {
+		return nil, fmt.Errorf("query metric values: %w", err)
+	}
+	if truncated {
+		e.logger.Warn("metric rule has more groups than it can follow", "rule_id", rule.id.String(), "limit", maxRuleGroups)
 	}
 
-	// Meta-alert on repeated alert engine failures (README §7.5, TASKS Fase 4).
-	if consecutive >= metaAlertConsecutiveErrorThreshold {
-		e.metrics.MetaAlertsTriggered.Add(1)
-		incID, created, oErr := e.incidents.Open(ctx, tx, incidents.OpenInput{
-			OrganizationID: orgID,
-			ProjectID:      projectID,
-			EnvironmentID:  envID,
-			SourceType:     incidents.SourcePlatform,
-			SourceID:       ruleID,
-			DedupKey:       fmt.Sprintf("meta:alert_engine:%s", ruleID.String()),
-			Title:          fmt.Sprintf("Alert engine evaluation failing for rule %q (%d consecutive errors)", ruleName, consecutive),
-			Severity:       incidents.SeverityCritical,
+	events, err := e.closeMetaAlertTx(ctx, tx, rule, states, now)
+	if err != nil {
+		return nil, err
+	}
+	scopes, forgotten := planScopes(rule, query, samples, states, truncated)
+	if len(forgotten) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM metric_alert_states WHERE organization_id = $1 AND alert_rule_id = $2 AND scope_key = ANY($3)`,
+			rule.scope.OrganizationID, rule.id, forgotten); err != nil {
+			return nil, err
+		}
+	}
+	for _, scope := range scopes {
+		evs, err := e.evaluateScopeTx(ctx, tx, rule, scope, now)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, evs...)
+	}
+	return events, nil
+}
+
+func loadStatesTx(ctx context.Context, tx pgx.Tx, rule *evalRule) (map[string]savedState, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT scope_key, state, pending_since, firing_since, resolved_at, last_notified_at, labels, consecutive_errors
+		FROM metric_alert_states WHERE organization_id = $1 AND alert_rule_id = $2
+	`, rule.scope.OrganizationID, rule.id)
+	if err != nil {
+		return nil, err
+	}
+	states := map[string]savedState{}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var s savedState
+		if err := rows.Scan(&key, &s.snapshot.State, &s.snapshot.PendingSince, &s.snapshot.FiringSince, &s.snapshot.ResolvedAt,
+			&s.snapshot.LastNotifiedAt, &s.labels, &s.errors); err != nil {
+			return nil, err
+		}
+		states[key] = s
+	}
+	return states, rows.Err()
+}
+
+// followedGroups lists the groups that already have a state, those that are
+// alerting first: with too many groups, they are the ones that must stay.
+func followedGroups(states map[string]savedState) (followed []map[string]string) {
+	for _, active := range []bool{true, false} {
+		for key, s := range states {
+			if key != defaultScope && s.active() == active && len(s.labels) > 0 && len(followed) < maxRuleGroups {
+				followed = append(followed, s.labels)
+			}
+		}
+	}
+	return followed
+}
+
+// planScopes decides what to evaluate. A group that stopped sending data is
+// evaluated as "no data", even while other groups go on. The second result are
+// the states that are no longer needed.
+func planScopes(rule *evalRule, query MetricQueryDefinition, samples []evaluatedMetricSample, states map[string]savedState, truncated bool) (scopes []evalScope, forgotten []string) {
+	seen := make(map[string]struct{}, len(samples))
+	for _, s := range samples {
+		seen[s.ScopeKey] = struct{}{}
+		scopes = append(scopes, evalScope{key: s.ScopeKey, labels: s.Labels, prev: states[s.ScopeKey].snapshot, value: s.Value})
+	}
+	if len(query.GroupBy) == 0 {
+		if len(samples) == 0 {
+			scopes = append(scopes, evalScope{key: defaultScope, labels: cloneLabels(query.Filters), prev: states[defaultScope].snapshot, noData: true})
+		}
+		return scopes, nil
+	}
+
+	for key, s := range states {
+		if _, ok := seen[key]; ok || key == defaultScope {
+			continue
+		}
+		switch {
+		case s.active(), rule.cfg.NoDataBehavior == NoDataAlert && !truncated:
+			scopes = append(scopes, evalScope{key: key, labels: s.labels, prev: s.snapshot, noData: true})
+		case !truncated:
+			forgotten = append(forgotten, key)
+		}
+	}
+	// "default" stands for the whole rule only while no group was ever seen.
+	general := evalScope{key: defaultScope, labels: cloneLabels(query.Filters), prev: states[defaultScope].snapshot}
+	if len(scopes) == 0 {
+		general.noData = true
+		scopes = append(scopes, general)
+	} else if states[defaultScope].active() {
+		general.cleared = true
+		scopes = append(scopes, general)
+	}
+	slices.SortFunc(scopes, func(a, b evalScope) int { return strings.Compare(a.key, b.key) })
+	return scopes, forgotten
+}
+
+func (e *MetricEvaluator) evaluateScopeTx(ctx context.Context, tx pgx.Tx, rule *evalRule, scope evalScope, now time.Time) ([]MetricAlertStreamEvent, error) {
+	hasData := !scope.noData && !scope.cleared
+	breached := hasData && CompareThreshold(scope.value, rule.operator, rule.threshold)
+	res := EvaluateTransition(scope.prev, breached, scope.noData, rule.cfg, now)
+	e.metrics.RulesEvaluated.Add(1)
+
+	var events []MetricAlertStreamEvent
+	emit := func(kind string, resource uuid.UUID, status string) {
+		events = append(events, MetricAlertStreamEvent{
+			OrganizationID: rule.scope.OrganizationID.String(),
+			Type:           kind,
+			ResourceID:     resource.String(),
+			ProjectID:      rule.scope.ProjectID.String(),
+			EnvironmentID:  optionalID(rule.scope.EnvironmentID),
+			Severity:       rule.severity,
+			Status:         status,
 			OccurredAt:     now,
 		})
-		if oErr == nil && created {
-			*events = append(*events, MetricAlertStreamEvent{
-				OrganizationID: orgID.String(),
-				Type:           "incident.created",
-				ResourceID:     incID.String(),
-				ProjectID:      projectID.String(),
-				Severity:       incidents.SeverityCritical,
-				Status:         incidents.StatusOpen,
-				OccurredAt:     now,
-			})
+	}
+	notice := IncidentNotice{
+		Scope: rule.scope, MetricAlertRuleID: &rule.id, Labels: scope.labels,
+		Trigger: TriggerMetric, Title: scopeTitle(rule.name, scope), Severity: rule.severity, OccurredAt: now,
+	}
+
+	switch {
+	case res.OpenIncident:
+		reason, err := SuppressionTx(ctx, tx, rule.scope, &rule.id, scope.labels, now)
+		if err != nil {
+			return nil, err
 		}
+		if reason != "" {
+			// Not notified: the next evaluation tries again, so people are told
+			// as soon as the silence or the maintenance ends.
+			res.Next.LastNotifiedAt = nil
+			if res.Transition == TransitionRepeat && scope.prev.LastNotifiedAt == nil {
+				break // already on the timeline
+			}
+		}
+		id, created, err := e.incidents.Open(ctx, tx, incidents.OpenInput{
+			OrganizationID: rule.scope.OrganizationID, ProjectID: rule.scope.ProjectID, EnvironmentID: rule.scope.EnvironmentID,
+			SourceType: incidents.SourceAlertRule, SourceID: rule.id, DedupKey: ruleDedupKey(rule.id, scope.key),
+			Title: notice.Title, Severity: rule.severity, OccurredAt: now,
+		})
+		if err != nil {
+			return nil, err
+		}
+		notice.IncidentID = id
+		emit("alert.state_changed", rule.id, res.Next.State)
+		if created {
+			emit("incident.created", id, incidents.StatusOpen)
+		} else {
+			emit("incident.updated", id, incidents.StatusOpen)
+		}
+		evs, err := e.notifier.notifyOrRecordTx(ctx, tx, notice, reason)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, evs...)
+	case res.RecoverIncident:
+		id, err := e.incidents.Recover(ctx, tx, rule.scope.OrganizationID, ruleDedupKey(rule.id, scope.key), now)
+		if err != nil {
+			return nil, err
+		}
+		emit("alert.state_changed", rule.id, res.Next.State)
+		if id == uuid.Nil {
+			break // somebody resolved it before
+		}
+		emit("incident.updated", id, incidents.StatusResolved)
+		notice.IncidentID = id
+		evs, err := e.notifier.RecoveredTx(ctx, tx, notice)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, evs...)
+	case res.Transition != TransitionNone:
+		emit("alert.state_changed", rule.id, res.Next.State)
 	}
-	return nil
+
+	var value *float64
+	if hasData {
+		value = &scope.value
+	}
+	labels := scope.labels
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO metric_alert_states (
+			organization_id, alert_rule_id, scope_key, state, pending_since, firing_since, resolved_at,
+			last_value, last_evaluated_at, last_notified_at, labels, last_evaluation_error, consecutive_errors, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', 0, now())
+		ON CONFLICT (organization_id, alert_rule_id, scope_key) DO UPDATE SET
+			state = EXCLUDED.state, pending_since = EXCLUDED.pending_since, firing_since = EXCLUDED.firing_since,
+			resolved_at = EXCLUDED.resolved_at, last_value = EXCLUDED.last_value, last_evaluated_at = EXCLUDED.last_evaluated_at,
+			last_notified_at = EXCLUDED.last_notified_at, labels = EXCLUDED.labels,
+			last_evaluation_error = '', consecutive_errors = 0, updated_at = now()
+	`, rule.scope.OrganizationID, rule.id, scope.key, res.Next.State, res.Next.PendingSince, res.Next.FiringSince, res.Next.ResolvedAt,
+		value, now, res.Next.LastNotifiedAt, labels)
+	return events, err
 }
 
-func (e *MetricEvaluator) acquireDistributedLock(ctx context.Context, ruleID, scopeKey string) (func(), bool) {
-	if e.rdb == nil {
-		return func() {}, true
+// recordFailureTx counts the failure and, after a few in a row, opens a
+// meta-alert: a rule that cannot be evaluated protects nobody (README §7.5).
+func (e *MetricEvaluator) recordFailureTx(ctx context.Context, tx pgx.Tx, rule *evalRule, message string, now time.Time) ([]MetricAlertStreamEvent, error) {
+	var consecutive int
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO metric_alert_states (
+			organization_id, alert_rule_id, scope_key, state, last_evaluated_at, last_evaluation_error, consecutive_errors, updated_at
+		) VALUES ($1, $2, $3, 'normal', $4, $5, 1, now())
+		ON CONFLICT (organization_id, alert_rule_id, scope_key) DO UPDATE SET
+			last_evaluated_at = EXCLUDED.last_evaluated_at, last_evaluation_error = EXCLUDED.last_evaluation_error,
+			consecutive_errors = metric_alert_states.consecutive_errors + 1, updated_at = now()
+		RETURNING consecutive_errors
+	`, rule.scope.OrganizationID, rule.id, defaultScope, now, message).Scan(&consecutive); err != nil {
+		return nil, err
 	}
-	key := "lock:alert-eval:" + ruleID + ":" + scopeKey
-	token, err := uuid.NewV7()
+	if consecutive != metaAlertConsecutiveErrorThreshold {
+		return nil, nil
+	}
+	e.metrics.MetaAlertsTriggered.Add(1)
+	notice := metaAlertNotice(rule, now)
+	id, _, err := e.incidents.Open(ctx, tx, incidents.OpenInput{
+		OrganizationID: rule.scope.OrganizationID, ProjectID: rule.scope.ProjectID, EnvironmentID: rule.scope.EnvironmentID,
+		SourceType: incidents.SourcePlatform, SourceID: rule.id, DedupKey: metaDedupKey(rule.id),
+		Title: notice.Title, Severity: notice.Severity, OccurredAt: now,
+	})
 	if err != nil {
-		return func() {}, true
+		return nil, err
 	}
-	ok, err := e.rdb.SetNX(ctx, key, token.String(), defaultEvalLockTTL).Result()
-	if err != nil {
-		// Fall back to PostgreSQL advisory lock when Redis is briefly unavailable.
-		return func() {}, true
-	}
-	if !ok {
-		return func() {}, false
-	}
-	return func() {
-		relCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		// Release only if we still hold the token.
-		_ = redis.NewScript(`if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end`).
-			Run(relCtx, e.rdb, []string{key}, token.String()).Err()
-	}, true
+	notice.IncidentID = id
+	events, err := e.notifier.OpenedTx(ctx, tx, notice)
+	return append(events, incidentEvent(notice, "incident.created", incidents.StatusOpen)), err
 }
 
-func advisoryLockKey(ruleID, scopeKey string) int64 {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte("vigia:alert-eval:"))
-	_, _ = h.Write([]byte(ruleID))
-	_, _ = h.Write([]byte{':'})
-	_, _ = h.Write([]byte(scopeKey))
-	return int64(h.Sum64() & 0x7fffffffffffffff)
+// closeMetaAlertTx runs when the rule works again.
+func (e *MetricEvaluator) closeMetaAlertTx(ctx context.Context, tx pgx.Tx, rule *evalRule, states map[string]savedState, now time.Time) ([]MetricAlertStreamEvent, error) {
+	failures := states[defaultScope].errors
+	if failures == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE metric_alert_states SET consecutive_errors = 0, last_evaluation_error = '', updated_at = now()
+		WHERE organization_id = $1 AND alert_rule_id = $2 AND consecutive_errors > 0
+	`, rule.scope.OrganizationID, rule.id); err != nil {
+		return nil, err
+	}
+	id, err := e.incidents.Recover(ctx, tx, rule.scope.OrganizationID, metaDedupKey(rule.id), now)
+	if err != nil || id == uuid.Nil {
+		return nil, err
+	}
+	notice := metaAlertNotice(rule, now)
+	notice.IncidentID = id
+	events, err := e.notifier.RecoveredTx(ctx, tx, notice)
+	return append(events, incidentEvent(notice, "incident.updated", incidents.StatusResolved)), err
+}
+
+func metaAlertNotice(rule *evalRule, now time.Time) IncidentNotice {
+	return IncidentNotice{
+		Scope: rule.scope, MetricAlertRuleID: &rule.id, Trigger: TriggerPlatform,
+		Title: fmt.Sprintf("Alert rule %q cannot be evaluated", rule.name), Severity: incidents.SeverityCritical, OccurredAt: now,
+	}
+}
+
+func incidentEvent(n IncidentNotice, kind, status string) MetricAlertStreamEvent {
+	return MetricAlertStreamEvent{
+		OrganizationID: n.Scope.OrganizationID.String(), Type: kind, ResourceID: n.IncidentID.String(),
+		ProjectID: n.Scope.ProjectID.String(), EnvironmentID: optionalID(n.Scope.EnvironmentID),
+		Severity: n.Severity, Status: status, OccurredAt: n.OccurredAt,
+	}
+}
+
+// ruleDedupKey identifies the incident of one group. Long keys are hashed: an
+// incident key has at most 256 characters and three labels can be longer.
+func ruleDedupKey(ruleID uuid.UUID, scopeKey string) string {
+	if len(scopeKey) > 128 {
+		sum := sha256.Sum256([]byte(scopeKey))
+		scopeKey = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	return ruleDedupPrefix(ruleID) + scopeKey
+}
+
+func ruleDedupPrefix(ruleID uuid.UUID) string { return "alert_rule:" + ruleID.String() + ":" }
+
+func metaDedupKey(ruleID uuid.UUID) string { return "meta:alert_engine:" + ruleID.String() }
+
+// scopeTitle tells which group of the rule the incident is about.
+func scopeTitle(name string, scope evalScope) string {
+	if scope.key == defaultScope {
+		return name
+	}
+	return textutil.Truncate(name+" ("+scope.key+")", maxTitle)
+}
+
+// failureText is what the owner of the rule sees. A database error only shows
+// its code: the message may name internal tables.
+func failureText(err error) string {
+	var pg *pgconn.PgError
+	switch {
+	case errors.Is(err, ErrInvalidInput):
+		return textutil.Truncate(err.Error(), 512)
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &pg) && pg.Code == "57014":
+		return "The query took too long."
+	case pg != nil:
+		return "The query failed (SQLSTATE " + pg.Code + ")."
+	default:
+		return "The rule could not be evaluated."
+	}
 }

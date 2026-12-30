@@ -57,7 +57,7 @@ type Incidents interface {
 	// Open creates an incident, or returns the one already open with the same key.
 	Open(ctx context.Context, tx pgx.Tx, in OpenInput) (incidentID uuid.UUID, created bool, err error)
 	// Recover records the recovery and resolves the open incident if policy allows.
-	Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) error
+	Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) (incidentID uuid.UUID, err error)
 	// InMaintenance tells whether the scope is inside a maintenance window.
 	InMaintenance(ctx context.Context, tx pgx.Tx, scope Scope, at time.Time) (bool, error)
 }
@@ -87,7 +87,9 @@ type noIncidents struct{}
 func (noIncidents) Open(context.Context, pgx.Tx, OpenInput) (uuid.UUID, bool, error) {
 	return uuid.Nil, false, nil
 }
-func (noIncidents) Recover(context.Context, pgx.Tx, uuid.UUID, string, time.Time) error { return nil }
+func (noIncidents) Recover(context.Context, pgx.Tx, uuid.UUID, string, time.Time) (uuid.UUID, error) {
+	return uuid.Nil, nil
+}
 func (noIncidents) InMaintenance(context.Context, pgx.Tx, Scope, time.Time) (bool, error) {
 	return false, nil
 }

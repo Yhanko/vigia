@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Yhanko/vigia/internal/modules/incidents"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/redaction"
@@ -204,8 +205,9 @@ func CompareThreshold(value float64, operator string, threshold float64) bool {
 //   - Pending -> Firing happens ONLY once `now - pending_since >= ForDuration`.
 //   - Pending -> Normal happens immediately when condition becomes false before `ForDuration`.
 //   - Firing -> Resolved happens when condition becomes false and sets RecoverIncident = true.
-//   - Firing while condition stays true re-notifies ONLY when `RepeatInterval > 0`
-//     and `now - last_notified_at >= RepeatInterval`.
+//   - Firing while condition stays true re-notifies when `RepeatInterval > 0`
+//     and `now - last_notified_at >= RepeatInterval`, or when nobody was
+//     notified yet because of a silence or a maintenance window.
 func EvaluateTransition(prev EvalStateSnapshot, condTrue, noData bool, cfg EvalRuleConfig, now time.Time) EvalTransitionResult {
 	now = now.UTC()
 	cur := prev
@@ -300,16 +302,14 @@ func EvaluateTransition(prev EvalStateSnapshot, condTrue, noData bool, cfg EvalR
 			}
 		}
 		next := cur
-		if cfg.RepeatInterval > 0 {
-			if cur.LastNotifiedAt == nil || now.Sub(cur.LastNotifiedAt.UTC()) >= cfg.RepeatInterval {
-				ts := now
-				next.LastNotifiedAt = &ts
-				return EvalTransitionResult{
-					Next:         next,
-					Transition:   TransitionRepeat,
-					ShouldNotify: true,
-					OpenIncident: true,
-				}
+		if cur.LastNotifiedAt == nil || (cfg.RepeatInterval > 0 && now.Sub(cur.LastNotifiedAt.UTC()) >= cfg.RepeatInterval) {
+			ts := now
+			next.LastNotifiedAt = &ts
+			return EvalTransitionResult{
+				Next:         next,
+				Transition:   TransitionRepeat,
+				ShouldNotify: true,
+				OpenIncident: true,
 			}
 		}
 		return EvalTransitionResult{Next: next, Transition: TransitionNone}
@@ -459,7 +459,8 @@ func (s *Service) DryRunMetricRule(ctx context.Context, tenantID database.Tenant
 
 	var results []DryRunScopeResult
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		samples, qErr := queryMetricRuleValuesTx(ctx, tx, orgUUID, projUUID, envUUID, in.Query, now.Add(-win), now)
+		scope := incidents.Scope{OrganizationID: orgUUID, ProjectID: projUUID, EnvironmentID: envUUID}
+		samples, _, qErr := queryMetricRuleValuesTx(ctx, tx, scope, in.Query, now.Add(-win), now, nil)
 		if qErr != nil {
 			return qErr
 		}
@@ -539,24 +540,29 @@ type evaluatedMetricSample struct {
 	Value    float64
 }
 
+// maxRuleGroups is how many groups of a group_by one rule follows.
+const maxRuleGroups = 50
+
 // queryMetricRuleValuesTx safely evaluates a validated MetricQueryDefinition
-// against metrics_1m with a strict 2-second statement_timeout and ZERO client SQL.
+// against metrics_1m with a strict 2-second statement_timeout and ZERO client
+// SQL. The followed groups come first and the order is fixed, so with more than
+// maxRuleGroups the same ones are evaluated every time; truncated tells it.
 func queryMetricRuleValuesTx(
 	ctx context.Context,
 	tx pgx.Tx,
-	orgID, projectID uuid.UUID,
-	envID *uuid.UUID,
+	scope incidents.Scope,
 	q MetricQueryDefinition,
 	from, to time.Time,
-) ([]evaluatedMetricSample, error) {
+	followed []map[string]string,
+) (samples []evaluatedMetricSample, truncated bool, err error) {
 	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '2000ms'"); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var filterJSON []byte
 	if len(q.Filters) > 0 {
 		b, err := json.Marshal(q.Filters)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		filterJSON = b
 	}
@@ -588,25 +594,34 @@ func queryMetricRuleValuesTx(
 			  AND m.bucket >= $5
 			  AND m.bucket <= $6
 			  AND ($7::jsonb IS NULL OR m.labels @> $7::jsonb)
-		`, valueExpr), orgID, projectID, envID, q.Metric, from.UTC(), to.UTC(), filterJSON).Scan(&val)
+		`, valueExpr), scope.OrganizationID, scope.ProjectID, scope.EnvironmentID, q.Metric, from.UTC(), to.UTC(), filterJSON).Scan(&val)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if val == nil {
-			return nil, nil
+			return nil, false, nil
 		}
 		return []evaluatedMetricSample{{
 			ScopeKey: "default",
 			Labels:   cloneLabels(q.Filters),
 			Value:    *val,
-		}}, nil
+		}}, false, nil
 	}
 
 	// Grouped query: group by validated label keys using jsonb_build_object with
 	// parameterized key extraction (never interpolating raw user strings as SQL).
 	groupKeys := append([]string(nil), q.GroupBy...)
 	sort.Strings(groupKeys)
+	known := make([]string, 0, len(followed))
+	for _, labels := range followed {
+		raw, err := json.Marshal(labels)
+		if err != nil {
+			return nil, false, err
+		}
+		known = append(known, string(raw))
+	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
+		SELECT grp_labels, val FROM (
 		SELECT (
 			SELECT jsonb_object_agg(k, COALESCE(m.labels ->> k, ''))
 			FROM unnest($8::text[]) AS k
@@ -620,11 +635,12 @@ func queryMetricRuleValuesTx(
 		  AND m.bucket >= $5
 		  AND m.bucket <= $6
 		  AND ($7::jsonb IS NULL OR m.labels @> $7::jsonb)
-		GROUP BY 1
-		LIMIT 50
-	`, valueExpr), orgID, projectID, envID, q.Metric, from.UTC(), to.UTC(), filterJSON, groupKeys)
+		GROUP BY 1) g
+		ORDER BY grp_labels = ANY($9::text[]::jsonb[]) DESC, grp_labels
+		LIMIT $10
+	`, valueExpr), scope.OrganizationID, scope.ProjectID, scope.EnvironmentID, q.Metric, from.UTC(), to.UTC(), filterJSON, groupKeys, known, maxRuleGroups+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 
@@ -635,7 +651,7 @@ func queryMetricRuleValuesTx(
 			val      *float64
 		)
 		if sErr := rows.Scan(&lblBytes, &val); sErr != nil {
-			return nil, sErr
+			return nil, false, sErr
 		}
 		if val == nil {
 			continue
@@ -648,13 +664,22 @@ func queryMetricRuleValuesTx(
 			Value:    *val,
 		})
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(out) > maxRuleGroups {
+		return out[:maxRuleGroups], true, nil
+	}
+	return out, false, nil
 }
+
+// scopeEscaper keeps {a: "1,b=2"} different from {a: "1", b: "2"}.
+var scopeEscaper = strings.NewReplacer(`\`, `\\`, `,`, `\,`)
 
 func canonicalScopeKey(keys []string, labels map[string]string) string {
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, k+"="+labels[k])
+		parts = append(parts, k+"="+scopeEscaper.Replace(labels[k]))
 	}
 	return strings.Join(parts, ",")
 }

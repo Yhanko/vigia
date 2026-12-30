@@ -412,7 +412,7 @@ func (s *Service) closeIncident(ctx context.Context, tx pgx.Tx, m sqlcgen.Monito
 	if m.State != StateDown {
 		return nil
 	}
-	if err := s.incidents.Recover(ctx, tx, uuid.UUID(m.OrganizationID.Bytes), dedupKey(m.ID), s.clk.Now().UTC()); err != nil {
+	if _, err := s.incidents.Recover(ctx, tx, uuid.UUID(m.OrganizationID.Bytes), dedupKey(m.ID), s.clk.Now().UTC()); err != nil {
 		return fmt.Errorf("close incident: %w", err)
 	}
 	return nil

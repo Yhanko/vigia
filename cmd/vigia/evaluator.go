@@ -176,7 +176,7 @@ func (c evaluatorMetricsCollector) Collect(ch chan<- prometheus.Metric) {
 }
 
 // runEvaluator runs the `vigia evaluator` subcommand evaluating active metric
-// alert rules periodically with distributed locking, missed-schedule detection,
+// alert rules when they are due, with missed-schedule detection,
 // incident lifecycle updates, SSE publishing, and meta-alerting (README §4.4, §7.5).
 func runEvaluator() error {
 	cfg, err := config.Load()
@@ -260,7 +260,6 @@ func runEvaluator() error {
 
 	evaluator, err := alerts.NewMetricEvaluator(alerts.MetricEvaluatorConfig{
 		Pool:      pool,
-		Redis:     rdb,
 		Incidents: incSvc,
 		Enqueuer:  alerts.RiverTxEnqueuer{Client: riverInsertClient},
 		Publisher: alertStreamAdapter{broker: broker, logger: logger},
@@ -296,8 +295,11 @@ func runEvaluator() error {
 		}
 	}()
 
-	logger.Info("metric alert evaluator started", "interval", "15s")
-	ticker := time.NewTicker(15 * time.Second)
+	// Each rule has its own interval, 15 s at least. A cycle only takes the ones
+	// that are due, and what does not fit in it goes first in the next.
+	const cycleEvery, cycleLimit = 5 * time.Second, 60 * time.Second
+	logger.Info("metric alert evaluator started", "cycle", cycleEvery.String())
+	ticker := time.NewTicker(cycleEvery)
 	defer ticker.Stop()
 
 	var runErr error
@@ -313,7 +315,7 @@ loop:
 			if !cfg.Features.Enabled(features.MetricAlerts) {
 				continue
 			}
-			cycleCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+			cycleCtx, cancel := context.WithTimeout(ctx, cycleLimit)
 			if _, cErr := evaluator.RunCycle(cycleCtx); cErr != nil && !errors.Is(cErr, context.Canceled) {
 				logger.Error("evaluator cycle failed", "error", cErr)
 			}

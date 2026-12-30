@@ -205,7 +205,6 @@ func TestPhase4_AlertsIncidentsSilencesAndSSE_E2E(t *testing.T) {
 	enq := &recordingEnqueuer{}
 	evaluator, err := NewMetricEvaluator(MetricEvaluatorConfig{
 		Pool:      appPool,
-		Redis:     rdb,
 		Incidents: incSvc,
 		Enqueuer:  enq,
 		Publisher: brokerAdapter{b: broker},
@@ -365,7 +364,7 @@ drainLoop:
 		if oErr != nil || created2 || id1 != id2 {
 			return fmt.Errorf("monitor Open #2 dedup failed: id1=%s id2=%s created=%v err=%v", id1, id2, created2, oErr)
 		}
-		if rErr := incSvcContract.Recover(ctx, tx, orgAUUID, "monitor:"+monID.String(), fakeClk.Now().UTC().Add(2*time.Minute)); rErr != nil {
+		if _, rErr := incSvcContract.Recover(ctx, tx, orgAUUID, "monitor:"+monID.String(), fakeClk.Now().UTC().Add(2*time.Minute)); rErr != nil {
 			return rErr
 		}
 		return nil

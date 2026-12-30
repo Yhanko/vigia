@@ -17,7 +17,7 @@ import (
 // around row security, so each new one needs a reason here.
 var definerFunctions = map[string]string{
 	"claim_due_monitors":                  "scheduler of every organization; returns IDs only",
-	"list_active_metric_alert_rules":      "scheduler of every organization; returns IDs only",
+	"list_due_metric_alert_rules":         "scheduler of every organization; returns IDs only",
 	"list_active_spike_alert_rules":       "scheduler of every organization; returns IDs only",
 	"list_due_collectors":                 "scheduler of every organization; returns IDs only",
 	"list_due_purges":                     "scheduler of every organization; returns IDs only",
