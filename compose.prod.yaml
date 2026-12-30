@@ -9,7 +9,7 @@
 #   - `caddy` vive apenas na rede `edge` (sem acesso directo a PostgreSQL nem Redis).
 #   - `api` e `web` não publicam portas no host (`ports: !reset []`).
 #   - `db`, `redis`, `worker` e `backup` ficam isolados na rede `backend` (internal: true).
-#   - `dispatcher` liga-se a `backend` e à rede dedicada `egress` (com saída para SMTP/Telegram/WhatsApp, sem portas publicadas).
+#   - `dispatcher` e `fetcher` ligam-se a `backend` e à rede dedicada `egress` (saída para a internet sem portas publicadas; ADR-012 §3.1).
 #   - `web` junta-se apenas à rede `edge` (`!override`) para ser servido pelo `caddy`.
 #   - `mailpit` é desactivado (`profiles: ["dev-only"]`).
 #   - Todas as imagens aplicacionais são fixadas por SHA imutável (`VIGIA_IMAGE_TAG`).
@@ -164,6 +164,26 @@ services:
       - telegram_bot_token
       - electrosoftware_api_key
 
+  fetcher:
+    image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
+    networks: !override
+      - backend
+      - egress
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_URL: https://${VIGIA_DOMAIN:?set VIGIA_DOMAIN}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      EMAIL_PROVIDER: none
+      EMAIL_EVENTS_PROVIDER: none
+      TELEGRAM_PROVIDER: none
+      WHATSAPP_PROVIDER: none
+    secrets: !override
+      - postgres_app_password
+      - redis_password
+      - session_secret
+      - api_key_pepper
+      - encryption_key
+
   web:
     image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia-web:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
     ports: !reset []
@@ -182,8 +202,8 @@ services:
     profiles: ["dev-only"]
 
 networks:
-  # Rede dedicada de saída (CTO #76): usada apenas pelo dispatcher para entregar
-  # notificações (SMTP/Brevo, Telegram, ElectroSoftware), sem portas publicadas.
+  # Rede dedicada de saída (CTO #76, ADR-012 §3.1): usada apenas por dispatcher e
+  # fetcher (notificações, collectors e checks via ssrf), sem portas publicadas.
   egress:
     driver: bridge
 

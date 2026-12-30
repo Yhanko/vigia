@@ -561,7 +561,7 @@
 
 ## Fase 5 — Canais Adicionais: Webhooks e Web Push
 
-- [ ] `internal/platform/ssrf`: cliente HTTP seguro (resolução DNS + validação de IP antes de ligar, ligar ao IP validado, bloqueio de loopback/RFC1918/link-local/multicast/metadata/IPv6/ofuscados, revalidação por redirect, limites) + suite SSRF base (§11.2)
+- [x] `internal/platform/ssrf`: cliente HTTP seguro (resolução DNS + validação de IP antes de ligar, ligar ao IP validado, bloqueio de loopback/RFC1918/link-local/multicast/metadata/IPv6/ofuscados, revalidação por redirect, limites) + suite SSRF base (§11.2) *(implementado em `internal/platform/ssrf/` com dialer `pgx`, `FuzzValidateURL` e processo `vigia fetcher` + `DOCKER-USER` em PASSO 0, ADR-012 §3.1–3.2)*
 - [ ] Webhooks de saída: Challenge-Echo, HMAC-SHA256 (`timestamp + "." + body`), `X-Vigia-Event-Id`/`X-Vigia-Timestamp`/`X-Vigia-Signature`, segredo encriptado com rotação; Slack/Discord/Teams documentados como destinos webhook (§7.7)
 - [ ] Endpoints `POST /notification-destinations/:id/verify` e `/test` para webhooks (§9.2)
 - [ ] Web Push (VAPID via `webpush-go`) com service worker no frontend; remoção de subscriptions inválidas (§7.7)
@@ -582,7 +582,7 @@
 - [ ] Métrica e alerta interno `collector_failures` + atraso do cursor (§7.2, §14.1)
 - [ ] E2E: collector pull com cursor incremental (§15.2 #14)
 - **🔒 Blindagem de Segurança (Fase 6 — Alto Risco):**
-  - [ ] Suite SSRF completa: loopback, RFC1918, link-local, `169.254.169.254`, IPv4-mapped IPv6, octal/hex/decimal, DNS rebinding, redirects
+  - [x] Suite SSRF completa: loopback, RFC1918, link-local, `169.254.169.254`, IPv4-mapped IPv6, octal/hex/decimal, DNS rebinding, redirects *(implementada em `internal/platform/ssrf/ssrf_test.go` + `FuzzValidateURL`, PASSO 0, ADR-012 §6.1)*
   - [ ] `db_readonly`: nunca SQL arbitrário; transacção `READ ONLY`, views dedicadas; host da BD externa validado contra SSRF
   - [ ] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers
   - [ ] Redacção e política de dados proibidos aplicadas aos dados importados **antes** de entrarem no pipeline (§7.2, §17.3)

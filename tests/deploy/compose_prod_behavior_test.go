@@ -172,13 +172,15 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 			t.Fatalf("network \"backend\" must remain internal: true, got %+v", backend)
 		}
 
-		disp := cfg.Services["dispatcher"]
-		dispNets := mapKeys(disp.Networks)
-		if !slices.Equal(dispNets, []string{"backend", "egress"}) {
-			t.Errorf("dispatcher networks = %v, want [backend egress]", dispNets)
-		}
-		if len(disp.Ports) != 0 {
-			t.Errorf("dispatcher must not publish ports, got %v", disp.Ports)
+		for _, name := range []string{"dispatcher", "fetcher"} {
+			svc := cfg.Services[name]
+			nets := mapKeys(svc.Networks)
+			if !slices.Equal(nets, []string{"backend", "egress"}) {
+				t.Errorf("%s networks = %v, want [backend egress]", name, nets)
+			}
+			if len(svc.Ports) != 0 {
+				t.Errorf("%s must not publish ports, got %v", name, svc.Ports)
+			}
 		}
 
 		for _, name := range []string{"db", "redis", "worker", "backup", "migrate"} {
@@ -299,6 +301,11 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		}
 		if got := secretNames(worker); !slices.Equal(got, wantWorkerSecrets) {
 			t.Errorf("worker secrets = %v, want %v (worker does not send notifications)", got, wantWorkerSecrets)
+		}
+
+		fetcher := cfg.Services["fetcher"]
+		if got := secretNames(fetcher); !slices.Equal(got, wantWorkerSecrets) {
+			t.Errorf("fetcher secrets = %v, want %v (fetcher does not send channel notifications)", got, wantWorkerSecrets)
 		}
 
 		migrate := cfg.Services["migrate"]
