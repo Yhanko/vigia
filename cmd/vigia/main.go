@@ -131,6 +131,12 @@ func runAPI() error {
 	}
 	slog.SetDefault(logger)
 	reg := metrics.NewRegistry("api", version)
+	obs, logger, err := newSelfObservabilityFromEnv("vigia-api", cfg, reg, logger)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+	defer obs.close(logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -164,6 +170,7 @@ func runAPI() error {
 		pool, err = database.NewPool(ctx, dsn, database.PoolOptions{
 			MaxConns:         cfg.DatabaseMaxConns,
 			StatementTimeout: cfg.DatabaseStatementTimeout,
+			Tracer:           obs.queryTracer,
 		})
 		if err != nil {
 			return err
@@ -181,7 +188,8 @@ func runAPI() error {
 		})
 		// The api owns the queue snapshot: it must stay visible when the
 		// worker is down, which is exactly when the backlog grows.
-		reg.MustRegister(metrics.PoolCollector(pool), metrics.QueueCollector(jobs.QueueSnapshotter{Pool: pool}))
+		reg.MustRegister(metrics.PoolCollector(pool), metrics.QueueCollector(jobs.QueueSnapshotter{Pool: pool}),
+			metrics.StorageCollector(database.StorageStatsReader{Pool: pool}))
 	} else {
 		logger.Warn("DATABASE_URL not set; running without database connection")
 	}
@@ -193,6 +201,7 @@ func runAPI() error {
 		}
 		defer rdb.Close()
 		logger.Info("connected to Redis", "addr", cfg.RedisAddr)
+		reg.MustRegister(metrics.RedisCollector(rdb))
 
 		checks = append(checks, httpserver.ReadinessCheck{
 			Name:  "redis",
@@ -412,9 +421,10 @@ func runAPI() error {
 		}
 
 		riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
-			Pool:   pool,
-			Role:   jobs.RoleInsertOnly,
-			Logger: logger,
+			Pool:       pool,
+			Role:       jobs.RoleInsertOnly,
+			Logger:     logger,
+			Middleware: obs.riverMiddleware(),
 		})
 		if err != nil {
 			return err
@@ -632,7 +642,7 @@ func runAPI() error {
 		APIServer:         composedAPI,
 		MountIngestion:    mountIngestion,
 		MountIntegrations: mountIntegrations,
-		Metrics:           reg.HTTPMiddleware(),
+		Metrics:           obs.httpMiddleware(reg),
 	})
 	drain := &httpserver.Drain{}
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
@@ -1427,6 +1437,12 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	}
 	slog.SetDefault(logger)
 	reg := metrics.NewRegistry(string(role), version)
+	obs, logger, err := newSelfObservabilityFromEnv(serviceName, cfg, reg, logger)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+	defer obs.close(logger)
 
 	if cfg.DatabaseURL == "" {
 		return fmt.Errorf("%s: DATABASE_URL is required", serviceName)
@@ -1442,6 +1458,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	pool, err := database.NewPool(ctx, dsn, database.PoolOptions{
 		MaxConns:         cfg.DatabaseMaxConns,
 		StatementTimeout: cfg.DatabaseStatementTimeout,
+		Tracer:           obs.queryTracer,
 	})
 	if err != nil {
 		return err
@@ -1463,9 +1480,10 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		workers = river.NewWorkers()
 
 		workerInsertClient, err := jobs.NewClient(jobs.ClientOptions{
-			Pool:   pool,
-			Role:   jobs.RoleInsertOnly,
-			Logger: logger,
+			Pool:       pool,
+			Role:       jobs.RoleInsertOnly,
+			Logger:     logger,
+			Middleware: obs.riverMiddleware(),
 		})
 		if err != nil {
 			return err
@@ -1669,6 +1687,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		PeriodicJobs: periodicJobs,
 		Logger:       logger,
 		Metrics:      &jobMetrics,
+		Middleware:   obs.riverMiddleware(),
 	})
 	if err != nil {
 		return err

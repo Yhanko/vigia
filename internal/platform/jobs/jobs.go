@@ -74,6 +74,8 @@ type ClientOptions struct {
 	PeriodicJobs []*river.PeriodicJob
 	Logger       *slog.Logger
 	Metrics      *Metrics
+	// Middleware is installed on every client, insert-only ones included.
+	Middleware []rivertype.Middleware
 }
 
 // NewClient constructs a River client with ADR-004 queue concurrency, retention,
@@ -95,6 +97,7 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 		CancelledJobRetentionPeriod: RetentionCancelled,
 		DiscardedJobRetentionPeriod: RetentionDiscarded,
 		ReindexerSchedule:           nil,
+		Middleware:                  opts.Middleware,
 	}
 
 	switch opts.Role {

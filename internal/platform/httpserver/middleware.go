@@ -142,7 +142,7 @@ func RecovererMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
 						panic(rec)
 					}
 					if logger != nil {
-						logger.Error("http handler panic recovered",
+						logger.ErrorContext(r.Context(), "http handler panic recovered",
 							slog.String("request_id", RequestIDFromContext(r.Context())),
 							slog.String("method", r.Method),
 							slog.Any("panic", rec),
@@ -182,7 +182,7 @@ func RequestLoggerMiddleware(logger *slog.Logger) func(http.Handler) http.Handle
 				status = http.StatusOK
 			}
 
-			logger.Info("http request",
+			logger.InfoContext(r.Context(), "http request",
 				slog.String("request_id", RequestIDFromContext(r.Context())),
 				slog.String("method", r.Method),
 				slog.String("route", route),

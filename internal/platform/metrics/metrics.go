@@ -83,11 +83,26 @@ func (r *Registry) HTTPMiddleware() func(http.Handler) http.Handler {
 		// Ingestion SLO is P95 <= 100 ms (slos-capacity.md); buckets resolve it.
 		Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10},
 	}, []string{"method", "route"})
-	r.reg.MustRegister(requests, duration)
+	size := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Namespace: namespace,
+		Subsystem: "http",
+		Name:      "request_size_bytes",
+		Help:      "Declared request body size by route template (requests without Content-Length are skipped).",
+		Buckets:   prometheus.ExponentialBuckets(256, 4, 8), // 256 B to 4 MiB
+	}, []string{"route"})
+	inFlight := prometheus.NewGauge(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Subsystem: "http",
+		Name:      "requests_in_flight",
+		Help:      "Requests being served now (saturation).",
+	})
+	r.reg.MustRegister(requests, duration, size, inFlight)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			start := time.Now()
+			inFlight.Inc()
+			defer inFlight.Dec()
 			sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(sw, req)
 
@@ -100,6 +115,9 @@ func (r *Registry) HTTPMiddleware() func(http.Handler) http.Handler {
 			method := boundedMethod(req.Method)
 			requests.WithLabelValues(method, route, strconv.Itoa(sw.status)).Inc()
 			duration.WithLabelValues(method, route).Observe(time.Since(start).Seconds())
+			if req.ContentLength > 0 {
+				size.WithLabelValues(route).Observe(float64(req.ContentLength))
+			}
 		})
 	}
 }

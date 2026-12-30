@@ -32,6 +32,16 @@ log() {
 		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2"
 }
 
+# Tells the platform when the last backup succeeded (vigia_heartbeat_age_seconds).
+# The backup itself is already safe on disk, so a failure here is only logged.
+record_heartbeat() {
+	PGPASSWORD="$(cat "$PGPASSWORD_FILE")" psql --no-psqlrc --quiet --no-password \
+		--host="$PGHOST" --port="$PGPORT" --username="$PGUSER" --dbname="$PGDATABASE" \
+		--command="INSERT INTO platform_heartbeats (name, last_success_at) VALUES ('backup', now())
+			ON CONFLICT (name) DO UPDATE SET last_success_at = EXCLUDED.last_success_at" >/dev/null 2>&1 ||
+		log warn "could not record the backup heartbeat in the database"
+}
+
 is_uint() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 
 for v in BACKUP_INTERVAL BACKUP_INITIAL_DELAY BACKUP_RETENTION_DAYS BACKUP_MAX_AGE; do
@@ -75,6 +85,7 @@ backup_once() {
 
 	size="$(wc -c <"$final" | tr -d ' ')"
 	date +%s >"$BACKUP_DIR/.last_success"
+	record_heartbeat
 	log info "backup ok file=$(basename "$final") bytes=$size seconds=$(($(date +%s) - start))"
 
 	# Retention: only our own completed files, never anything else in the volume.
