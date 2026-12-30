@@ -12,6 +12,8 @@ const (
 	ChannelEmail    Channel = "email"
 	ChannelTelegram Channel = "telegram"
 	ChannelWhatsApp Channel = "whatsapp"
+	ChannelSlack    Channel = "slack"
+	ChannelTeams    Channel = "teams"
 )
 
 // OptInMode describes how a channel/provider obtains user consent before delivery.

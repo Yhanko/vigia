@@ -1,0 +1,44 @@
+[Unit]
+Description=Vigia host agent
+Documentation=https://github.com/Yhanko/vigia/tree/main/agents/host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/vigia-agent
+EnvironmentFile=/etc/vigia-agent/agent.env
+User=vigia-agent
+Group=vigia-agent
+Restart=on-failure
+RestartSec=10
+# Bad configuration (exit 2) does not get better by restarting.
+RestartPreventExitStatus=2
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=64M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

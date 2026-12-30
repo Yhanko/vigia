@@ -57,6 +57,11 @@ jobs:
         with:
           version: v2.15.0
           working-directory: sdks/go
+      - name: golangci-lint (agents/host)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: agents/host
 
   test:
     name: test (-race)
@@ -79,6 +84,12 @@ jobs:
           go vet ./...
           go test -race -count=1 ./...
           go test -fuzz=^FuzzScrubText$ -fuzztime=5s .
+      - name: host agent test -race (agents/host)
+        working-directory: agents/host
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+          GOARCH=arm64 CGO_ENABLED=0 go build ./...
       - name: cobertura
         run: go tool cover -func=coverage.out | tail -1
 
