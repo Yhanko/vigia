@@ -306,7 +306,6 @@ func TestDeployCIScriptsRegistryErrors_CTO94(t *testing.T) {
 		})
 
 		for _, mode := range []string{"network", "unauthorized"} {
-			mode := mode
 			t.Run(mode+" error stops without building", func(t *testing.T) {
 				binDir, regDir, logFile := setupEnv(t)
 				cmd := exec.Command("bash", script)
@@ -355,7 +354,6 @@ func TestDeployCIScriptsRegistryErrors_CTO94(t *testing.T) {
 		})
 
 		for _, mode := range []string{"network", "unauthorized"} {
-			mode := mode
 			t.Run(mode+" error on staging-ok stops without creating", func(t *testing.T) {
 				binDir, regDir, logFile := setupEnv(t)
 				seedBaseImages(regDir)
@@ -407,7 +405,6 @@ func TestDeployCIScriptsRegistryErrors_CTO94(t *testing.T) {
 		})
 
 		for _, mode := range []string{"network", "unauthorized"} {
-			mode := mode
 			t.Run(mode+" error on prod tag stops without creating", func(t *testing.T) {
 				binDir, regDir, logFile := setupEnv(t)
 				seedBaseImages(regDir)

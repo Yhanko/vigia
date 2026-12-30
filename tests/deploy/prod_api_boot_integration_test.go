@@ -234,7 +234,8 @@ func TestProdAPIBootWithComposeConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("api port: %v", err)
 		}
-		resp, err := http.Get(fmt.Sprintf("http://%s:%s/api/v1/status", host, apiPort.Port()))
+		httpClient := &http.Client{Timeout: 5 * time.Second}
+		resp, err := httpClient.Get(fmt.Sprintf("http://%s:%s/api/v1/status", host, apiPort.Port()))
 		if err != nil {
 			t.Fatalf("GET /api/v1/status: %v", err)
 		}
