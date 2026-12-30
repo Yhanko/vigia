@@ -36,6 +36,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
 	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
+	modtelemetry "github.com/Yhanko/vigia/internal/modules/telemetry"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -243,6 +244,7 @@ func runAPI() error {
 		audHandler        *audit.Handler
 		privHandler       *privacy.Handler
 		phase7            phase7API
+		telemetryHandler  *modtelemetry.Handler
 		projHandler       *projects.Handler
 		credHandler       *credentials.Handler
 		quotaHandler      *quotas.Handler
@@ -520,6 +522,8 @@ func runAPI() error {
 		}
 		phase7.dashboards = dashboards.NewHandler(dashboards.NewService(pool, orgSvc, clk), cfg.TrustedProxies, logger)
 
+		telemetryHandler = newTelemetryHandler(cfg, pool, rdb, orgSvc, clk, logger)
+
 		privHandler, err = newPrivacyHandler(cfg, pool, encrypter, orgSvc, riverInsertClient, clk, logger)
 		if err != nil {
 			return err
@@ -544,7 +548,14 @@ func runAPI() error {
 			if err != nil {
 				return err
 			}
-			mountIngestion = ingestHandler.Mount
+			telemetryIngest, err := newTelemetryIngest(cfg, pool, rdb, riverInsertClient, credSvc, quotaSvc, limiter, reg, clk, logger)
+			if err != nil {
+				return err
+			}
+			mountIngestion = func(r chi.Router) {
+				ingestHandler.Mount(r)
+				telemetryIngest.Mount(r)
+			}
 
 			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7, CTO #79).
 			if encrypter != nil {
@@ -643,6 +654,7 @@ func runAPI() error {
 		audit:         audHandler,
 		privacy:       privHandler,
 		phase7:        phase7,
+		telemetry:     telemetryHandler,
 		projects:      projHandler,
 		credentials:   credHandler,
 		quotas:        quotaHandler,
@@ -736,6 +748,7 @@ type compositeAPIServer struct {
 	alerts        *alerts.Handler
 	notifications *notifications.Handler
 	phase7        phase7API
+	telemetry     *modtelemetry.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -1597,6 +1610,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 		periodicJobs = append(periodicJobs, privacyJobs...)
 		periodicJobs = append(periodicJobs, addMonitorWorkers(workers, pool, workerInsertClient)...)
+		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool))
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
 			river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {

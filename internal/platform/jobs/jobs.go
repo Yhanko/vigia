@@ -28,6 +28,9 @@ const (
 	QueueMaintenance   = "maintenance"
 	QueueCollectors    = "collectors"
 	QueueChecks        = "checks"
+	// QueueTelemetry holds logs and spans, so a burst of them never delays
+	// errors or metrics (ADR-006 §3.5).
+	QueueTelemetry = "telemetry"
 
 	// Ingest jobs mostly wait for their batch: this is how many events can be
 	// in one, not how many connections are used.
@@ -37,6 +40,7 @@ const (
 	ConcurrencyMaintenance   = 2
 	ConcurrencyCollectors    = 10
 	ConcurrencyChecks        = 16
+	ConcurrencyTelemetry     = 4
 
 	MaxAttemptsIngest        = 5
 	MaxAttemptsAlerts        = 5
@@ -44,6 +48,7 @@ const (
 	MaxAttemptsMaintenance   = 3
 	MaxAttemptsCollectors    = 3
 	MaxAttemptsChecks        = 3
+	MaxAttemptsTelemetry     = 5
 
 	// RescueAfter is how long a job of a killed process stays stuck before it
 	// runs again. River never rescues a job that is still within its worker's
@@ -138,6 +143,7 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 			QueueIngest:      {MaxWorkers: ConcurrencyIngest},
 			QueueAlerts:      {MaxWorkers: ConcurrencyAlerts},
 			QueueMaintenance: {MaxWorkers: ConcurrencyMaintenance},
+			QueueTelemetry:   {MaxWorkers: ConcurrencyTelemetry},
 		}
 	case RoleDispatcher:
 		if opts.Workers == nil {

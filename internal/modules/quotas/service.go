@@ -141,12 +141,20 @@ type Plan struct {
 	MaxAlertRulesPerProject int32
 	MaxNotificationTargets  int32
 	MaxMonitors             int32
+	MaxLogsPerDay           int32
+	MaxSpansPerDay          int32
+	MaxRecordsPerMin        int32
 	MaxArtifactBytes        int64
 	EventRetentionDays      int32
 }
 
 // UsageSnapshot summarizes current UTC day/month usage and resource counts.
 type UsageSnapshot struct {
+	// Telemetry is today's use by resource (ResourceLogs, …).
+	Telemetry     map[string]int64
+	LogsLimitDay  int32
+	SpansLimitDay int32
+
 	PlanID                  string
 	DayStart                string
 	MonthStart              string
@@ -693,7 +701,15 @@ func (s *Service) GetUsage(ctx context.Context, tenantID database.TenantID, acto
 		}
 	}
 
+	telemetry, err := s.telemetryUsage(ctx, tenantID, orgUUID, now)
+	if err != nil {
+		return UsageSnapshot{}, err
+	}
+
 	return UsageSnapshot{
+		Telemetry:               telemetry,
+		LogsLimitDay:            plan.MaxLogsPerDay,
+		SpansLimitDay:           plan.MaxSpansPerDay,
 		PlanID:                  plan.ID,
 		DayStart:                dayStart.Format("2006-01-02"),
 		MonthStart:              monthStart.Format("2006-01"),
@@ -779,7 +795,7 @@ func (s *Service) FlushDirtyUsage(ctx context.Context) (int, error) {
 					return err
 				}
 			}
-			return nil
+			return s.flushTelemetryTx(ctx, tx, orgID, orgUUID, now)
 		})
 		if txErr != nil {
 			s.logger.Warn("failed to flush usage aggregate", "org_id", orgID, "error", txErr)
@@ -1005,6 +1021,9 @@ func mapPlan(r sqlcgen.GetOrganizationPlanRow) Plan {
 		MaxAlertRulesPerProject: r.MaxAlertRulesPerProject,
 		MaxNotificationTargets:  r.MaxNotificationTargets,
 		MaxMonitors:             r.MaxMonitors,
+		MaxLogsPerDay:           r.MaxLogsPerDay,
+		MaxSpansPerDay:          r.MaxSpansPerDay,
+		MaxRecordsPerMin:        r.MaxRecordsPerMin,
 		MaxArtifactBytes:        r.MaxArtifactBytes,
 		EventRetentionDays:      r.EventRetentionDays,
 	}

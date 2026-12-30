@@ -85,12 +85,14 @@ type Querier interface {
 	DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (DisableNotificationDestinationRow, error)
 	DisableSubscriptionsForDestination(ctx context.Context, arg DisableSubscriptionsForDestinationParams) error
 	DropOldIssueEventChunks(ctx context.Context, olderThan pgtype.Timestamptz) (int32, error)
+	DropOldLogAndSpanChunks(ctx context.Context) (int32, error)
 	DropOldMonitorChunks(ctx context.Context) (int32, error)
 	EnableUserMFA(ctx context.Context, arg EnableUserMFAParams) (int64, error)
 	EnvironmentInProject(ctx context.Context, arg EnvironmentInProjectParams) (bool, error)
 	// One day at a time, so each statement stays short. The caller deletes the
 	// issues that lost every event.
 	EraseSubjectEvents(ctx context.Context, arg EraseSubjectEventsParams) ([]pgtype.UUID, error)
+	EraseSubjectLogsAndSpans(ctx context.Context, arg EraseSubjectLogsAndSpansParams) (int64, error)
 	ExpireDataRequests(ctx context.Context) (int64, error)
 	FinishDataRequest(ctx context.Context, arg FinishDataRequestParams) (int64, error)
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)
@@ -124,6 +126,9 @@ type Querier interface {
 	GetSourceMapArtifactByReleasePath(ctx context.Context, arg GetSourceMapArtifactByReleasePathParams) (SourcemapArtifact, error)
 	GetTeamByID(ctx context.Context, arg GetTeamByIDParams) (Team, error)
 	GetTeamInOrg(ctx context.Context, arg GetTeamInOrgParams) (pgtype.UUID, error)
+	GetTraceSamplePercent(ctx context.Context, arg GetTraceSamplePercentParams) (int16, error)
+	// Only projects the organization still shows.
+	GetTraceSpans(ctx context.Context, arg GetTraceSpansParams) ([]GetTraceSpansRow, error)
 	GetUsageAggregate(ctx context.Context, arg GetUsageAggregateParams) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -140,8 +145,13 @@ type Querier interface {
 	// (TASKS 2.3, ADR-003, ADR-009 §3.5, ADR-017 §3.9).
 	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
 	InsertIssueEventDedupID(ctx context.Context, arg InsertIssueEventDedupIDParams) (string, error)
+	// Logs and spans (ADR-022). Reads run with a short statement_timeout and
+	// plan_cache_mode = force_custom_plan, so optional filters cost nothing.
+	// Running the same job twice changes nothing: ids are created by the api.
+	InsertLogs(ctx context.Context, arg InsertLogsParams) (int64, error)
 	InsertMonitorCheckResult(ctx context.Context, arg InsertMonitorCheckResultParams) (int64, error)
 	InsertNotificationPending(ctx context.Context, arg InsertNotificationPendingParams) (InsertNotificationPendingRow, error)
+	InsertSpans(ctx context.Context, arg InsertSpansParams) (int64, error)
 	// Tenant-scoped append-only audit log queries (ADR-008, README §7.10, §9.2).
 	// Every query MUST run inside database.WithTenantTx(ctx, pool, tenantID, ...).
 	InsertTenantAuditLog(ctx context.Context, arg InsertTenantAuditLogParams) error
@@ -178,8 +188,10 @@ type Querier interface {
 	ListProjectReleases(ctx context.Context, arg ListProjectReleasesParams) ([]Release, error)
 	ListProjectReleasesPage(ctx context.Context, arg ListProjectReleasesPageParams) ([]ListProjectReleasesPageRow, error)
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error)
+	ListRootSpans(ctx context.Context, arg ListRootSpansParams) ([]ListRootSpansRow, error)
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
+	ListTraceErrors(ctx context.Context, arg ListTraceErrorsParams) ([]ListTraceErrorsRow, error)
 	ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error)
 	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
 	// Serialises "count, then insert" for one limit of one organization until the
@@ -209,6 +221,12 @@ type Querier interface {
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	ScheduleOrganizationDeletion(ctx context.Context, arg ScheduleOrganizationDeletionParams) (Organization, error)
+	SearchLogs(ctx context.Context, arg SearchLogsParams) ([]SearchLogsRow, error)
+	// Calls between two services: a span whose parent, in the same trace, belongs
+	// to another one. The parent may be in another project and may have started
+	// before the period.
+	ServiceMapEdges(ctx context.Context, arg ServiceMapEdgesParams) ([]ServiceMapEdgesRow, error)
+	ServiceMapNodes(ctx context.Context, arg ServiceMapNodesParams) ([]ServiceMapNodesRow, error)
 	SetAPICredentialOverlapExpiry(ctx context.Context, arg SetAPICredentialOverlapExpiryParams) error
 	SetMonitorState(ctx context.Context, arg SetMonitorStateParams) error
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error

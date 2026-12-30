@@ -112,7 +112,7 @@ func (s *Service) finish(ctx context.Context, tenant database.TenantID, p sqlcge
 	})
 }
 
-// erase deletes the person's events day by day, and the issues left empty:
+// erase deletes the person's events, logs and spans day by day, and the issues left empty:
 // their title came from those events. Other issues keep their counters.
 func (s *Service) erase(ctx context.Context, tenant database.TenantID, req sqlcgen.DataRequest) (int64, error) {
 	subject, err := s.cipher.Decrypt(subjectScope(tenant, req.ID), req.SubjectEncrypted)
@@ -137,10 +137,19 @@ func (s *Service) erase(ctx context.Context, tenant database.TenantID, req sqlcg
 			if err != nil {
 				return err
 			}
+			others, err := q.EraseSubjectLogsAndSpans(ctx, sqlcgen.EraseSubjectLogsAndSpansParams{
+				OrganizationID: req.OrganizationID, ProjectID: req.ProjectID,
+				SubjectField: *req.SubjectField, SubjectValue: string(subject),
+				FromTime: pgtype.Timestamptz{Time: from, Valid: true},
+				ToTime:   pgtype.Timestamptz{Time: from.Add(24 * time.Hour), Valid: true},
+			})
+			if err != nil {
+				return err
+			}
+			total += others + int64(len(issues))
 			if len(issues) == 0 {
 				return nil
 			}
-			total += int64(len(issues))
 			slices.SortFunc(issues, func(a, b pgtype.UUID) int { return slices.Compare(a.Bytes[:], b.Bytes[:]) })
 			_, err = q.DeleteIssuesWithoutEvents(ctx, sqlcgen.DeleteIssuesWithoutEventsParams{
 				OrganizationID: req.OrganizationID, ProjectID: req.ProjectID, IssueIds: slices.Compact(issues),

@@ -2,7 +2,7 @@
 SELECT p.id, p.name, p.max_events_per_month, p.max_events_per_day,
        p.rate_limit_org_per_min, p.rate_limit_key_per_min,
        p.max_whatsapp_per_month, p.max_projects, p.max_members,
-       p.max_alert_rules_per_project, p.max_notification_targets, p.max_monitors,
+       p.max_alert_rules_per_project, p.max_notification_targets, p.max_monitors, p.max_logs_per_day, p.max_spans_per_day, p.max_records_per_min,
        p.max_artifact_bytes, p.event_retention_days
 FROM plans p
 JOIN organizations o ON o.plan = p.id

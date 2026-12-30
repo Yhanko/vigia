@@ -1768,6 +1768,296 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/logs:
+    get:
+      operationId: searchProjectLogs
+      summary: Search the logs of a project, newest first
+      security:
+        - sessionCookie: []
+      tags:
+        - telemetry
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: from
+          in: query
+          required: true
+          description: Start of the period, included.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the period, excluded. At most 7 days after from, or 24 hours with q or attributeKey.
+          schema:
+            type: string
+            format: date-time
+        - name: minSeverity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [trace, debug, info, warn, error, fatal]
+            x-enum-varnames: [MinSeverityTrace, MinSeverityDebug, MinSeverityInfo, MinSeverityWarn, MinSeverityError, MinSeverityFatal]
+        - name: service
+          in: query
+          required: false
+          description: Exact service name.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: environmentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+            x-go-type: string
+        - name: traceId
+          in: query
+          required: false
+          description: 32 hexadecimal characters.
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Text the body contains, ignoring case.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 200
+        - name: attributeKey
+          in: query
+          required: false
+          description: Attribute of the log or of its resource. Needs attributeValue.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: attributeValue
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/projects/{projectId}/traces:
+    get:
+      operationId: listProjectTraces
+      summary: List the traces that start in a project, newest first
+      security:
+        - sessionCookie: []
+      tags:
+        - telemetry
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: from
+          in: query
+          required: true
+          description: Start of the period, included.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the period, excluded. At most 7 days after from.
+          schema:
+            type: string
+            format: date-time
+        - name: service
+          in: query
+          required: false
+          description: Exact service name.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: environmentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+            x-go-type: string
+        - name: status
+          in: query
+          required: false
+          description: ok is every trace whose root span did not fail.
+          schema:
+            type: string
+            enum: [ok, error]
+            x-enum-varnames: [ListTracesStatusOk, ListTracesStatusError]
+        - name: minDurationMs
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 86400000
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Root spans
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TraceListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/projects/{projectId}/service-map:
+    get:
+      operationId: getProjectServiceMap
+      summary: Services of a project and the calls between them
+      security:
+        - sessionCookie: []
+      tags:
+        - telemetry
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: from
+          in: query
+          required: true
+          description: Start of the period, included.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the period, excluded. At most 1 hour after from.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Service map
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceMapResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/traces/{traceId}:
+    get:
+      operationId: getOrganizationTrace
+      summary: Get the spans of a trace and the errors linked to it
+      security:
+        - sessionCookie: []
+      tags:
+        - telemetry
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/TraceIDPath"
+      responses:
+        "200":
+          description: Trace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TraceResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/monitors/{monitorId}/results:
     get:
       operationId: listMonitorResults
@@ -2865,6 +3155,13 @@ components:
         format: uuid
         x-go-type: string
 
+    TraceIDPath:
+      name: traceId
+      in: path
+      required: true
+      description: Trace id, 32 hexadecimal characters.
+      schema:
+        type: string
     MonitorIDPath:
       name: monitorId
       in: path
@@ -3687,6 +3984,11 @@ components:
           type: string
           minLength: 1
           maxLength: 40
+        traceSamplePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent.
 
     ProjectResponse:
       type: object
@@ -3700,7 +4002,10 @@ components:
         - status
         - createdAt
         - updatedAt
+        - traceSamplePercent
       properties:
+        traceSamplePercent:
+          type: integer
         id:
           type: string
         organizationId:
@@ -3915,6 +4220,9 @@ components:
         - maxAlertRulesPerProject
         - maxNotificationTargets
         - maxMonitors
+        - maxLogsPerDay
+        - maxSpansPerDay
+        - maxRecordsPerMin
         - maxArtifactBytes
         - eventRetentionDays
       properties:
@@ -3944,6 +4252,13 @@ components:
           type: integer
         maxMonitors:
           type: integer
+        maxLogsPerDay:
+          type: integer
+        maxSpansPerDay:
+          type: integer
+        maxRecordsPerMin:
+          type: integer
+          description: Logs and spans together.
         maxArtifactBytes:
           type: integer
           format: int64
@@ -3966,7 +4281,28 @@ components:
         - maxProjects
         - activeMembersAndInvites
         - maxMembers
+        - logsUsedToday
+        - logsLimitDay
+        - spansUsedToday
+        - spansLimitDay
+        - spansUnsampledToday
       properties:
+        logsUsedToday:
+          type: integer
+          format: int64
+        logsLimitDay:
+          type: integer
+          format: int64
+        spansUsedToday:
+          type: integer
+          format: int64
+        spansLimitDay:
+          type: integer
+          format: int64
+        spansUnsampledToday:
+          type: integer
+          format: int64
+          description: Spans left out by the trace sample of their project.
         planId:
           type: string
         dayStart:
@@ -4180,6 +4516,9 @@ components:
         payload:
           type: object
           additionalProperties: true
+        traceId:
+          type: string
+          description: Trace the SDK linked to the event.
 
     IssueOccurrencesResponse:
       type: object
@@ -5158,6 +5497,302 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    LogResponse:
+      type: object
+      required:
+        - id
+        - time
+        - receivedAt
+        - severity
+        - level
+        - service
+        - body
+        - attributes
+        - resource
+        - droppedAttributes
+      properties:
+        id:
+          type: string
+        time:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+        severity:
+          type: integer
+          description: OpenTelemetry severity number, 1 to 24.
+        level:
+          type: string
+          enum: [trace, debug, info, warn, error, fatal]
+          x-enum-varnames: [LogLevelTrace, LogLevelDebug, LogLevelInfo, LogLevelWarn, LogLevelError, LogLevelFatal]
+        service:
+          type: string
+        environmentId:
+          type: string
+        body:
+          type: string
+          description: Untrusted text sent by the application.
+        traceId:
+          type: string
+        spanId:
+          type: string
+        attributes:
+          type: object
+          additionalProperties: true
+        resource:
+          type: object
+          additionalProperties: true
+        droppedAttributes:
+          type: integer
+
+    LogListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogResponse"
+        nextCursor:
+          type: string
+
+    TraceSummaryResponse:
+      type: object
+      required:
+        - traceId
+        - rootSpanId
+        - time
+        - service
+        - name
+        - kind
+        - status
+        - durationUs
+      properties:
+        traceId:
+          type: string
+        rootSpanId:
+          type: string
+        time:
+          type: string
+          format: date-time
+        service:
+          type: string
+        environmentId:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/SpanKind"
+        status:
+          $ref: "#/components/schemas/SpanStatus"
+        durationUs:
+          type: integer
+          format: int64
+
+    TraceListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TraceSummaryResponse"
+        nextCursor:
+          type: string
+
+    SpanKind:
+      type: string
+      enum: [unspecified, internal, server, client, producer, consumer]
+      x-enum-varnames: [SpanKindUnspecified, SpanKindInternal, SpanKindServer, SpanKindClient, SpanKindProducer, SpanKindConsumer]
+
+    SpanStatus:
+      type: string
+      enum: [unset, ok, error]
+      x-enum-varnames: [SpanStatusUnset, SpanStatusOk, SpanStatusError]
+
+    SpanEventResponse:
+      type: object
+      required:
+        - name
+        - time
+        - attributes
+      properties:
+        name:
+          type: string
+        time:
+          type: string
+          format: date-time
+        attributes:
+          type: object
+          additionalProperties: true
+
+    SpanResponse:
+      type: object
+      required:
+        - spanId
+        - projectId
+        - time
+        - service
+        - name
+        - kind
+        - status
+        - durationUs
+        - attributes
+        - resource
+        - events
+        - droppedAttributes
+      properties:
+        spanId:
+          type: string
+        parentSpanId:
+          type: string
+          description: Absent in a root span. The parent may be missing from the trace.
+        projectId:
+          type: string
+        environmentId:
+          type: string
+        time:
+          type: string
+          format: date-time
+        service:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/SpanKind"
+        status:
+          $ref: "#/components/schemas/SpanStatus"
+        durationUs:
+          type: integer
+          format: int64
+        attributes:
+          type: object
+          additionalProperties: true
+        resource:
+          type: object
+          additionalProperties: true
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpanEventResponse"
+        droppedAttributes:
+          type: integer
+
+    TraceErrorResponse:
+      type: object
+      required:
+        - projectId
+        - issueId
+        - eventId
+        - title
+        - level
+        - receivedAt
+      properties:
+        projectId:
+          type: string
+        issueId:
+          type: string
+        eventId:
+          type: string
+        title:
+          type: string
+        level:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+
+    TraceResponse:
+      type: object
+      required:
+        - traceId
+        - spans
+        - truncated
+        - partial
+        - errors
+      properties:
+        traceId:
+          type: string
+        spans:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpanResponse"
+        truncated:
+          type: boolean
+          description: The trace has more spans than the 2000 returned.
+        partial:
+          type: boolean
+          description: The root span or the parent of some span is missing.
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/TraceErrorResponse"
+
+    ServiceMapNode:
+      type: object
+      required:
+        - service
+        - spans
+        - errors
+        - p95Us
+      properties:
+        service:
+          type: string
+        spans:
+          type: integer
+          format: int64
+        errors:
+          type: integer
+          format: int64
+        p95Us:
+          type: number
+          format: double
+
+    ServiceMapEdge:
+      type: object
+      required:
+        - source
+        - target
+        - calls
+        - errors
+        - p95Us
+      properties:
+        source:
+          type: string
+        target:
+          type: string
+        calls:
+          type: integer
+          format: int64
+        errors:
+          type: integer
+          format: int64
+        p95Us:
+          type: number
+          format: double
+
+    ServiceMapResponse:
+      type: object
+      required:
+        - nodes
+        - edges
+        - truncated
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceMapNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceMapEdge"
+        truncated:
+          type: boolean
+          description: Only the newest 50000 spans of the period were read.
 
     NotificationHistoryPageResponse:
       type: object

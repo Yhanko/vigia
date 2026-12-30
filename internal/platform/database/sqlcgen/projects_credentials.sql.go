@@ -131,7 +131,7 @@ const createProject = `-- name: CreateProject :one
 
 INSERT INTO projects (id, organization_id, public_id, name, slug, platform)
 VALUES ($1, $2, $3, btrim($4), lower(btrim($5)), lower(btrim($6)))
-RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 `
 
 type CreateProjectParams struct {
@@ -169,6 +169,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.AllowRequestBody,
 		&i.AllowUserIp,
 		&i.InboundFilters,
+		&i.TraceSamplePercent,
 	)
 	return i, err
 }
@@ -261,7 +262,7 @@ func (q *Queries) GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByID
 }
 
 const getProjectByID = `-- name: GetProjectByID :one
-SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 FROM projects
 WHERE organization_id = $1
   AND id = $2
@@ -290,6 +291,7 @@ func (q *Queries) GetProjectByID(ctx context.Context, arg GetProjectByIDParams) 
 		&i.AllowRequestBody,
 		&i.AllowUserIp,
 		&i.InboundFilters,
+		&i.TraceSamplePercent,
 	)
 	return i, err
 }
@@ -403,7 +405,7 @@ func (q *Queries) ListProjectEnvironments(ctx context.Context, arg ListProjectEn
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 FROM projects
 WHERE organization_id = $1
   AND status = 'active'
@@ -439,6 +441,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 			&i.AllowRequestBody,
 			&i.AllowUserIp,
 			&i.InboundFilters,
+			&i.TraceSamplePercent,
 		); err != nil {
 			return nil, err
 		}
@@ -607,7 +610,7 @@ SET status = 'deleting',
 WHERE organization_id = $1
   AND id = $2
   AND status = 'active'
-RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 `
 
 type SoftDeleteProjectParams struct {
@@ -633,6 +636,7 @@ func (q *Queries) SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectPa
 		&i.AllowRequestBody,
 		&i.AllowUserIp,
 		&i.InboundFilters,
+		&i.TraceSamplePercent,
 	)
 	return i, err
 }
@@ -659,19 +663,21 @@ const updateProject = `-- name: UpdateProject :one
 UPDATE projects
 SET name = btrim($3),
     platform = lower(btrim($4)),
-    updated_at = $5::timestamptz
+    trace_sample_percent = COALESCE($5::smallint, trace_sample_percent),
+    updated_at = $6::timestamptz
 WHERE organization_id = $1
   AND id = $2
   AND status = 'active'
-RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 `
 
 type UpdateProjectParams struct {
-	OrganizationID pgtype.UUID        `json:"organization_id"`
-	ID             pgtype.UUID        `json:"id"`
-	Btrim          string             `json:"btrim"`
-	Btrim_2        string             `json:"btrim_2"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	OrganizationID     pgtype.UUID        `json:"organization_id"`
+	ID                 pgtype.UUID        `json:"id"`
+	Btrim              string             `json:"btrim"`
+	Btrim_2            string             `json:"btrim_2"`
+	TraceSamplePercent *int16             `json:"trace_sample_percent"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error) {
@@ -680,6 +686,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		arg.ID,
 		arg.Btrim,
 		arg.Btrim_2,
+		arg.TraceSamplePercent,
 		arg.UpdatedAt,
 	)
 	var i Project
@@ -697,6 +704,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.AllowRequestBody,
 		&i.AllowUserIp,
 		&i.InboundFilters,
+		&i.TraceSamplePercent,
 	)
 	return i, err
 }

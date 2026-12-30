@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"time"
 
@@ -27,6 +28,7 @@ type IssueEvent struct {
 	OccurredAt     time.Time
 	Tags           map[string]string
 	Payload        json.RawMessage
+	TraceID        string // lowercase hex; empty without a trace
 }
 
 // InsertEventParams holds the fields required to persist a single event via EventStore.
@@ -45,6 +47,7 @@ type InsertEventParams struct {
 	OccurredAt     time.Time
 	Tags           []byte
 	Payload        []byte
+	TraceID        []byte // 16 bytes, or nil
 }
 
 // ListEventsFilter configures cursor-based pagination for EventStore.ListByIssueTx.
@@ -97,6 +100,7 @@ func (s *PostgresEventStore) InsertTx(ctx context.Context, tx pgx.Tx, p InsertEv
 		OccurredAt:     pgtype.Timestamptz{Time: p.OccurredAt.UTC(), Valid: true},
 		Tags:           tags,
 		Payload:        p.Payload,
+		TraceID:        p.TraceID,
 	})
 }
 
@@ -138,6 +142,7 @@ func (s *PostgresEventStore) ListByIssueTx(ctx context.Context, tx pgx.Tx, f Lis
 			OccurredAt:     r.OccurredAt.Time.UTC(),
 			Tags:           tags,
 			Payload:        r.Payload,
+			TraceID:        hex.EncodeToString(r.TraceID),
 		})
 	}
 	return out, nil

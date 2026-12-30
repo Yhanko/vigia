@@ -467,6 +467,36 @@ func (e IssueOccurrencesResponseRange) Valid() bool {
 	}
 }
 
+// Defines values for LogResponseLevel.
+const (
+	LogLevelDebug LogResponseLevel = "debug"
+	LogLevelError LogResponseLevel = "error"
+	LogLevelFatal LogResponseLevel = "fatal"
+	LogLevelInfo  LogResponseLevel = "info"
+	LogLevelTrace LogResponseLevel = "trace"
+	LogLevelWarn  LogResponseLevel = "warn"
+)
+
+// Valid indicates whether the value is a known member of the LogResponseLevel enum.
+func (e LogResponseLevel) Valid() bool {
+	switch e {
+	case LogLevelDebug:
+		return true
+	case LogLevelError:
+		return true
+	case LogLevelFatal:
+		return true
+	case LogLevelInfo:
+		return true
+	case LogLevelTrace:
+		return true
+	case LogLevelWarn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MonitorResponseMethod.
 const (
 	MonitorResponseGet  MonitorResponseMethod = "GET"
@@ -623,6 +653,57 @@ func (e NotificationHistoryItemResponseStatus) Valid() bool {
 	case Sent:
 		return true
 	case Suppressed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpanKind.
+const (
+	SpanKindClient      SpanKind = "client"
+	SpanKindConsumer    SpanKind = "consumer"
+	SpanKindInternal    SpanKind = "internal"
+	SpanKindProducer    SpanKind = "producer"
+	SpanKindServer      SpanKind = "server"
+	SpanKindUnspecified SpanKind = "unspecified"
+)
+
+// Valid indicates whether the value is a known member of the SpanKind enum.
+func (e SpanKind) Valid() bool {
+	switch e {
+	case SpanKindClient:
+		return true
+	case SpanKindConsumer:
+		return true
+	case SpanKindInternal:
+		return true
+	case SpanKindProducer:
+		return true
+	case SpanKindServer:
+		return true
+	case SpanKindUnspecified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpanStatus.
+const (
+	SpanStatusError SpanStatus = "error"
+	SpanStatusOk    SpanStatus = "ok"
+	SpanStatusUnset SpanStatus = "unset"
+)
+
+// Valid indicates whether the value is a known member of the SpanStatus enum.
+func (e SpanStatus) Valid() bool {
+	switch e {
+	case SpanStatusError:
+		return true
+	case SpanStatusOk:
+		return true
+	case SpanStatusUnset:
 		return true
 	default:
 		return false
@@ -800,6 +881,54 @@ func (e ListProjectIssuesParamsLevel) Valid() bool {
 	case ListProjectIssuesParamsLevelInfo:
 		return true
 	case ListProjectIssuesParamsLevelWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchProjectLogsParamsMinSeverity.
+const (
+	MinSeverityDebug SearchProjectLogsParamsMinSeverity = "debug"
+	MinSeverityError SearchProjectLogsParamsMinSeverity = "error"
+	MinSeverityFatal SearchProjectLogsParamsMinSeverity = "fatal"
+	MinSeverityInfo  SearchProjectLogsParamsMinSeverity = "info"
+	MinSeverityTrace SearchProjectLogsParamsMinSeverity = "trace"
+	MinSeverityWarn  SearchProjectLogsParamsMinSeverity = "warn"
+)
+
+// Valid indicates whether the value is a known member of the SearchProjectLogsParamsMinSeverity enum.
+func (e SearchProjectLogsParamsMinSeverity) Valid() bool {
+	switch e {
+	case MinSeverityDebug:
+		return true
+	case MinSeverityError:
+		return true
+	case MinSeverityFatal:
+		return true
+	case MinSeverityInfo:
+		return true
+	case MinSeverityTrace:
+		return true
+	case MinSeverityWarn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListProjectTracesParamsStatus.
+const (
+	ListTracesStatusError ListProjectTracesParamsStatus = "error"
+	ListTracesStatusOk    ListProjectTracesParamsStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the ListProjectTracesParamsStatus enum.
+func (e ListProjectTracesParamsStatus) Valid() bool {
+	switch e {
+	case ListTracesStatusError:
+		return true
+	case ListTracesStatusOk:
 		return true
 	default:
 		return false
@@ -1277,6 +1406,9 @@ type IssueEventResponse struct {
 	ReceivedAt     time.Time         `json:"receivedAt"`
 	Release        string            `json:"release"`
 	Tags           map[string]string `json:"tags"`
+
+	// TraceId Trace the SDK linked to the event.
+	TraceId *string `json:"traceId,omitempty"`
 }
 
 // IssueListResponse defines model for IssueListResponse.
@@ -1325,6 +1457,36 @@ type IssueResponse struct {
 	Title             string    `json:"title"`
 	UpdatedAt         time.Time `json:"updatedAt"`
 }
+
+// LogListResponse defines model for LogListResponse.
+type LogListResponse struct {
+	Items      []LogResponse `json:"items"`
+	NextCursor *string       `json:"nextCursor,omitempty"`
+}
+
+// LogResponse defines model for LogResponse.
+type LogResponse struct {
+	Attributes map[string]any `json:"attributes"`
+
+	// Body Untrusted text sent by the application.
+	Body              string           `json:"body"`
+	DroppedAttributes int              `json:"droppedAttributes"`
+	EnvironmentId     *string          `json:"environmentId,omitempty"`
+	Id                string           `json:"id"`
+	Level             LogResponseLevel `json:"level"`
+	ReceivedAt        time.Time        `json:"receivedAt"`
+	Resource          map[string]any   `json:"resource"`
+	Service           string           `json:"service"`
+
+	// Severity OpenTelemetry severity number, 1 to 24.
+	Severity int       `json:"severity"`
+	SpanId   *string   `json:"spanId,omitempty"`
+	Time     time.Time `json:"time"`
+	TraceId  *string   `json:"traceId,omitempty"`
+}
+
+// LogResponseLevel defines model for LogResponse.Level.
+type LogResponseLevel string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -1551,20 +1713,25 @@ type NotificationSubscriptionResponse struct {
 
 // OrganizationQuotasResponse defines model for OrganizationQuotasResponse.
 type OrganizationQuotasResponse struct {
-	EventRetentionDays      int    `json:"eventRetentionDays"`
-	MaxAlertRulesPerProject int    `json:"maxAlertRulesPerProject"`
-	MaxArtifactBytes        int64  `json:"maxArtifactBytes"`
-	MaxEventsPerDay         int64  `json:"maxEventsPerDay"`
-	MaxEventsPerMonth       int64  `json:"maxEventsPerMonth"`
-	MaxMembers              int    `json:"maxMembers"`
-	MaxMonitors             int    `json:"maxMonitors"`
-	MaxNotificationTargets  int    `json:"maxNotificationTargets"`
-	MaxProjects             int    `json:"maxProjects"`
-	MaxWhatsappPerMonth     int    `json:"maxWhatsappPerMonth"`
-	PlanId                  string `json:"planId"`
-	PlanName                string `json:"planName"`
-	RateLimitKeyPerMin      int    `json:"rateLimitKeyPerMin"`
-	RateLimitOrgPerMin      int    `json:"rateLimitOrgPerMin"`
+	EventRetentionDays      int   `json:"eventRetentionDays"`
+	MaxAlertRulesPerProject int   `json:"maxAlertRulesPerProject"`
+	MaxArtifactBytes        int64 `json:"maxArtifactBytes"`
+	MaxEventsPerDay         int64 `json:"maxEventsPerDay"`
+	MaxEventsPerMonth       int64 `json:"maxEventsPerMonth"`
+	MaxLogsPerDay           int   `json:"maxLogsPerDay"`
+	MaxMembers              int   `json:"maxMembers"`
+	MaxMonitors             int   `json:"maxMonitors"`
+	MaxNotificationTargets  int   `json:"maxNotificationTargets"`
+	MaxProjects             int   `json:"maxProjects"`
+
+	// MaxRecordsPerMin Logs and spans together.
+	MaxRecordsPerMin    int    `json:"maxRecordsPerMin"`
+	MaxSpansPerDay      int    `json:"maxSpansPerDay"`
+	MaxWhatsappPerMonth int    `json:"maxWhatsappPerMonth"`
+	PlanId              string `json:"planId"`
+	PlanName            string `json:"planName"`
+	RateLimitKeyPerMin  int    `json:"rateLimitKeyPerMin"`
+	RateLimitOrgPerMin  int    `json:"rateLimitOrgPerMin"`
 }
 
 // OrganizationResponse defines model for OrganizationResponse.
@@ -1603,14 +1770,21 @@ type OrganizationUsageResponse struct {
 	EventsLimitMonth int64  `json:"eventsLimitMonth"`
 	EventsUsedMonth  int64  `json:"eventsUsedMonth"`
 	EventsUsedToday  int64  `json:"eventsUsedToday"`
+	LogsLimitDay     int64  `json:"logsLimitDay"`
+	LogsUsedToday    int64  `json:"logsUsedToday"`
 	MaxMembers       int    `json:"maxMembers"`
 	MaxProjects      int    `json:"maxProjects"`
 
 	// MonthStart Current UTC month (YYYY-MM)
-	MonthStart         string `json:"monthStart"`
-	PlanId             string `json:"planId"`
-	WhatsappLimitMonth int    `json:"whatsappLimitMonth"`
-	WhatsappUsedMonth  int64  `json:"whatsappUsedMonth"`
+	MonthStart    string `json:"monthStart"`
+	PlanId        string `json:"planId"`
+	SpansLimitDay int64  `json:"spansLimitDay"`
+
+	// SpansUnsampledToday Spans left out by the trace sample of their project.
+	SpansUnsampledToday int64 `json:"spansUnsampledToday"`
+	SpansUsedToday      int64 `json:"spansUsedToday"`
+	WhatsappLimitMonth  int   `json:"whatsappLimitMonth"`
+	WhatsappUsedMonth   int64 `json:"whatsappUsedMonth"`
 }
 
 // PasswordForgotRequest defines model for PasswordForgotRequest.
@@ -1631,16 +1805,17 @@ type ProjectListResponse struct {
 
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
-	CreatedAt      time.Time  `json:"createdAt"`
-	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
-	Id             string     `json:"id"`
-	Name           string     `json:"name"`
-	OrganizationId string     `json:"organizationId"`
-	Platform       string     `json:"platform"`
-	PublicId       int64      `json:"publicId"`
-	Slug           string     `json:"slug"`
-	Status         string     `json:"status"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	CreatedAt          time.Time  `json:"createdAt"`
+	DeletedAt          *time.Time `json:"deletedAt,omitempty"`
+	Id                 string     `json:"id"`
+	Name               string     `json:"name"`
+	OrganizationId     string     `json:"organizationId"`
+	Platform           string     `json:"platform"`
+	PublicId           int64      `json:"publicId"`
+	Slug               string     `json:"slug"`
+	Status             string     `json:"status"`
+	TraceSamplePercent int        `json:"traceSamplePercent"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
 }
 
 // ReauthRequest defines model for ReauthRequest.
@@ -1679,6 +1854,65 @@ type ResolveIssueRequest struct {
 type RotateCredentialRequest struct {
 	OverlapSeconds *int `json:"overlapSeconds,omitempty"`
 }
+
+// ServiceMapEdge defines model for ServiceMapEdge.
+type ServiceMapEdge struct {
+	Calls  int64   `json:"calls"`
+	Errors int64   `json:"errors"`
+	P95Us  float64 `json:"p95Us"`
+	Source string  `json:"source"`
+	Target string  `json:"target"`
+}
+
+// ServiceMapNode defines model for ServiceMapNode.
+type ServiceMapNode struct {
+	Errors  int64   `json:"errors"`
+	P95Us   float64 `json:"p95Us"`
+	Service string  `json:"service"`
+	Spans   int64   `json:"spans"`
+}
+
+// ServiceMapResponse defines model for ServiceMapResponse.
+type ServiceMapResponse struct {
+	Edges []ServiceMapEdge `json:"edges"`
+	Nodes []ServiceMapNode `json:"nodes"`
+
+	// Truncated Only the newest 50000 spans of the period were read.
+	Truncated bool `json:"truncated"`
+}
+
+// SpanEventResponse defines model for SpanEventResponse.
+type SpanEventResponse struct {
+	Attributes map[string]any `json:"attributes"`
+	Name       string         `json:"name"`
+	Time       time.Time      `json:"time"`
+}
+
+// SpanKind defines model for SpanKind.
+type SpanKind string
+
+// SpanResponse defines model for SpanResponse.
+type SpanResponse struct {
+	Attributes        map[string]any      `json:"attributes"`
+	DroppedAttributes int                 `json:"droppedAttributes"`
+	DurationUs        int64               `json:"durationUs"`
+	EnvironmentId     *string             `json:"environmentId,omitempty"`
+	Events            []SpanEventResponse `json:"events"`
+	Kind              SpanKind            `json:"kind"`
+	Name              string              `json:"name"`
+
+	// ParentSpanId Absent in a root span. The parent may be missing from the trace.
+	ParentSpanId *string        `json:"parentSpanId,omitempty"`
+	ProjectId    string         `json:"projectId"`
+	Resource     map[string]any `json:"resource"`
+	Service      string         `json:"service"`
+	SpanId       string         `json:"spanId"`
+	Status       SpanStatus     `json:"status"`
+	Time         time.Time      `json:"time"`
+}
+
+// SpanStatus defines model for SpanStatus.
+type SpanStatus string
 
 // StartWhatsAppOptInRequest defines model for StartWhatsAppOptInRequest.
 type StartWhatsAppOptInRequest struct {
@@ -1733,6 +1967,48 @@ type TestAlertRuleResponse struct {
 type TestMonitorResponse struct {
 	// CheckedAt checkedAt of the result to look for.
 	CheckedAt time.Time `json:"checkedAt"`
+}
+
+// TraceErrorResponse defines model for TraceErrorResponse.
+type TraceErrorResponse struct {
+	EventId    string    `json:"eventId"`
+	IssueId    string    `json:"issueId"`
+	Level      string    `json:"level"`
+	ProjectId  string    `json:"projectId"`
+	ReceivedAt time.Time `json:"receivedAt"`
+	Title      string    `json:"title"`
+}
+
+// TraceListResponse defines model for TraceListResponse.
+type TraceListResponse struct {
+	Items      []TraceSummaryResponse `json:"items"`
+	NextCursor *string                `json:"nextCursor,omitempty"`
+}
+
+// TraceResponse defines model for TraceResponse.
+type TraceResponse struct {
+	Errors []TraceErrorResponse `json:"errors"`
+
+	// Partial The root span or the parent of some span is missing.
+	Partial bool           `json:"partial"`
+	Spans   []SpanResponse `json:"spans"`
+	TraceId string         `json:"traceId"`
+
+	// Truncated The trace has more spans than the 2000 returned.
+	Truncated bool `json:"truncated"`
+}
+
+// TraceSummaryResponse defines model for TraceSummaryResponse.
+type TraceSummaryResponse struct {
+	DurationUs    int64      `json:"durationUs"`
+	EnvironmentId *string    `json:"environmentId,omitempty"`
+	Kind          SpanKind   `json:"kind"`
+	Name          string     `json:"name"`
+	RootSpanId    string     `json:"rootSpanId"`
+	Service       string     `json:"service"`
+	Status        SpanStatus `json:"status"`
+	Time          time.Time  `json:"time"`
+	TraceId       string     `json:"traceId"`
 }
 
 // TransferOwnershipRequest defines model for TransferOwnershipRequest.
@@ -1824,6 +2100,9 @@ type UpdateOrganizationRequest struct {
 type UpdateProjectRequest struct {
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
+
+	// TraceSamplePercent Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent.
+	TraceSamplePercent *int `json:"traceSamplePercent,omitempty"`
 }
 
 // UpsertNotificationSubscriptionRequest defines model for UpsertNotificationSubscriptionRequest.
@@ -1894,6 +2173,9 @@ type ProjectIDPath = string
 
 // TeamIDPath defines model for TeamIDPath.
 type TeamIDPath = string
+
+// TraceIDPath defines model for TraceIDPath.
+type TraceIDPath = string
 
 // BadRequest defines model for BadRequest.
 type BadRequest = ErrorResponse
@@ -2255,6 +2537,35 @@ type ListProjectIssuesParamsStatus string
 // ListProjectIssuesParamsLevel defines parameters for ListProjectIssues.
 type ListProjectIssuesParamsLevel string
 
+// SearchProjectLogsParams defines parameters for SearchProjectLogs.
+type SearchProjectLogsParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 7 days after from, or 24 hours with q or attributeKey.
+	To          time.Time                           `form:"to" json:"to"`
+	MinSeverity *SearchProjectLogsParamsMinSeverity `form:"minSeverity,omitempty" json:"minSeverity,omitempty"`
+
+	// Service Exact service name.
+	Service       *string `form:"service,omitempty" json:"service,omitempty"`
+	EnvironmentId *string `form:"environmentId,omitempty" json:"environmentId,omitempty"`
+
+	// TraceId 32 hexadecimal characters.
+	TraceId *string `form:"traceId,omitempty" json:"traceId,omitempty"`
+
+	// Q Text the body contains, ignoring case.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// AttributeKey Attribute of the log or of its resource. Needs attributeValue.
+	AttributeKey   *string `form:"attributeKey,omitempty" json:"attributeKey,omitempty"`
+	AttributeValue *string `form:"attributeValue,omitempty" json:"attributeValue,omitempty"`
+	Cursor         *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit          *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SearchProjectLogsParamsMinSeverity defines parameters for SearchProjectLogs.
+type SearchProjectLogsParamsMinSeverity string
+
 // CreateProjectMonitorParams defines parameters for CreateProjectMonitor.
 type CreateProjectMonitorParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -2266,6 +2577,37 @@ type ListProjectReleasesParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// GetProjectServiceMapParams defines parameters for GetProjectServiceMap.
+type GetProjectServiceMapParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 1 hour after from.
+	To time.Time `form:"to" json:"to"`
+}
+
+// ListProjectTracesParams defines parameters for ListProjectTraces.
+type ListProjectTracesParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 7 days after from.
+	To time.Time `form:"to" json:"to"`
+
+	// Service Exact service name.
+	Service       *string `form:"service,omitempty" json:"service,omitempty"`
+	EnvironmentId *string `form:"environmentId,omitempty" json:"environmentId,omitempty"`
+
+	// Status ok is every trace whose root span did not fail.
+	Status        *ListProjectTracesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	MinDurationMs *int                           `form:"minDurationMs,omitempty" json:"minDurationMs,omitempty"`
+	Cursor        *string                        `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit         *int                           `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListProjectTracesParamsStatus defines parameters for ListProjectTraces.
+type ListProjectTracesParamsStatus string
 
 // CreateOrganizationTeamParams defines parameters for CreateOrganizationTeam.
 type CreateOrganizationTeamParams struct {
@@ -2611,6 +2953,9 @@ type ServerInterface interface {
 	// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 	// (GET /organizations/{orgId}/projects/{projectId}/issues)
 	ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams)
+	// SearchProjectLogs Search the logs of a project, newest first
+	// (GET /organizations/{orgId}/projects/{projectId}/logs)
+	SearchProjectLogs(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params SearchProjectLogsParams)
 	// ListProjectMonitors List the uptime monitors of a project
 	// (GET /organizations/{orgId}/projects/{projectId}/monitors)
 	ListProjectMonitors(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
@@ -2620,6 +2965,12 @@ type ServerInterface interface {
 	// ListProjectReleases List the releases seen in a project's error events, most recent first
 	// (GET /organizations/{orgId}/projects/{projectId}/releases)
 	ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams)
+	// GetProjectServiceMap Services of a project and the calls between them
+	// (GET /organizations/{orgId}/projects/{projectId}/service-map)
+	GetProjectServiceMap(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params GetProjectServiceMapParams)
+	// ListProjectTraces List the traces that start in a project, newest first
+	// (GET /organizations/{orgId}/projects/{projectId}/traces)
+	ListProjectTraces(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectTracesParams)
 	// GetOrganizationQuotas Get the organization's plan limits and retention configuration
 	// (GET /organizations/{orgId}/quotas)
 	GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -2632,6 +2983,9 @@ type ServerInterface interface {
 	// DeleteOrganizationTeam Delete a team in the organization
 	// (DELETE /organizations/{orgId}/teams/{teamId})
 	DeleteOrganizationTeam(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, teamId TeamIDPath, params DeleteOrganizationTeamParams)
+	// GetOrganizationTrace Get the spans of a trace and the errors linked to it
+	// (GET /organizations/{orgId}/traces/{traceId})
+	GetOrganizationTrace(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, traceId TraceIDPath)
 	// TransferOrganizationOwnership Transfer organization ownership to another active member
 	// (POST /organizations/{orgId}/transfer-ownership)
 	TransferOrganizationOwnership(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params TransferOrganizationOwnershipParams)
@@ -3090,6 +3444,12 @@ func (_ Unimplemented) ListProjectIssues(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// SearchProjectLogs Search the logs of a project, newest first
+// (GET /organizations/{orgId}/projects/{projectId}/logs)
+func (_ Unimplemented) SearchProjectLogs(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params SearchProjectLogsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListProjectMonitors List the uptime monitors of a project
 // (GET /organizations/{orgId}/projects/{projectId}/monitors)
 func (_ Unimplemented) ListProjectMonitors(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath) {
@@ -3105,6 +3465,18 @@ func (_ Unimplemented) CreateProjectMonitor(w http.ResponseWriter, r *http.Reque
 // ListProjectReleases List the releases seen in a project's error events, most recent first
 // (GET /organizations/{orgId}/projects/{projectId}/releases)
 func (_ Unimplemented) ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetProjectServiceMap Services of a project and the calls between them
+// (GET /organizations/{orgId}/projects/{projectId}/service-map)
+func (_ Unimplemented) GetProjectServiceMap(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params GetProjectServiceMapParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectTraces List the traces that start in a project, newest first
+// (GET /organizations/{orgId}/projects/{projectId}/traces)
+func (_ Unimplemented) ListProjectTraces(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectTracesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3129,6 +3501,12 @@ func (_ Unimplemented) CreateOrganizationTeam(w http.ResponseWriter, r *http.Req
 // DeleteOrganizationTeam Delete a team in the organization
 // (DELETE /organizations/{orgId}/teams/{teamId})
 func (_ Unimplemented) DeleteOrganizationTeam(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, teamId TeamIDPath, params DeleteOrganizationTeamParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganizationTrace Get the spans of a trace and the errors linked to it
+// (GET /organizations/{orgId}/traces/{traceId})
+func (_ Unimplemented) GetOrganizationTrace(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, traceId TraceIDPath) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6818,6 +7196,187 @@ func (siw *ServerInterfaceWrapper) ListProjectIssues(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// SearchProjectLogs operation middleware
+func (siw *ServerInterfaceWrapper) SearchProjectLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchProjectLogsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minSeverity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minSeverity", r.URL.Query(), &params.MinSeverity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minSeverity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minSeverity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "service" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "service", r.URL.Query(), &params.Service, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "service"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environmentId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environmentId", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environmentId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environmentId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "traceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "traceId", r.URL.Query(), &params.TraceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "traceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "traceId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "attributeKey" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attributeKey", r.URL.Query(), &params.AttributeKey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attributeKey"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attributeKey", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "attributeValue" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attributeValue", r.URL.Query(), &params.AttributeValue, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attributeValue"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attributeValue", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchProjectLogs(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectMonitors operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectMonitors(w http.ResponseWriter, r *http.Request) {
 
@@ -6971,6 +7530,212 @@ func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListProjectReleases(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectServiceMap operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectServiceMap(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectServiceMapParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectServiceMap(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjectTraces operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectTraces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectTracesParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "service" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "service", r.URL.Query(), &params.Service, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "service"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environmentId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environmentId", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environmentId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environmentId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minDurationMs" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minDurationMs", r.URL.Query(), &params.MinDurationMs, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minDurationMs"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minDurationMs", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectTraces(w, r, orgId, projectId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7140,6 +7905,41 @@ func (siw *ServerInterfaceWrapper) DeleteOrganizationTeam(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteOrganizationTeam(w, r, orgId, teamId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationTrace operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationTrace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "traceId" -------------
+	var traceId TraceIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "traceId", chi.URLParam(r, "traceId"), &traceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "traceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationTrace(w, r, orgId, traceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7515,6 +8315,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/test", wrapper.TestMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/logs", wrapper.SearchProjectLogs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/traces", wrapper.ListProjectTraces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/service-map", wrapper.GetProjectServiceMap)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/traces/{traceId}", wrapper.GetOrganizationTrace)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/results", wrapper.ListMonitorResults)

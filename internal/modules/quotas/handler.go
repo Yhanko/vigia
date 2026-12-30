@@ -52,6 +52,11 @@ func (h *Handler) GetOrganizationUsage(w http.ResponseWriter, r *http.Request, o
 		MaxProjects:             int(u.MaxProjects),
 		ActiveMembersAndInvites: int(u.ActiveMembersAndInvites),
 		MaxMembers:              int(u.MaxMembers),
+		LogsUsedToday:           u.Telemetry[ResourceLogs],
+		LogsLimitDay:            int64(u.LogsLimitDay),
+		SpansUsedToday:          u.Telemetry[ResourceSpans],
+		SpansLimitDay:           int64(u.SpansLimitDay),
+		SpansUnsampledToday:     u.Telemetry[ResourceUnsampledSpans],
 	})
 }
 
@@ -79,6 +84,9 @@ func (h *Handler) GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, 
 		MaxAlertRulesPerProject: int(p.MaxAlertRulesPerProject),
 		MaxNotificationTargets:  int(p.MaxNotificationTargets),
 		MaxMonitors:             int(p.MaxMonitors),
+		MaxLogsPerDay:           int(p.MaxLogsPerDay),
+		MaxSpansPerDay:          int(p.MaxSpansPerDay),
+		MaxRecordsPerMin:        int(p.MaxRecordsPerMin),
 		MaxArtifactBytes:        p.MaxArtifactBytes,
 		EventRetentionDays:      int(p.EventRetentionDays),
 	})

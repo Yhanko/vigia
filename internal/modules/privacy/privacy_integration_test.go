@@ -170,6 +170,12 @@ func (e *env) seed(t *testing.T, name string, publicID int) tenantFixture {
 		e.exec(t, `INSERT INTO issue_events (id, organization_id, project_id, issue_id, event_id, received_at, occurred_at, payload)
 			VALUES ($1, $2, $3, $4, $5, $6, $6, jsonb_build_object('user', $7::jsonb))`, uuid.New(), f.org, f.project, ev.issue, fmt.Sprintf("%032d", i), at, ev.user)
 	}
+	for i, attrs := range []string{`{"user.email":"ANNA@example.com"}`, `{"user":{"email":"anna@example.com"}}`, `{"user.email":"bob@example.com"}`} {
+		e.exec(t, `INSERT INTO logs (time, id, organization_id, project_id, severity, service, body, attributes)
+			VALUES (now(), $1, $2, $3, 9, 's', 'b', $4)`, uuid.New(), f.org, f.project, attrs)
+		e.exec(t, `INSERT INTO spans (time, organization_id, project_id, trace_id, span_id, service, name, kind, status, duration_us, attributes)
+			VALUES (now(), $1, $2, $3, $4, 's', 'n', 1, 0, 1, $5)`, f.org, f.project, bytes.Repeat([]byte{byte(i + 1)}, 16), bytes.Repeat([]byte{1}, 8), attrs)
+	}
 	key := "org/" + f.org.String() + "/" + strings.Repeat("a", 64)
 	e.put(t, key, 48*time.Hour)
 	e.exec(t, `INSERT INTO sourcemap_artifacts (id, organization_id, project_id, debug_id, sha256, object_key, size_bytes)
@@ -322,7 +328,7 @@ func testExport(t *testing.T, e *env, a, b tenantFixture) {
 	if err := lines.Err(); err != nil {
 		t.Fatal(err)
 	}
-	for kind, want := range map[string]int{"organization": 1, "member": 2, "project": 1, "issue": 2, "event": 3, "alert_rule": 1, "api_credential": 1, "source_map": 1, "notification_destination": 1} {
+	for kind, want := range map[string]int{"organization": 1, "member": 2, "project": 1, "issue": 2, "event": 3, "log": 3, "span": 3, "alert_rule": 1, "api_credential": 1, "source_map": 1, "notification_destination": 1} {
 		if got[kind] != want {
 			t.Errorf("%s records = %d, want %d", kind, got[kind], want)
 		}
@@ -370,10 +376,15 @@ func testErasure(t *testing.T, e *env, a, b tenantFixture) {
 	if n := e.count(t, `SELECT count(*) FROM issues WHERE organization_id = $1`, a.org); n != 1 {
 		t.Errorf("issues left = %d, want the one bob also hit", n)
 	}
+	for org, want := range map[uuid.UUID]int{a.org: 2, b.org: 6} {
+		if n := e.count(t, `SELECT (SELECT count(*) FROM logs WHERE organization_id = $1) + (SELECT count(*) FROM spans WHERE organization_id = $1)`, org); n != want {
+			t.Errorf("logs and spans left = %d, want %d", n, want)
+		}
+	}
 	if n := e.count(t, `SELECT count(*) FROM issue_events WHERE organization_id = $1`, b.org); n != 3 {
 		t.Errorf("events of the other tenant = %d, want 3", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM data_requests WHERE id = $1 AND status = 'completed' AND affected_events = 2 AND subject_encrypted IS NULL`, req.ID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM data_requests WHERE id = $1 AND status = 'completed' AND affected_events = 6 AND subject_encrypted IS NULL`, req.ID); n != 1 {
 		t.Error("the request must end completed, with the count and without the subject")
 	}
 	list, err := e.svc.List(e.ctx, a.tenant, a.owner)
@@ -449,6 +460,11 @@ func testPurge(t *testing.T, e *env, a, b tenantFixture) {
 	}
 	if e.exists("org/" + a.org.String() + "/" + strings.Repeat("a", 64)) {
 		t.Error("the files of the purged organization must be gone")
+	}
+	for org, want := range map[uuid.UUID]int{a.org: 0, b.org: 6} {
+		if n := e.count(t, `SELECT (SELECT count(*) FROM logs WHERE organization_id = $1) + (SELECT count(*) FROM spans WHERE organization_id = $1)`, org); n != want {
+			t.Errorf("logs and spans left = %d, want %d", n, want)
+		}
 	}
 	if n := e.count(t, `SELECT count(*) FROM issue_events WHERE organization_id = $1`, b.org); n != 3 {
 		t.Errorf("the other organization lost events: %d left", n)

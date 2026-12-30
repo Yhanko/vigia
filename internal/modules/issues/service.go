@@ -297,6 +297,7 @@ func (s *Service) ProcessErrorEvent(ctx context.Context, args ingestion.ProcessE
 			OccurredAt:     grp.OccurredAt,
 			Tags:           tagsJSON,
 			Payload:        payload,
+			TraceID:        traceIDOf(payload),
 		}); err != nil {
 			return fmt.Errorf("insert issue event: %w", err)
 		}
@@ -576,6 +577,7 @@ func (s *Service) ProcessErrorEventBatch(ctx context.Context, batch []ingestion.
 						OccurredAt:     ev.grp.OccurredAt,
 						Tags:           ev.tagsJSON,
 						Payload:        ev.args.Payload,
+						TraceID:        traceIDOf(ev.args.Payload),
 					}); err != nil {
 						return fmt.Errorf("insert issue event: %w", err)
 					}

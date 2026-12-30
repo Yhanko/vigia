@@ -272,11 +272,11 @@ const insertIssueEvent = `-- name: InsertIssueEvent :exec
 INSERT INTO issue_events (
     id, organization_id, project_id, issue_id, event_id,
     environment, release, level, platform, payload_size,
-    received_at, occurred_at, tags, payload
+    received_at, occurred_at, tags, payload, trace_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
-    $11, $12, $13, $14
+    $11, $12, $13, $14, $15
 )
 `
 
@@ -295,6 +295,7 @@ type InsertIssueEventParams struct {
 	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
 	Tags           []byte             `json:"tags"`
 	Payload        []byte             `json:"payload"`
+	TraceID        []byte             `json:"trace_id"`
 }
 
 func (q *Queries) InsertIssueEvent(ctx context.Context, arg InsertIssueEventParams) error {
@@ -313,6 +314,7 @@ func (q *Queries) InsertIssueEvent(ctx context.Context, arg InsertIssueEventPara
 		arg.OccurredAt,
 		arg.Tags,
 		arg.Payload,
+		arg.TraceID,
 	)
 	return err
 }
@@ -350,7 +352,7 @@ func (q *Queries) InsertIssueEventDedupID(ctx context.Context, arg InsertIssueEv
 const listIssueEventsByIssue = `-- name: ListIssueEventsByIssue :many
 SELECT id, organization_id, project_id, issue_id, event_id,
        environment, release, level, platform, payload_size,
-       received_at, occurred_at, tags, payload
+       received_at, occurred_at, tags, payload, trace_id
 FROM issue_events
 WHERE organization_id = $1
   AND issue_id = $2
@@ -400,6 +402,7 @@ func (q *Queries) ListIssueEventsByIssue(ctx context.Context, arg ListIssueEvent
 			&i.OccurredAt,
 			&i.Tags,
 			&i.Payload,
+			&i.TraceID,
 		); err != nil {
 			return nil, err
 		}

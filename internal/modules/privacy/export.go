@@ -32,7 +32,7 @@ var exportSections = []exportSection{
 	{"invitation", "invitations", `SELECT id, email, role, expires_at, accepted_at, revoked_at, created_at FROM invitations WHERE organization_id = $1 ORDER BY created_at`},
 	{"team", "teams", `SELECT id, name, slug, created_at FROM teams WHERE organization_id = $1 ORDER BY created_at`},
 	{"team_member", "team_members", `SELECT team_id, user_id, created_at FROM team_members WHERE organization_id = $1 ORDER BY team_id, user_id`},
-	{"project", "projects", `SELECT id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at FROM projects WHERE organization_id = $1 ORDER BY created_at`},
+	{"project", "projects", `SELECT id, public_id, name, slug, platform, status, deleted_at, trace_sample_percent, created_at, updated_at FROM projects WHERE organization_id = $1 ORDER BY created_at`},
 	{"environment", "environments", `SELECT id, project_id, name, is_protected, created_at FROM environments WHERE organization_id = $1 ORDER BY created_at`},
 	{"api_credential", "api_credentials", `SELECT id, project_id, environment_id, kind, name, prefix, scopes, allowed_origins, expires_at, last_used_at, revoked_at, created_by, created_at
 		FROM api_credentials WHERE organization_id = $1 ORDER BY created_at`},
@@ -50,7 +50,7 @@ var exportSections = []exportSection{
 	{"source_map", "sourcemap_artifacts", `SELECT id, project_id, debug_id, release_version, abs_path, sha256, size_bytes, created_at FROM sourcemap_artifacts WHERE organization_id = $1 ORDER BY created_at`},
 	{"issue", "issues", `SELECT id, project_id, title, culprit, level, status, assigned_to, first_seen, last_seen, resolved_at, resolved_in_release, event_count, affected_users_estimate,
 		last_environment, last_release, created_at FROM issues WHERE organization_id = $1 ORDER BY first_seen`},
-	{"event", "issue_events", `SELECT id, project_id, issue_id, event_id, environment, release, level, platform, received_at, occurred_at, tags, payload
+	{"event", "issue_events", `SELECT id, project_id, issue_id, event_id, environment, release, level, platform, received_at, occurred_at, tags, payload, encode(trace_id, 'hex') AS trace_id
 		FROM issue_events WHERE organization_id = $1 ORDER BY received_at`},
 	{"monitor", "monitors", `SELECT id, project_id, environment_id, name, url, method, interval_seconds, timeout_ms, retries, expected_statuses, expected_content,
 		follow_redirects, failure_threshold, recovery_threshold, severity, enabled, state, state_changed_at, last_checked_at, created_by, created_at, updated_at
@@ -58,6 +58,11 @@ var exportSections = []exportSection{
 	{"monitor_check", "monitor_check_results", `SELECT monitor_id, checked_at, status, http_status, latency_ms, error_code, attempts, maintenance, manual
 		FROM monitor_check_results WHERE organization_id = $1 ORDER BY checked_at`},
 	{"dashboard", "dashboards", `SELECT id, project_id, name, config, revision, created_by, created_at, updated_at FROM dashboards WHERE organization_id = $1 ORDER BY created_at`},
+	{"log", "logs", `SELECT id, project_id, environment_id, time, received_at, severity, service, body, encode(trace_id, 'hex') AS trace_id,
+		encode(span_id, 'hex') AS span_id, attributes, resource, dropped_attributes FROM logs WHERE organization_id = $1 ORDER BY project_id, time`},
+	{"span", "spans", `SELECT project_id, environment_id, time, received_at, encode(trace_id, 'hex') AS trace_id, encode(span_id, 'hex') AS span_id,
+		encode(parent_span_id, 'hex') AS parent_span_id, service, name, kind, status, duration_us, attributes, resource, events, dropped_attributes
+		FROM spans WHERE organization_id = $1 ORDER BY project_id, time`},
 	{"audit_log", "audit_logs", `SELECT id, actor_type, actor_id, action, resource_type, resource_id, result, ip_prefix, user_agent, changes, created_at
 		FROM audit_logs WHERE organization_id = $1 ORDER BY created_at`},
 }

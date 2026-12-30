@@ -91,7 +91,7 @@ func (h *Handler) UpdateOrganizationProject(w http.ResponseWriter, r *http.Reque
 	if !httpserver.DecodeJSON(w, r, &req) {
 		return
 	}
-	p, err := h.svc.UpdateProject(r.Context(), tid, actor, projectId, req.Name, req.Platform)
+	p, err := h.svc.UpdateProject(r.Context(), tid, actor, projectId, req.Name, req.Platform, req.TraceSamplePercent)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -220,6 +220,8 @@ func toProjectResponse(p Project) api.ProjectResponse {
 		DeletedAt:      p.DeletedAt,
 		CreatedAt:      p.CreatedAt,
 		UpdatedAt:      p.UpdatedAt,
+
+		TraceSamplePercent: p.TraceSamplePercent,
 	}
 }
 

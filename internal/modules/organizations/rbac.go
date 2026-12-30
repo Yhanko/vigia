@@ -33,6 +33,8 @@ const (
 	// Export takes everything the organization has, so it is the owner's alone.
 	PermDataExport Permission = "data:export"
 	PermDataErase  Permission = "data:erase"
+	// PermTelemetryRead covers logs, traces and the service map (ADR-022 §3.4).
+	PermTelemetryRead Permission = "telemetry:read"
 )
 
 var rolePermissions = map[string]map[Permission]struct{}{
@@ -40,7 +42,8 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermOrgRead: {}, PermOrgUpdate: {}, PermOrgDelete: {}, PermOrgTransferOwnership: {},
 		PermMemberRead: {}, PermMemberInvite: {}, PermMemberRemove: {}, PermMemberUpdateRole: {},
 		PermTeamRead: {}, PermTeamManage: {},
-		PermProjectRead: {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
+		PermTelemetryRead: {},
+		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
 		PermAuditRead: {}, PermDataExport: {}, PermDataErase: {},
 	},
@@ -48,22 +51,24 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermOrgRead: {}, PermOrgUpdate: {},
 		PermMemberRead: {}, PermMemberInvite: {}, PermMemberRemove: {}, PermMemberUpdateRole: {},
 		PermTeamRead: {}, PermTeamManage: {},
-		PermProjectRead: {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
+		PermTelemetryRead: {},
+		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
 		PermAuditRead: {}, PermDataErase: {},
 	},
 	RoleMember: {
-		PermOrgRead:     {},
-		PermMemberRead:  {},
-		PermTeamRead:    {},
-		PermProjectRead: {}, PermProjectCreate: {}, PermProjectUpdate: {},
+		PermOrgRead:       {},
+		PermMemberRead:    {},
+		PermTeamRead:      {},
+		PermTelemetryRead: {},
+		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {},
 		PermAPIKeyRead: {},
 	},
 	RoleViewer: {
 		PermOrgRead:     {},
 		PermMemberRead:  {},
 		PermTeamRead:    {},
-		PermProjectRead: {},
+		PermProjectRead: {}, PermTelemetryRead: {},
 	},
 }
 

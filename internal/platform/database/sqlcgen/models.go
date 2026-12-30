@@ -255,6 +255,7 @@ type IssueEvent struct {
 	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
 	Tags           []byte             `json:"tags"`
 	Payload        []byte             `json:"payload"`
+	TraceID        []byte             `json:"trace_id"`
 }
 
 type IssueEventID struct {
@@ -262,6 +263,23 @@ type IssueEventID struct {
 	ProjectID      pgtype.UUID        `json:"project_id"`
 	EventID        string             `json:"event_id"`
 	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+}
+
+type Log struct {
+	Time              pgtype.Timestamptz `json:"time"`
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	EnvironmentID     pgtype.UUID        `json:"environment_id"`
+	ReceivedAt        pgtype.Timestamptz `json:"received_at"`
+	Severity          int16              `json:"severity"`
+	Service           string             `json:"service"`
+	Body              string             `json:"body"`
+	TraceID           []byte             `json:"trace_id"`
+	SpanID            []byte             `json:"span_id"`
+	Attributes        []byte             `json:"attributes"`
+	Resource          []byte             `json:"resource"`
+	DroppedAttributes int32              `json:"dropped_attributes"`
 }
 
 type Membership struct {
@@ -409,6 +427,9 @@ type Plan struct {
 	CreatedAt               pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
 	MaxMonitors             int32              `json:"max_monitors"`
+	MaxLogsPerDay           int32              `json:"max_logs_per_day"`
+	MaxSpansPerDay          int32              `json:"max_spans_per_day"`
+	MaxRecordsPerMin        int32              `json:"max_records_per_min"`
 }
 
 type PlatformHeartbeat struct {
@@ -417,19 +438,20 @@ type PlatformHeartbeat struct {
 }
 
 type Project struct {
-	ID               pgtype.UUID        `json:"id"`
-	OrganizationID   pgtype.UUID        `json:"organization_id"`
-	PublicID         int64              `json:"public_id"`
-	Name             string             `json:"name"`
-	Slug             string             `json:"slug"`
-	Platform         string             `json:"platform"`
-	Status           string             `json:"status"`
-	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
-	CreatedAt        pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
-	AllowRequestBody bool               `json:"allow_request_body"`
-	AllowUserIp      bool               `json:"allow_user_ip"`
-	InboundFilters   []byte             `json:"inbound_filters"`
+	ID                 pgtype.UUID        `json:"id"`
+	OrganizationID     pgtype.UUID        `json:"organization_id"`
+	PublicID           int64              `json:"public_id"`
+	Name               string             `json:"name"`
+	Slug               string             `json:"slug"`
+	Platform           string             `json:"platform"`
+	Status             string             `json:"status"`
+	DeletedAt          pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+	AllowRequestBody   bool               `json:"allow_request_body"`
+	AllowUserIp        bool               `json:"allow_user_ip"`
+	InboundFilters     []byte             `json:"inbound_filters"`
+	TraceSamplePercent int16              `json:"trace_sample_percent"`
 }
 
 type QuotaNotification struct {
@@ -527,6 +549,26 @@ type SourcemapArtifact struct {
 	SizeBytes      int64              `json:"size_bytes"`
 	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type Span struct {
+	Time              pgtype.Timestamptz `json:"time"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	EnvironmentID     pgtype.UUID        `json:"environment_id"`
+	ReceivedAt        pgtype.Timestamptz `json:"received_at"`
+	TraceID           []byte             `json:"trace_id"`
+	SpanID            []byte             `json:"span_id"`
+	ParentSpanID      []byte             `json:"parent_span_id"`
+	Service           string             `json:"service"`
+	Name              string             `json:"name"`
+	Kind              int16              `json:"kind"`
+	Status            int16              `json:"status"`
+	DurationUs        int64              `json:"duration_us"`
+	Attributes        []byte             `json:"attributes"`
+	Resource          []byte             `json:"resource"`
+	Events            []byte             `json:"events"`
+	DroppedAttributes int32              `json:"dropped_attributes"`
 }
 
 type Team struct {

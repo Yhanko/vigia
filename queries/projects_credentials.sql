@@ -4,17 +4,17 @@
 -- name: CreateProject :one
 INSERT INTO projects (id, organization_id, public_id, name, slug, platform)
 VALUES ($1, $2, $3, btrim($4), lower(btrim($5)), lower(btrim($6)))
-RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters;
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent;
 
 -- name: GetProjectByID :one
-SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 FROM projects
 WHERE organization_id = $1
   AND id = $2
   AND status <> 'deleted';
 
 -- name: ListProjects :many
-SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters
+SELECT id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
 FROM projects
 WHERE organization_id = $1
   AND status = 'active'
@@ -25,11 +25,12 @@ LIMIT sqlc.arg(page_limit);
 UPDATE projects
 SET name = btrim($3),
     platform = lower(btrim($4)),
+    trace_sample_percent = COALESCE(sqlc.narg(trace_sample_percent)::smallint, trace_sample_percent),
     updated_at = sqlc.arg(updated_at)::timestamptz
 WHERE organization_id = $1
   AND id = $2
   AND status = 'active'
-RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters;
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent;
 
 -- name: SoftDeleteProject :one
 UPDATE projects
@@ -39,7 +40,7 @@ SET status = 'deleting',
 WHERE organization_id = $1
   AND id = $2
   AND status = 'active'
-RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters;
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent;
 
 -- name: CreateEnvironment :one
 INSERT INTO environments (id, organization_id, project_id, name, is_protected)
