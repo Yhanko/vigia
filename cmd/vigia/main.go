@@ -621,6 +621,19 @@ func runAPI() error {
 					mountPhase5(v1)
 				}
 			}
+			mountPhase6, p6Err := initPhase6API(cfg, pool, rdb, riverInsertClient, orgSvc, encrypter, limiter, cfg.TrustedProxies, clk, logger)
+			if p6Err != nil {
+				return p6Err
+			}
+			if mountPhase6 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase6(v1)
+				}
+			}
 		}
 
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)

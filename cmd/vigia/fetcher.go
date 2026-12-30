@@ -11,11 +11,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/riverqueue/river"
 
+	"github.com/Yhanko/vigia/internal/modules/collectors"
+	"github.com/Yhanko/vigia/internal/modules/incidents"
+	modmetrics "github.com/Yhanko/vigia/internal/modules/metrics"
+	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
+	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
@@ -28,12 +34,14 @@ import (
 // fetcherDeps groups the runtime dependencies shared by collector (Phase 6)
 // and uptime monitor check (Phase 7) workers inside `vigia fetcher` (ADR-012 §3.1).
 type fetcherDeps struct {
-	cfg        config.Config
-	pool       *pgxpool.Pool
-	rdb        *redis.Client
-	httpClient *ssrf.Client
-	logger     *slog.Logger
-	reg        *metrics.Registry
+	cfg          config.Config
+	pool         *pgxpool.Pool
+	rdb          *redis.Client
+	encrypter    *crypto.EnvelopeEncrypter
+	insertClient *river.Client[pgx.Tx]
+	httpClient   *ssrf.Client
+	logger       *slog.Logger
+	reg          *metrics.Registry
 }
 
 // fetcherNoopArgs / fetcherNoopWorker satisfy River's requirement that a client
@@ -54,9 +62,71 @@ func (fetcherNoopWorker) Work(_ context.Context, _ *river.Job[fetcherNoopArgs]) 
 // registerFetcherWorkers wires River workers for the `collectors` and `checks`
 // queues. Keeping registration isolated in cmd/vigia/fetcher.go avoids
 // conflicts in cmd/vigia/main.go while Phases 6 and 7 proceed in parallel.
-func registerFetcherWorkers(_ fetcherDeps, workers *river.Workers) ([]*river.PeriodicJob, error) {
+func registerFetcherWorkers(deps fetcherDeps, workers *river.Workers) ([]*river.PeriodicJob, error) {
 	river.AddWorker(workers, fetcherNoopWorker{})
-	return nil, nil
+	if deps.pool == nil || deps.encrypter == nil || deps.insertClient == nil {
+		return nil, nil
+	}
+
+	clk := clock.System{}
+	mStore := modmetrics.NewPostgresTelemetryStore(deps.pool)
+	mGuard := modmetrics.NewRedisGuard(deps.rdb, clk)
+	mSvc, err := modmetrics.NewService(modmetrics.ServiceConfig{
+		Store:        mStore,
+		Guard:        mGuard,
+		Enqueuer:     modmetrics.RiverEnqueuer{Client: deps.insertClient},
+		PlanLimits:   modmetrics.NewPostgresPlanLimitsProvider(deps.pool),
+		Backpressure: jobs.NewBackpressureChecker(deps.pool, jobs.QueueIngest),
+		Clock:        clk,
+		Logger:       deps.logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init collector metrics ingester: %w", err)
+	}
+	incSvc, err := incidents.NewService(incidents.ServiceConfig{
+		Pool:   deps.pool,
+		Clock:  clk,
+		Logger: deps.logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init collector incidents service: %w", err)
+	}
+	colObs := &collectors.OperationalMetrics{}
+	if deps.reg != nil {
+		deps.reg.MustRegister(collectorsMetricsCollector{m: colObs})
+	}
+	enq := collectors.RiverEnqueuer{Client: deps.insertClient}
+	colSvc, err := collectors.NewService(collectors.ServiceConfig{
+		Pool:         deps.pool,
+		Redis:        deps.rdb,
+		Cipher:       deps.encrypter,
+		Ingester:     mSvc,
+		Incidents:    incSvc,
+		Enqueuer:     enq,
+		HTTPClient:   deps.httpClient,
+		PGXDialer:    ssrf.NewPGXDialer(ssrf.PGXDialerOptions{MaxReadBytes: collectors.MaxDBReadBytes}),
+		RequireHTTPS: !deps.cfg.IsDevelopment(),
+		Metrics:      colObs,
+		Clock:        clk,
+		Logger:       deps.logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init collectors service: %w", err)
+	}
+
+	river.AddWorker(workers, collectors.NewRunCollectorWorker(colSvc))
+	river.AddWorker(workers, collectors.NewScheduleDueCollectorsWorker(deps.pool, enq, deps.logger))
+
+	periodic := []*river.PeriodicJob{
+		river.NewPeriodicJob(
+			river.PeriodicInterval(30*time.Second),
+			func() (river.JobArgs, *river.InsertOpts) {
+				return collectors.ScheduleDueCollectorsArgs{}, nil
+			},
+			&river.PeriodicJobOpts{RunOnStart: false},
+		),
+	}
+	return periodic, nil
 }
 
 // runFetcher starts the isolated outbound River processor (`vigia fetcher`,
@@ -110,10 +180,33 @@ func runFetcher() error {
 		defer rdb.Close()
 	}
 
+	var encrypter *crypto.EnvelopeEncrypter
+	if !cfg.EncryptionKey.IsEmpty() {
+		kr, kErr := crypto.ParseKeyring([]byte(cfg.EncryptionKey.Value()))
+		if kErr != nil {
+			return fmt.Errorf("%s load ENCRYPTION_KEY_FILE: %w", serviceName, kErr)
+		}
+		encrypter, err = crypto.NewEnvelopeEncrypter(kr)
+		if err != nil {
+			return fmt.Errorf("%s init envelope encrypter: %w", serviceName, err)
+		}
+	}
+
+	insertClient, err := jobs.NewClient(jobs.ClientOptions{
+		Pool:   pool,
+		Role:   jobs.RoleInsertOnly,
+		Logger: logger,
+	})
+	if err != nil {
+		return fmt.Errorf("%s init insert client: %w", serviceName, err)
+	}
+
 	httpClient, err := ssrf.NewClient(ssrf.Options{
 		Timeout:          ssrf.DefaultTimeout,
 		DialTimeout:      ssrf.DefaultDialTimeout,
-		MaxResponseBytes: ssrf.DefaultMaxResponseBytes,
+		MaxResponseBytes: collectors.MaxHTTPResponseBytes,
+		AllowRedirects:   false,
+		RequireHTTPS:     !cfg.IsDevelopment(),
 	})
 	if err != nil {
 		return fmt.Errorf("%s init ssrf client: %w", serviceName, err)
@@ -121,12 +214,14 @@ func runFetcher() error {
 
 	workers := river.NewWorkers()
 	periodicJobs, err := registerFetcherWorkers(fetcherDeps{
-		cfg:        cfg,
-		pool:       pool,
-		rdb:        rdb,
-		httpClient: httpClient,
-		logger:     logger,
-		reg:        reg,
+		cfg:          cfg,
+		pool:         pool,
+		rdb:          rdb,
+		encrypter:    encrypter,
+		insertClient: insertClient,
+		httpClient:   httpClient,
+		logger:       logger,
+		reg:          reg,
 	}, workers)
 	if err != nil {
 		return fmt.Errorf("%s register workers: %w", serviceName, err)
