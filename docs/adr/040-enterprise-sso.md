@@ -55,7 +55,7 @@ O cookie não é exigido no passo 3 porque o `POST` do SAML vem de outro site e 
 
 ### 3.5 Validações obrigatórias
 - **OIDC:** `code` com PKCE `S256`; `state` e `nonce`; `iss`, `aud`, `azp`, `exp`, `iat`; algoritmos em allowlist (`RS256`, `ES256` e superiores; nunca `none` nem HMAC). `email_verified` tem de ser verdadeiro quando existe. Issuer sempre `https`, e o `iss` do documento tem de ser igual ao configurado.
-- **SAML:** só SP-initiated (`InResponseTo` obrigatório e correspondente). Asserção assinada com um certificado configurado; RSA/ECDSA com SHA-256 ou superior; SHA-1 recusado. `Audience`, `Recipient`, `Destination`, `NotBefore` e `NotOnOrAfter` com 60 s de tolerância. ID da asserção guardado em Redis para impedir repetição. Exactamente uma asserção. Corpo ≤ 256 KiB.
+- **SAML:** só SP-initiated (`InResponseTo` obrigatório e correspondente). `Response` ou `Assertion` assinada com um certificado configurado, e só se lê o que a assinatura cobre; RSA/ECDSA com SHA-256 ou superior; SHA-1 recusado. `Audience`, `Recipient`, `Destination`, `NotBefore` e `NotOnOrAfter` com 60 s de tolerância. ID da asserção guardado em Redis para impedir repetição. Exactamente uma asserção. Corpo ≤ 256 KiB.
 - **SAML configura-se por campos** (entity ID, URL de SSO, certificados), nunca por URL de metadata. Nenhum pedido sai do servidor.
 - **Pedidos ao IdP OIDC só pelo `internal/platform/ssrf`** (ADR-012 §3.2), incluindo discovery, JWKS e token.
 
