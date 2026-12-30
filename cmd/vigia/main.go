@@ -654,6 +654,8 @@ func runAPI() error {
 		Drain:           drain,
 	})
 
+	defer startPprof(os.Getenv, logger)()
+
 	errCh := make(chan error, 2)
 	go func() {
 		logger.Info("API listening", "addr", srv.Addr, "version", version, "commit", commit)
@@ -1704,6 +1706,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}},
 		Metrics: reg.Handler(),
 	})
+	defer startPprof(os.Getenv, logger)()
 	adminErr := make(chan error, 1)
 	go func() {
 		logger.Info("admin server listening", "addr", adminSrv.Addr)

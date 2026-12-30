@@ -73,7 +73,7 @@ func TestHTTPMiddlewareSpan(t *testing.T) {
 		t.Error("a client-supplied trace ID must not be adopted")
 	}
 	for _, a := range spans[0].Attributes() {
-		if strings.Contains(a.Value.Emit(), "secret-id") || strings.Contains(a.Value.Emit(), "abc") {
+		if strings.Contains(a.Value.String(), "secret-id") || strings.Contains(a.Value.String(), "abc") {
 			t.Errorf("raw URL leaked in %s", a.Key)
 		}
 	}
@@ -130,7 +130,7 @@ func spanText(s sdktrace.ReadOnlySpan) string {
 	var b strings.Builder
 	b.WriteString(s.Name() + s.Status().Description)
 	for _, a := range s.Attributes() {
-		b.WriteString(string(a.Key) + "=" + a.Value.Emit() + ";")
+		b.WriteString(string(a.Key) + "=" + a.Value.String() + ";")
 	}
 	return b.String()
 }
