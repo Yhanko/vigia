@@ -196,9 +196,8 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 		HTTPClient:      ssrfHTTPClientAdapter{c: s.client},
 	})
 	if err != nil {
-		var ssrfErr *ssrf.Error
-		if errors.As(err, &ssrfErr) {
-			return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: "WEBPUSH_SSRF_BLOCKED", Cause: ssrfErr}
+		if ssrf.IsForbidden(err) {
+			return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: "WEBPUSH_SSRF_BLOCKED", Cause: err}
 		}
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "WEBPUSH_NETWORK_ERROR", Cause: err}
 	}
@@ -212,7 +211,7 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 		// 404/410 signals expired/unsubscribed browser endpoint -> automatic removal!
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: fmt.Sprintf("WEBPUSH_HTTP_%d", resp.StatusCode), Cause: fmt.Errorf("webpush subscription expired (%d)", resp.StatusCode)}
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
-		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: fmt.Sprintf("WEBPUSH_HTTP_%d", resp.StatusCode), Cause: fmt.Errorf("webpush temporary error (%d)", resp.StatusCode)}
+		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: fmt.Sprintf("WEBPUSH_HTTP_%d", resp.StatusCode), RetryAfter: port.ParseRetryAfter(resp.Header, time.Now()), Cause: fmt.Errorf("webpush temporary error (%d)", resp.StatusCode)}
 	default:
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassPermanent, Code: fmt.Sprintf("WEBPUSH_HTTP_%d", resp.StatusCode), Cause: fmt.Errorf("webpush rejected request (%d)", resp.StatusCode)}
 	}

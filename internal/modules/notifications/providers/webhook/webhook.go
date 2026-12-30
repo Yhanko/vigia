@@ -228,9 +228,8 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		var ssrfErr *ssrf.Error
-		if errors.As(err, &ssrfErr) {
-			return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: "WEBHOOK_SSRF_BLOCKED", Cause: ssrfErr}
+		if ssrf.IsForbidden(err) {
+			return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: "WEBHOOK_SSRF_BLOCKED", Cause: err}
 		}
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "WEBHOOK_NETWORK_ERROR", Cause: err}
 	}
@@ -241,7 +240,7 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return port.SendResult{ProviderMessageID: eventID}, nil
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
-		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: fmt.Sprintf("WEBHOOK_HTTP_%d", resp.StatusCode), Cause: fmt.Errorf("webhook returned %d", resp.StatusCode)}
+		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: fmt.Sprintf("WEBHOOK_HTTP_%d", resp.StatusCode), RetryAfter: port.ParseRetryAfter(resp.Header, s.clk.Now()), Cause: fmt.Errorf("webhook returned %d", resp.StatusCode)}
 	case resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNotFound:
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: fmt.Sprintf("WEBHOOK_HTTP_%d", resp.StatusCode), Cause: fmt.Errorf("webhook endpoint returned %d", resp.StatusCode)}
 	default:
