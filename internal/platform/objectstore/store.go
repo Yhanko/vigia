@@ -29,6 +29,14 @@ type ObjectStore interface {
 	Stat(ctx context.Context, key string) (ObjectInfo, error)
 }
 
+// Walker is implemented by stores that can list what they hold. The orphan
+// sweep needs it to find objects whose database row is gone.
+type Walker interface {
+	// Walk calls fn for every object whose key starts with the directory
+	// prefix, and stops at the first error.
+	Walk(ctx context.Context, prefix string, fn func(key string, info ObjectInfo) error) error
+}
+
 // ValidateKey rejects empty, absolute, backslash, or path-traversal keys.
 func ValidateKey(key string) error {
 	if key == "" {

@@ -165,6 +165,23 @@ type AuditLog struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type DataRequest struct {
+	ID               pgtype.UUID        `json:"id"`
+	OrganizationID   pgtype.UUID        `json:"organization_id"`
+	ProjectID        pgtype.UUID        `json:"project_id"`
+	Kind             string             `json:"kind"`
+	Status           string             `json:"status"`
+	SubjectField     *string            `json:"subject_field"`
+	SubjectEncrypted []byte             `json:"subject_encrypted"`
+	AffectedEvents   int64              `json:"affected_events"`
+	PartCount        int32              `json:"part_count"`
+	SizeBytes        int64              `json:"size_bytes"`
+	RequestedBy      pgtype.UUID        `json:"requested_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	CompletedAt      pgtype.Timestamptz `json:"completed_at"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+}
+
 type Environment struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -336,6 +353,11 @@ type Plan struct {
 	EventRetentionDays      int32              `json:"event_retention_days"`
 	CreatedAt               pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PlatformHeartbeat struct {
+	Name          string             `json:"name"`
+	LastSuccessAt pgtype.Timestamptz `json:"last_success_at"`
 }
 
 type Project struct {

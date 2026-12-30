@@ -30,6 +30,9 @@ const (
 	PermAPIKeyCreate         Permission = "api_key:create"
 	PermAPIKeyRevoke         Permission = "api_key:revoke" //nolint:gosec // G101: RBAC permission identifier, not a credential
 	PermAuditRead            Permission = "audit:read"
+	// Export takes everything the organization has, so it is the owner's alone.
+	PermDataExport Permission = "data:export"
+	PermDataErase  Permission = "data:erase"
 )
 
 var rolePermissions = map[string]map[Permission]struct{}{
@@ -39,7 +42,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermTeamRead: {}, PermTeamManage: {},
 		PermProjectRead: {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
-		PermAuditRead: {},
+		PermAuditRead: {}, PermDataExport: {}, PermDataErase: {},
 	},
 	RoleAdmin: {
 		PermOrgRead: {}, PermOrgUpdate: {},
@@ -47,7 +50,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermTeamRead: {}, PermTeamManage: {},
 		PermProjectRead: {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
-		PermAuditRead: {},
+		PermAuditRead: {}, PermDataErase: {},
 	},
 	RoleMember: {
 		PermOrgRead:     {},

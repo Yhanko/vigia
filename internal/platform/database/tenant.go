@@ -56,3 +56,17 @@ func WithTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID TenantID, fn
 		return fn(tx)
 	})
 }
+
+// WithTenantSnapshot runs fn in a read-only transaction scoped to tenantID that
+// sees a single snapshot of the database, however long it reads.
+func WithTenantSnapshot(ctx context.Context, pool *pgxpool.Pool, tenantID TenantID, fn func(pgx.Tx) error) error {
+	if !tenantID.IsValid() {
+		return fmt.Errorf("%w: cannot open tenant transaction without valid tenant id", ErrInvalidTenantID)
+	}
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.organization_id', $1, true)", tenantID.value); err != nil {
+			return fmt.Errorf("set tenant rls context: %w", err)
+		}
+		return fn(tx)
+	})
+}

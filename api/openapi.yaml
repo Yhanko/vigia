@@ -1531,6 +1531,125 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/data-exports:
+    post:
+      operationId: createDataExport
+      summary: Queue an export of all data of the organization (owner, recent authentication)
+      security:
+        - sessionCookie: []
+      tags:
+        - privacy
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "202":
+          description: Export queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/data-exports/{requestId}/download:
+    get:
+      operationId: downloadDataExport
+      summary: Download a finished export as gzip-compressed JSON lines (owner, recent authentication)
+      security:
+        - sessionCookie: []
+      tags:
+        - privacy
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DataRequestIDPath"
+      responses:
+        "200":
+          description: One JSON object per line, with "type" and "data"
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/data-requests:
+    get:
+      operationId: listDataRequests
+      summary: List the 50 most recent export and erasure requests
+      security:
+        - sessionCookie: []
+      tags:
+        - privacy
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Export and erasure requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataRequestListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/projects/{projectId}/data-erasures:
+    post:
+      operationId: createDataErasure
+      summary: Queue the deletion of all events of one person in a project (recent authentication)
+      security:
+        - sessionCookie: []
+      tags:
+        - privacy
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDataErasureRequest"
+      responses:
+        "202":
+          description: Erasure queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataRequestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/audit-logs:
     get:
       operationId: listOrganizationAuditLogs
@@ -2258,6 +2377,15 @@ components:
       in: path
       required: true
       description: Team UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    DataRequestIDPath:
+      name: requestId
+      in: path
+      required: true
+      description: Data request UUID.
       schema:
         type: string
         format: uuid
@@ -2995,6 +3123,75 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    CreateDataErasureRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - value
+      properties:
+        field:
+          type: string
+          enum: [user.id, user.email]
+          description: Event field that identifies the person.
+        value:
+          type: string
+          minLength: 1
+          maxLength: 320
+
+    DataRequestResponse:
+      type: object
+      required:
+        - id
+        - kind
+        - status
+        - affectedEvents
+        - sizeBytes
+        - createdAt
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [export, erasure]
+          x-enum-varnames: [DataRequestExport, DataRequestErasure]
+        status:
+          type: string
+          enum: [pending, running, completed, failed, expired]
+          x-enum-varnames: [DataRequestPending, DataRequestRunning, DataRequestCompleted, DataRequestFailed, DataRequestExpired]
+        projectId:
+          type: string
+        subjectField:
+          type: string
+        affectedEvents:
+          type: integer
+          format: int64
+          description: Events deleted by an erasure.
+        sizeBytes:
+          type: integer
+          format: int64
+          description: Compressed size of a finished export.
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: Until when a finished export can be downloaded.
+
+    DataRequestListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataRequestResponse"
 
     AuditLogPageResponse:
       type: object

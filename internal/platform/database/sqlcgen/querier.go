@@ -62,6 +62,7 @@ type Querier interface {
 	DeleteEnvironment(ctx context.Context, arg DeleteEnvironmentParams) (int64, error)
 	DeleteIssue(ctx context.Context, arg DeleteIssueParams) (pgtype.UUID, error)
 	DeleteIssueEventsByIssue(ctx context.Context, arg DeleteIssueEventsByIssueParams) (int64, error)
+	DeleteIssuesWithoutEvents(ctx context.Context, arg DeleteIssuesWithoutEventsParams) (int64, error)
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
 	DeleteNotificationDestination(ctx context.Context, arg DeleteNotificationDestinationParams) (pgtype.UUID, error)
 	DeleteNotificationPolicy(ctx context.Context, arg DeleteNotificationPolicyParams) (pgtype.UUID, error)
@@ -72,12 +73,18 @@ type Querier interface {
 	DisableSubscriptionsForDestination(ctx context.Context, arg DisableSubscriptionsForDestinationParams) error
 	DropOldIssueEventChunks(ctx context.Context, olderThan pgtype.Timestamptz) (int32, error)
 	EnableUserMFA(ctx context.Context, arg EnableUserMFAParams) (int64, error)
+	// One day at a time, so each statement stays short. The caller deletes the
+	// issues that lost every event.
+	EraseSubjectEvents(ctx context.Context, arg EraseSubjectEventsParams) ([]pgtype.UUID, error)
+	ExpireDataRequests(ctx context.Context) (int64, error)
+	FinishDataRequest(ctx context.Context, arg FinishDataRequestParams) (int64, error)
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
 	GetAlertRuleByID(ctx context.Context, arg GetAlertRuleByIDParams) (AlertRule, error)
 	GetAlertRuleStateForUpdate(ctx context.Context, arg GetAlertRuleStateForUpdateParams) (AlertRuleState, error)
 	GetArtifactBundleByChecksum(ctx context.Context, arg GetArtifactBundleByChecksumParams) (ArtifactBundle, error)
 	GetArtifactChunk(ctx context.Context, arg GetArtifactChunkParams) (ArtifactChunk, error)
+	GetDataRequest(ctx context.Context, arg GetDataRequestParams) (DataRequest, error)
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
 	GetIssueProject(ctx context.Context, arg GetIssueProjectParams) (pgtype.UUID, error)
@@ -108,6 +115,7 @@ type Querier interface {
 	IncrementSessionMFAFailedAttempts(ctx context.Context, arg IncrementSessionMFAFailedAttemptsParams) (IncrementSessionMFAFailedAttemptsRow, error)
 	IncrementWhatsAppOptInAttempts(ctx context.Context, arg IncrementWhatsAppOptInAttemptsParams) (int32, error)
 	InsertAlertDispatch(ctx context.Context, arg InsertAlertDispatchParams) (AlertDispatch, error)
+	InsertDataRequest(ctx context.Context, arg InsertDataRequestParams) (DataRequest, error)
 	InsertGlobalAuditLog(ctx context.Context, arg InsertGlobalAuditLogParams) error
 	InsertIssueEvent(ctx context.Context, arg InsertIssueEventParams) error
 	// Tenant-scoped issues, durable deduplication, event store, and retention queries
@@ -126,10 +134,14 @@ type Querier interface {
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
 	ListActiveVerifiedOrgOwners(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgOwnersRow, error)
 	ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error)
+	ListDataRequests(ctx context.Context, arg ListDataRequestsParams) ([]DataRequest, error)
 	ListDueDigestStatesForRule(ctx context.Context, arg ListDueDigestStatesForRuleParams) ([]AlertRuleState, error)
+	ListDuePurges(ctx context.Context, dollar_1 int32) ([]ListDuePurgesRow, error)
 	ListEnabledProjectEventRules(ctx context.Context, arg ListEnabledProjectEventRulesParams) ([]AlertRule, error)
 	ListIssueEventsByIssue(ctx context.Context, arg ListIssueEventsByIssueParams) ([]IssueEvent, error)
 	ListIssueSpikeCounts(ctx context.Context, arg ListIssueSpikeCountsParams) ([]ListIssueSpikeCountsRow, error)
+	ListLiveExportIDs(ctx context.Context, organizationID pgtype.UUID) ([]pgtype.UUID, error)
+	ListLiveObjectKeys(ctx context.Context, organizationID pgtype.UUID) ([]string, error)
 	ListNotificationDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListNotificationDestinationsRow, error)
 	ListNotificationPolicies(ctx context.Context, organizationID pgtype.UUID) ([]NotificationPolicy, error)
 	ListOrgOwnerAndAdminEmails(ctx context.Context, organizationID pgtype.UUID) ([]string, error)
@@ -158,6 +170,7 @@ type Querier interface {
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
 	PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, error)
 	PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error)
+	PurgeTenantBatch(ctx context.Context, arg PurgeTenantBatchParams) (PurgeTenantBatchRow, error)
 	RecordQuotaNotification(ctx context.Context, arg RecordQuotaNotificationParams) (int32, error)
 	RecordSoftBounce(ctx context.Context, arg RecordSoftBounceParams) (RecordSoftBounceRow, error)
 	RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error)
@@ -173,6 +186,7 @@ type Querier interface {
 	SetAPICredentialOverlapExpiry(ctx context.Context, arg SetAPICredentialOverlapExpiryParams) error
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error
 	SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) (Project, error)
+	StartDataRequest(ctx context.Context, arg StartDataRequestParams) (DataRequest, error)
 	SumOrganizationArtifactBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	SumOrganizationPendingChunkBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	TouchAPICredentialLastUsed(ctx context.Context, arg TouchAPICredentialLastUsedParams) error

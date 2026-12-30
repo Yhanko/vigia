@@ -47,6 +47,9 @@ const (
 )
 
 type e2eAPIServer struct {
+	// Endpoints this scenario does not use answer 501.
+	api.Unimplemented
+
 	id   *identity.Handler
 	orgs *organizations.Handler
 	aud  *audit.Handler

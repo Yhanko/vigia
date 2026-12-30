@@ -188,6 +188,24 @@ func (e CreateCredentialRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for CreateDataErasureRequestField.
+const (
+	UserEmail CreateDataErasureRequestField = "user.email"
+	UserId    CreateDataErasureRequestField = "user.id"
+)
+
+// Valid indicates whether the value is a known member of the CreateDataErasureRequestField enum.
+func (e CreateDataErasureRequestField) Valid() bool {
+	switch e {
+	case UserEmail:
+		return true
+	case UserId:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateInvitationRequestRole.
 const (
 	CreateInvitationRequestRoleAdmin  CreateInvitationRequestRole = "admin"
@@ -221,6 +239,51 @@ func (e CreateTelegramLinkRequestPurpose) Valid() bool {
 	case GroupProject:
 		return true
 	case UserChat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataRequestResponseKind.
+const (
+	DataRequestErasure DataRequestResponseKind = "erasure"
+	DataRequestExport  DataRequestResponseKind = "export"
+)
+
+// Valid indicates whether the value is a known member of the DataRequestResponseKind enum.
+func (e DataRequestResponseKind) Valid() bool {
+	switch e {
+	case DataRequestErasure:
+		return true
+	case DataRequestExport:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataRequestResponseStatus.
+const (
+	DataRequestCompleted DataRequestResponseStatus = "completed"
+	DataRequestExpired   DataRequestResponseStatus = "expired"
+	DataRequestFailed    DataRequestResponseStatus = "failed"
+	DataRequestPending   DataRequestResponseStatus = "pending"
+	DataRequestRunning   DataRequestResponseStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the DataRequestResponseStatus enum.
+func (e DataRequestResponseStatus) Valid() bool {
+	switch e {
+	case DataRequestCompleted:
+		return true
+	case DataRequestExpired:
+		return true
+	case DataRequestFailed:
+		return true
+	case DataRequestPending:
+		return true
+	case DataRequestRunning:
 		return true
 	default:
 		return false
@@ -626,6 +689,16 @@ type CreateCredentialRequest struct {
 // CreateCredentialRequestKind defines model for CreateCredentialRequest.Kind.
 type CreateCredentialRequestKind string
 
+// CreateDataErasureRequest defines model for CreateDataErasureRequest.
+type CreateDataErasureRequest struct {
+	// Field Event field that identifies the person.
+	Field CreateDataErasureRequestField `json:"field"`
+	Value string                        `json:"value"`
+}
+
+// CreateDataErasureRequestField Event field that identifies the person.
+type CreateDataErasureRequestField string
+
 // CreateEmailDestinationRequest defines model for CreateEmailDestinationRequest.
 type CreateEmailDestinationRequest struct {
 	Email string  `json:"email"`
@@ -713,6 +786,36 @@ type CredentialResponse struct {
 	RevokedAt      *time.Time `json:"revokedAt,omitempty"`
 	Scopes         *[]string  `json:"scopes,omitempty"`
 }
+
+// DataRequestListResponse defines model for DataRequestListResponse.
+type DataRequestListResponse struct {
+	Items []DataRequestResponse `json:"items"`
+}
+
+// DataRequestResponse defines model for DataRequestResponse.
+type DataRequestResponse struct {
+	// AffectedEvents Events deleted by an erasure.
+	AffectedEvents int64      `json:"affectedEvents"`
+	CompletedAt    *time.Time `json:"completedAt,omitempty"`
+	CreatedAt      time.Time  `json:"createdAt"`
+
+	// ExpiresAt Until when a finished export can be downloaded.
+	ExpiresAt *time.Time              `json:"expiresAt,omitempty"`
+	Id        string                  `json:"id"`
+	Kind      DataRequestResponseKind `json:"kind"`
+	ProjectId *string                 `json:"projectId,omitempty"`
+
+	// SizeBytes Compressed size of a finished export.
+	SizeBytes    int64                     `json:"sizeBytes"`
+	Status       DataRequestResponseStatus `json:"status"`
+	SubjectField *string                   `json:"subjectField,omitempty"`
+}
+
+// DataRequestResponseKind defines model for DataRequestResponse.Kind.
+type DataRequestResponseKind string
+
+// DataRequestResponseStatus defines model for DataRequestResponse.Status.
+type DataRequestResponseStatus string
 
 // EnvironmentListResponse defines model for EnvironmentListResponse.
 type EnvironmentListResponse struct {
@@ -1220,6 +1323,9 @@ type CSRFTokenHeader = string
 // CredentialIDPath defines model for CredentialIDPath.
 type CredentialIDPath = string
 
+// DataRequestIDPath defines model for DataRequestIDPath.
+type DataRequestIDPath = string
+
 // DestinationIDPath defines model for DestinationIDPath.
 type DestinationIDPath = string
 
@@ -1357,6 +1463,12 @@ type RevokeOrganizationCredentialParams struct {
 
 // RotateOrganizationCredentialParams defines parameters for RotateOrganizationCredential.
 type RotateOrganizationCredentialParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// CreateDataExportParams defines parameters for CreateDataExport.
+type CreateDataExportParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
@@ -1509,6 +1621,12 @@ type CreateProjectCredentialParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// CreateDataErasureParams defines parameters for CreateDataErasure.
+type CreateDataErasureParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // CreateProjectEnvironmentParams defines parameters for CreateProjectEnvironment.
 type CreateProjectEnvironmentParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1634,6 +1752,9 @@ type CreateProjectAlertRuleJSONRequestBody = CreateAlertRuleRequest
 // CreateProjectCredentialJSONRequestBody defines body for CreateProjectCredential for application/json ContentType.
 type CreateProjectCredentialJSONRequestBody = CreateCredentialRequest
 
+// CreateDataErasureJSONRequestBody defines body for CreateDataErasure for application/json ContentType.
+type CreateDataErasureJSONRequestBody = CreateDataErasureRequest
+
 // CreateProjectEnvironmentJSONRequestBody defines body for CreateProjectEnvironment for application/json ContentType.
 type CreateProjectEnvironmentJSONRequestBody = CreateEnvironmentRequest
 
@@ -1714,6 +1835,15 @@ type ServerInterface interface {
 	// RotateOrganizationCredential Rotate an API credential with optional overlap window (new secret shown once)
 	// (POST /organizations/{orgId}/credentials/{credentialId}/rotate)
 	RotateOrganizationCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, credentialId CredentialIDPath, params RotateOrganizationCredentialParams)
+	// CreateDataExport Queue an export of all data of the organization (owner, recent authentication)
+	// (POST /organizations/{orgId}/data-exports)
+	CreateDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDataExportParams)
+	// DownloadDataExport Download a finished export as gzip-compressed JSON lines (owner, recent authentication)
+	// (GET /organizations/{orgId}/data-exports/{requestId}/download)
+	DownloadDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, requestId DataRequestIDPath)
+	// ListDataRequests List the 50 most recent export and erasure requests
+	// (GET /organizations/{orgId}/data-requests)
+	ListDataRequests(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
 	// DeleteProjectEnvironment Delete a non-protected environment
 	// (DELETE /organizations/{orgId}/environments/{environmentId})
 	DeleteProjectEnvironment(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, environmentId EnvironmentIDPath, params DeleteProjectEnvironmentParams)
@@ -1813,6 +1943,9 @@ type ServerInterface interface {
 	// CreateProjectCredential Create a new API credential (secret shown once)
 	// (POST /organizations/{orgId}/projects/{projectId}/credentials)
 	CreateProjectCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectCredentialParams)
+	// CreateDataErasure Queue the deletion of all events of one person in a project (recent authentication)
+	// (POST /organizations/{orgId}/projects/{projectId}/data-erasures)
+	CreateDataErasure(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateDataErasureParams)
 	// ListProjectEnvironments List environments for a project
 	// (GET /organizations/{orgId}/projects/{projectId}/environments)
 	ListProjectEnvironments(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
@@ -1986,6 +2119,24 @@ func (_ Unimplemented) RevokeOrganizationCredential(w http.ResponseWriter, r *ht
 // RotateOrganizationCredential Rotate an API credential with optional overlap window (new secret shown once)
 // (POST /organizations/{orgId}/credentials/{credentialId}/rotate)
 func (_ Unimplemented) RotateOrganizationCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, credentialId CredentialIDPath, params RotateOrganizationCredentialParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateDataExport Queue an export of all data of the organization (owner, recent authentication)
+// (POST /organizations/{orgId}/data-exports)
+func (_ Unimplemented) CreateDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDataExportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadDataExport Download a finished export as gzip-compressed JSON lines (owner, recent authentication)
+// (GET /organizations/{orgId}/data-exports/{requestId}/download)
+func (_ Unimplemented) DownloadDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, requestId DataRequestIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListDataRequests List the 50 most recent export and erasure requests
+// (GET /organizations/{orgId}/data-requests)
+func (_ Unimplemented) ListDataRequests(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2184,6 +2335,12 @@ func (_ Unimplemented) ListProjectCredentials(w http.ResponseWriter, r *http.Req
 // CreateProjectCredential Create a new API credential (secret shown once)
 // (POST /organizations/{orgId}/projects/{projectId}/credentials)
 func (_ Unimplemented) CreateProjectCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectCredentialParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateDataErasure Queue the deletion of all events of one person in a project (recent authentication)
+// (POST /organizations/{orgId}/projects/{projectId}/data-erasures)
+func (_ Unimplemented) CreateDataErasure(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateDataErasureParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3191,6 +3348,121 @@ func (siw *ServerInterfaceWrapper) RotateOrganizationCredential(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RotateOrganizationCredential(w, r, orgId, credentialId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDataExport operation middleware
+func (siw *ServerInterfaceWrapper) CreateDataExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDataExportParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDataExport(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadDataExport operation middleware
+func (siw *ServerInterfaceWrapper) DownloadDataExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "requestId" -------------
+	var requestId DataRequestIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "requestId", chi.URLParam(r, "requestId"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "requestId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadDataExport(w, r, orgId, requestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDataRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListDataRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDataRequests(w, r, orgId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4897,6 +5169,69 @@ func (siw *ServerInterfaceWrapper) CreateProjectCredential(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// CreateDataErasure operation middleware
+func (siw *ServerInterfaceWrapper) CreateDataErasure(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDataErasureParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDataErasure(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectEnvironments operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectEnvironments(w http.ResponseWriter, r *http.Request) {
 
@@ -5699,6 +6034,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/organizations/{orgId}/teams/{teamId}", wrapper.DeleteOrganizationTeam)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/data-exports", wrapper.CreateDataExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/data-exports/{requestId}/download", wrapper.DownloadDataExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/data-requests", wrapper.ListDataRequests)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/data-erasures", wrapper.CreateDataErasure)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/audit-logs", wrapper.ListOrganizationAuditLogs)
