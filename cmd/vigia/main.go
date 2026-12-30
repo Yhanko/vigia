@@ -634,6 +634,26 @@ func runAPI() error {
 					mountPhase6(v1)
 				}
 			}
+			p10, p10Err := initPhase10API(cfg, pool, rdb, orgSvc, encrypter, idSessions, limiter, cfg.TrustedProxies, clk, logger)
+			if p10Err != nil {
+				return p10Err
+			}
+			if p10 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					p10.mountV1(v1)
+				}
+				prevPub := mountIngestion
+				mountIngestion = func(r chi.Router) {
+					if prevPub != nil {
+						prevPub(r)
+					}
+					p10.mountPublic(r)
+				}
+			}
 		}
 
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
@@ -1672,6 +1692,11 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			return p5Err
 		} else {
 			senders = append(senders, p5Senders...)
+		}
+		if p10Senders, p10Err := buildPhase10DispatcherSenders(); p10Err != nil {
+			return p10Err
+		} else {
+			senders = append(senders, p10Senders...)
 		}
 		var notifCipher notifications.SecretCipher
 		if !cfg.EncryptionKey.IsEmpty() {
