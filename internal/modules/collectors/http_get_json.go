@@ -1,6 +1,7 @@
 package collectors
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,6 +104,9 @@ func ValidateHTTPGetJSONConfig(cfg HTTPGetJSONConfig, hasCreds, requireHTTPS boo
 			return err
 		}
 	}
+	if cfg.CursorField == "" && cfg.TiebreakerField == "" {
+		return fmt.Errorf("%w: cursor_field or tiebreaker_field is required to identify each item", ErrInvalidInput)
+	}
 	if len(cfg.Mapping) == 0 || len(cfg.Mapping) > MaxMappingFields {
 		return fmt.Errorf("%w: mapping must define 1..%d fields", ErrInvalidInput, MaxMappingFields)
 	}
@@ -191,9 +196,15 @@ func PullHTTPGetJSON(
 		return PullResult{}, "JSON_INVALID", err
 	}
 
+	// UseNumber keeps large identifiers exact: 12345678901234567 is not 1.2e16.
 	var root any
-	if err := json.Unmarshal(body, &root); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&root); err != nil {
 		return PullResult{}, "JSON_INVALID", err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return PullResult{}, "JSON_INVALID", errors.New("collectors: data after the JSON document")
 	}
 
 	var rawItems []any
@@ -227,74 +238,94 @@ func PullHTTPGetJSON(
 		tiePath = &p
 	}
 
-	res := PullResult{
-		Items:          make([]map[string]any, 0, len(rawItems)),
-		NextCursor:     curCursor,
-		NextTiebreaker: curTiebreaker,
+	res := PullResult{Items: []map[string]any{}, NextCursor: curCursor, NextTiebreaker: curTiebreaker}
+	rawCfg, err := json.Marshal(cfg)
+	if err != nil {
+		return PullResult{}, "INTERNAL_ERROR", err
 	}
+	source := sourceKey(KindHTTPGetJSON, rawCfg)
 
-	for i, item := range rawItems {
-		if len(res.Items) >= MaxDBRowLimit {
-			break
-		}
-		mapped := make(map[string]any, len(parsedMap)+2)
-		for target, p := range parsedMap {
-			val := p.ExtractOne(item)
-			if val != nil {
-				mapped[target] = scrubField(target, val)
+	type pulled struct {
+		item               map[string]any
+		cursor, tiebreaker string
+	}
+	var fresh, overlapped []pulled
+	seen := make(map[string]struct{}, len(rawItems))
+	for _, raw := range rawItems {
+		p := pulled{item: make(map[string]any, len(parsedMap)+2)}
+		for target, path := range parsedMap {
+			if val := path.ExtractOne(raw); val != nil {
+				p.item[target] = scrubField(target, val)
 			}
 		}
-
-		cVal := fmt.Sprintf("%d", i)
+		// Every configured part of the identity must be present, and no two
+		// items of a page may share it: the position in the page is not one.
+		identified := true
+		var cursorVal any
 		if cursorPath != nil {
-			if v := cursorPath.ExtractOne(item); v != nil {
-				cVal = fmt.Sprint(v)
-			}
+			cursorVal = cursorPath.ExtractOne(raw)
+			p.cursor = cursorText(cursorVal)
+			identified = p.cursor != ""
 		}
-		tVal := fmt.Sprintf("%d", i)
 		if tiePath != nil {
-			if v := tiePath.ExtractOne(item); v != nil {
-				tVal = fmt.Sprint(v)
-			}
+			p.tiebreaker = cursorText(tiePath.ExtractOne(raw))
+			identified = identified && p.tiebreaker != ""
 		}
-
-		mapped["event_id"] = DeterministicEventID(collectorID, cVal, tVal)
-		res.Items = append(res.Items, mapped)
-
-		if cursorPath != nil && cVal != "" {
-			if !res.HasNewCursor || compareCursorPair(cVal, tVal, res.NextCursor, res.NextTiebreaker) > 0 {
-				res.NextCursor = cVal
-				res.NextTiebreaker = tVal
-				res.HasNewCursor = true
-			}
+		id := DeterministicEventID(collectorID, source, p.cursor, p.tiebreaker)
+		if _, repeated := seen[id]; !identified || repeated || !setOccurredAt(p.item, cursorVal) {
+			res.Rejected++
+			continue
+		}
+		seen[id] = struct{}{}
+		p.item["event_id"] = id
+		switch {
+		case cursorPath == nil || curCursor == "" || compareCursorPair(p.cursor, p.tiebreaker, curCursor, curTiebreaker) > 0:
+			fresh = append(fresh, p)
+		case cfg.CursorIsTemporal && insideOverlap(p.cursor, curCursor):
+			overlapped = append(overlapped, p)
 		}
 	}
+	if len(rawItems) > 0 && res.Rejected == len(rawItems) {
+		return PullResult{}, "ITEMS_REJECTED", errors.New("collectors: no item has a stable identity and a valid date")
+	}
 
-	if cfg.CursorIsTemporal && res.NextCursor != "" {
-		if ts, err := time.Parse(time.RFC3339, res.NextCursor); err == nil {
-			lag := time.Since(ts).Seconds()
-			if lag > 0 {
-				res.CursorLagSeconds = lag
-			}
+	// Oldest first, so that what does not fit in this run comes in the next.
+	if cursorPath != nil {
+		slices.SortStableFunc(fresh, func(a, b pulled) int {
+			return compareCursorPair(a.cursor, a.tiebreaker, b.cursor, b.tiebreaker)
+		})
+	}
+	if len(fresh) > MaxDBRowLimit {
+		fresh, res.Truncated = fresh[:MaxDBRowLimit], true
+	}
+	if len(overlapped) > MaxDBRowLimit {
+		overlapped, res.Truncated = overlapped[:MaxDBRowLimit], true
+	}
+	res.Items = make([]map[string]any, 0, len(fresh)+len(overlapped))
+	for _, p := range fresh {
+		res.Items = append(res.Items, p.item)
+		if at, isDate := parseTime(p.cursor); cursorPath != nil && (!isDate || time.Until(at) <= maxCursorFuture) {
+			res.NextCursor, res.NextTiebreaker, res.HasNewCursor = p.cursor, p.tiebreaker, true
+		}
+	}
+	for _, p := range overlapped {
+		res.Items = append(res.Items, p.item)
+	}
+
+	if cfg.CursorIsTemporal {
+		if at, isDate := parseTime(res.NextCursor); isDate {
+			res.CursorLagSeconds = max(0, time.Since(at).Seconds())
 		}
 	}
 	return res, "", nil
 }
 
-func compareCursorPair(c1, t1, c2, t2 string) int {
-	if c1 != c2 {
-		if c1 < c2 {
-			return -1
-		}
-		return 1
-	}
-	if t1 != t2 {
-		if t1 < t2 {
-			return -1
-		}
-		return 1
-	}
-	return 0
+// insideOverlap tells whether an item up to the cursor is recent enough to
+// have been published late (ADR-012 §3.5).
+func insideOverlap(value, cursor string) bool {
+	at, ok := parseTime(value)
+	last, okLast := parseTime(cursor)
+	return ok && okLast && !at.Before(last.Add(-TemporalCursorOverlap))
 }
 
 func classifySSRFCode(err error) string {

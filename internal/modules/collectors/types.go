@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -68,8 +69,23 @@ var (
 	ErrRateLimited          = errors.New("collectors: rate limited")
 	ErrReenterCredentials   = errors.New("collectors: credentials must be re-entered when changing target host or port")
 	ErrPrivilegeCheckFailed = errors.New("collectors: external db role failed least-privilege check")
+	ErrMFARequired          = errors.New("collectors: multi-factor authentication setup required")
+	ErrBusy                 = errors.New("collectors: organization already runs its maximum of collectors")
 	ErrServiceUnavailable   = errors.New("collectors: service unavailable")
 )
+
+// PullError is a failure of the customer's source, not of Vigia.
+type PullError struct {
+	Code string // stable code, safe to show
+	Err  error
+}
+
+func (e *PullError) Error() string {
+	return "collectors: pull failed (" + e.Code + "): " + e.Err.Error()
+}
+
+// Unwrap returns the cause.
+func (e *PullError) Unwrap() error { return e.Err }
 
 // Collector is the safe API representation of a pull collector.
 // NEVER includes encrypted or plaintext credentials (only HasCredentials).
@@ -143,18 +159,20 @@ type PullResult struct {
 	NextCursor       string
 	NextTiebreaker   string
 	HasNewCursor     bool
+	Rejected         int  // items without a stable identity or with an invalid date
+	Truncated        bool // more items than one run accepts
+	OverlapSkipped   bool // the rows just before the cursor could not be read again
 	CursorLagSeconds float64
 }
 
-// DeterministicEventID computes SHA-256(collectorID | cursor | tiebreaker)
-// so replaying a page never duplicates telemetry (ADR-012 §3.5).
-func DeterministicEventID(collectorID, cursorVal, tiebreakerVal string) string {
+// DeterministicEventID computes SHA-256(collector, source, cursor, tiebreaker)
+// so replaying a page never duplicates telemetry (ADR-012 §3.5). Each part goes
+// with its length: "a|b" + "c" is not "a" + "b|c".
+func DeterministicEventID(collectorID, source, cursorVal, tiebreakerVal string) string {
 	h := sha256.New()
-	_, _ = h.Write([]byte(collectorID))
-	_, _ = h.Write([]byte{'|'})
-	_, _ = h.Write([]byte(cursorVal))
-	_, _ = h.Write([]byte{'|'})
-	_, _ = h.Write([]byte(tiebreakerVal))
+	for _, part := range []string{collectorID, source, cursorVal, tiebreakerVal} {
+		_, _ = fmt.Fprintf(h, "%d:%s", len(part), part)
+	}
 	return "col_" + hex.EncodeToString(h.Sum(nil)[:20])
 }
 
@@ -178,6 +196,7 @@ var knownFailureCodes = map[string]struct{}{
 	"DB_ERROR":        {},
 	"PRIVILEGE_ERROR": {},
 	"QUOTA_EXCEEDED":  {},
+	"ITEMS_REJECTED":  {},
 	"INTERNAL_ERROR":  {},
 }
 

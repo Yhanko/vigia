@@ -4,15 +4,16 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Yhanko/vigia/internal/platform/ssrf"
 )
@@ -95,52 +96,102 @@ func ValidateDBReadOnlyConfig(cfg DBReadOnlyConfig) error {
 	return nil
 }
 
-// BuildSafeReadOnlyQuery generates the ONLY SQL statement a db_readonly
+// cursorTypes are the column types that can order and resume a pull. The key is
+// the PostgreSQL type OID and the value is the type each saved cursor is cast to.
+var cursorTypes = map[uint32]string{
+	pgtype.Int2OID:        "smallint",
+	pgtype.Int4OID:        "integer",
+	pgtype.Int8OID:        "bigint",
+	pgtype.NumericOID:     "numeric",
+	pgtype.Float4OID:      "real",
+	pgtype.Float8OID:      "double precision",
+	pgtype.TextOID:        "text",
+	pgtype.VarcharOID:     "text",
+	pgtype.BPCharOID:      "bpchar",
+	pgtype.UUIDOID:        "uuid",
+	pgtype.DateOID:        "date",
+	pgtype.TimestampOID:   "timestamp",
+	pgtype.TimestamptzOID: "timestamptz",
+}
+
+// queryTypes holds the real SQL types of the cursor and tiebreaker columns.
+type queryTypes struct{ cursor, tiebreaker string }
+
+func (q queryTypes) temporal() bool { return q.cursor == "timestamp" || q.cursor == "timestamptz" }
+
+// readPart selects which rows a query reads, relative to the saved cursor.
+type readPart int
+
+const (
+	readFromStart  readPart = iota // no cursor yet: $1 = limit
+	readAfter                      // rows after the cursor: $1 cursor, $2 tiebreaker, $3 limit
+	readOverlapped                 // the last 60 s up to the cursor, for rows committed late
+)
+
+// BuildSafeReadOnlyQuery generates the ONLY SQL statements a db_readonly
 // collector can ever execute (ADR-012 §3.4). Zero client SQL is accepted.
-func BuildSafeReadOnlyQuery(cfg DBReadOnlyConfig, hasCursor bool) (string, []string, error) {
+func BuildSafeReadOnlyQuery(cfg DBReadOnlyConfig, types queryTypes, part readPart) (string, []string, error) {
 	if err := ValidateDBReadOnlyConfig(cfg); err != nil {
 		return "", nil, err
 	}
-	// Ensure cursor and tiebreaker columns are always selected so we can advance watermark.
+	// The cursor and tiebreaker are always selected: they identify the row.
 	selectCols := make([]string, 0, len(cfg.Columns)+2)
-	seen := make(map[string]struct{}, len(cfg.Columns)+2)
-	addCol := func(c string) {
-		if _, ok := seen[c]; !ok {
-			seen[c] = struct{}{}
+	quoted := make([]string, 0, len(cfg.Columns)+2)
+	for _, c := range append(slices.Clone(cfg.Columns), cfg.CursorColumn, cfg.TiebreakerColumn) {
+		if !slices.Contains(selectCols, c) {
 			selectCols = append(selectCols, c)
+			quoted = append(quoted, pgx.Identifier{c}.Sanitize())
 		}
 	}
-	for _, c := range cfg.Columns {
-		addCol(c)
+	cur, tie := pgx.Identifier{cfg.CursorColumn}.Sanitize(), pgx.Identifier{cfg.TiebreakerColumn}.Sanitize()
+	saved := fmt.Sprintf("($1::text::%s, $2::text::%s)", types.cursor, types.tiebreaker)
+	where := []string{cur + " IS NOT NULL", tie + " IS NOT NULL"}
+	order, limit := "ASC", "$1"
+	switch part {
+	case readAfter:
+		where = append(where, fmt.Sprintf("(%s, %s) > %s", cur, tie, saved))
+		limit = "$3"
+	case readOverlapped:
+		where = append(where,
+			fmt.Sprintf("%s >= $1::text::%s - interval '%d seconds'", cur, types.cursor, int(TemporalCursorOverlap/time.Second)),
+			fmt.Sprintf("(%s, %s) <= %s", cur, tie, saved))
+		order, limit = "DESC", "$3"
 	}
-	addCol(cfg.CursorColumn)
-	addCol(cfg.TiebreakerColumn)
+	if types.temporal() && part != readOverlapped {
+		where = append(where, fmt.Sprintf("%s <= now() + interval '%d hours'", cur, int(maxCursorFuture/time.Hour)))
+	}
+	return fmt.Sprintf("SELECT %s FROM %s WHERE %s ORDER BY %s %s, %s %s LIMIT %s",
+		strings.Join(quoted, ", "), pgx.Identifier{cfg.Schema, cfg.View}.Sanitize(),
+		strings.Join(where, " AND "), cur, order, tie, order, limit), selectCols, nil
+}
 
-	quotedCols := make([]string, 0, len(selectCols))
-	for _, c := range selectCols {
-		quotedCols = append(quotedCols, pgx.Identifier{c}.Sanitize())
+// readQueryTypes asks the customer's catalog for the real types of the cursor
+// columns, instead of guessing them from the saved text.
+func readQueryTypes(ctx context.Context, tx pgx.Tx, cfg DBReadOnlyConfig) (queryTypes, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT a.attname::text, (CASE WHEN t.typbasetype <> 0 THEN t.typbasetype ELSE t.oid END)::bigint
+		FROM pg_catalog.pg_attribute a
+		JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+		WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
+		  AND a.attname::text = ANY($2::text[])`,
+		pgx.Identifier{cfg.Schema, cfg.View}.Sanitize(), []string{cfg.CursorColumn, cfg.TiebreakerColumn})
+	if err != nil {
+		return queryTypes{}, err
 	}
-	target := pgx.Identifier{cfg.Schema, cfg.View}.Sanitize()
-	curIdent := pgx.Identifier{cfg.CursorColumn}.Sanitize()
-	tieIdent := pgx.Identifier{cfg.TiebreakerColumn}.Sanitize()
-
-	if hasCursor {
-		sql := fmt.Sprintf(
-			"SELECT %s FROM %s WHERE (%s, %s) > ($1, $2) ORDER BY %s ASC, %s ASC LIMIT $3",
-			strings.Join(quotedCols, ", "),
-			target,
-			curIdent, tieIdent,
-			curIdent, tieIdent,
-		)
-		return sql, selectCols, nil
+	found := map[string]string{}
+	var name string
+	var oid int64
+	if _, err := pgx.ForEachRow(rows, []any{&name, &oid}, func() error {
+		found[name] = cursorTypes[uint32(oid)] //nolint:gosec // a PostgreSQL OID is an unsigned 32-bit number
+		return nil
+	}); err != nil {
+		return queryTypes{}, err
 	}
-	sql := fmt.Sprintf(
-		"SELECT %s FROM %s ORDER BY %s ASC, %s ASC LIMIT $1",
-		strings.Join(quotedCols, ", "),
-		target,
-		curIdent, tieIdent,
-	)
-	return sql, selectCols, nil
+	types := queryTypes{cursor: found[cfg.CursorColumn], tiebreaker: found[cfg.TiebreakerColumn]}
+	if types.cursor == "" || types.tiebreaker == "" {
+		return queryTypes{}, errors.New("collectors: the cursor or tiebreaker column does not exist or has a type that cannot be used as a cursor")
+	}
+	return types, nil
 }
 
 // BuildIsolatedPGXConfig constructs a *pgx.ConnConfig strictly from explicit
@@ -169,6 +220,7 @@ func BuildIsolatedPGXConfig(cfg DBReadOnlyConfig, password string, dialer PGXDia
 	connCfg.ConnectTimeout = timeout
 	connCfg.RuntimeParams = map[string]string{
 		"application_name": "vigia_collector_ro",
+		"timezone":         "UTC",
 	}
 
 	if disableTLSForTests {
@@ -196,7 +248,7 @@ func BuildIsolatedPGXConfig(cfg DBReadOnlyConfig, password string, dialer PGXDia
 
 // VerifyExternalRolePrivileges checks that the connected external PostgreSQL
 // role is NOT a superuser, does NOT have BYPASSRLS, and holds NO write
-// privileges (INSERT/UPDATE/DELETE/TRUNCATE) on `<schema>.<view>` (ADR-012 §3.4 & §6.2).
+// privileges (INSERT/UPDATE/DELETE/TRUNCATE, on the table or on any column) on `<schema>.<view>` (ADR-012 §3.4 & §6.2).
 func VerifyExternalRolePrivileges(ctx context.Context, conn *pgx.Conn, schema, view string) error {
 	var isSuper, bypassRLS bool
 	if err := conn.QueryRow(ctx, `
@@ -204,7 +256,7 @@ func VerifyExternalRolePrivileges(ctx context.Context, conn *pgx.Conn, schema, v
 		FROM pg_roles
 		WHERE rolname = current_user
 	`).Scan(&isSuper, &bypassRLS); err != nil {
-		return fmt.Errorf("%w: could not inspect external role attributes: %w", ErrPrivilegeCheckFailed, err)
+		return fmt.Errorf("inspect external role attributes: %w", err)
 	}
 	if isSuper {
 		return fmt.Errorf("%w: superuser role is forbidden for db_readonly collectors", ErrPrivilegeCheckFailed)
@@ -216,12 +268,12 @@ func VerifyExternalRolePrivileges(ctx context.Context, conn *pgx.Conn, schema, v
 	qual := pgx.Identifier{schema, view}.Sanitize()
 	var canInsert, canUpdate, canDelete, canTruncate bool
 	if err := conn.QueryRow(ctx, `
-		SELECT has_table_privilege(current_user, $1, 'INSERT'),
-		       has_table_privilege(current_user, $1, 'UPDATE'),
+		SELECT has_any_column_privilege(current_user, $1, 'INSERT'),
+		       has_any_column_privilege(current_user, $1, 'UPDATE'),
 		       has_table_privilege(current_user, $1, 'DELETE'),
 		       has_table_privilege(current_user, $1, 'TRUNCATE')
 	`, qual).Scan(&canInsert, &canUpdate, &canDelete, &canTruncate); err != nil {
-		return fmt.Errorf("%w: could not inspect target table privileges: %w", ErrPrivilegeCheckFailed, err)
+		return fmt.Errorf("inspect target table privileges: %w", err)
 	}
 	if canInsert || canUpdate || canDelete || canTruncate {
 		return fmt.Errorf("%w: role must be strictly SELECT-only on target view (found write privileges)", ErrPrivilegeCheckFailed)
@@ -241,7 +293,6 @@ func PullDBReadOnly(
 	dialer PGXDialFunc,
 	timeout time.Duration,
 	curCursor, curTiebreaker string,
-	verifyPrivileges bool,
 	disableTLSForTests bool,
 ) (PullResult, string, error) {
 	if timeout <= 0 || timeout > MaxTimeoutSeconds*time.Second {
@@ -257,7 +308,7 @@ func PullDBReadOnly(
 
 	conn, err := pgx.ConnectConfig(runCtx, connCfg)
 	if err != nil {
-		return PullResult{}, classifySSRFCode(err), err
+		return PullResult{}, classifyDBErrCode(err), err
 	}
 	defer func() {
 		closeCtx, cCancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -265,10 +316,12 @@ func PullDBReadOnly(
 		_ = conn.Close(closeCtx)
 	}()
 
-	if verifyPrivileges {
-		if err := VerifyExternalRolePrivileges(runCtx, conn, cfg.Schema, cfg.View); err != nil {
+	// On every run: the customer may grant more to the role after /test.
+	if err := VerifyExternalRolePrivileges(runCtx, conn, cfg.Schema, cfg.View); err != nil {
+		if errors.Is(err, ErrPrivilegeCheckFailed) {
 			return PullResult{}, "PRIVILEGE_ERROR", err
 		}
+		return PullResult{}, classifyDBErrCode(err), err
 	}
 
 	tx, err := conn.BeginTx(runCtx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
@@ -290,118 +343,91 @@ func PullDBReadOnly(
 		limit = DefaultDBRowLimit
 	}
 
-	hasCursor := curCursor != "" && curTiebreaker != ""
-	querySQL, selectCols, err := BuildSafeReadOnlyQuery(cfg, hasCursor)
+	types, err := readQueryTypes(runCtx, tx, cfg)
 	if err != nil {
-		return PullResult{}, "DB_ERROR", err
+		return PullResult{}, classifyDBErrCode(err), err
 	}
 
-	var rows pgx.Rows
-	if hasCursor {
-		cursorArg := parseTypedCursorParam(curCursor, cfg.CursorIsTemporal, true)
-		tieArg := parseTypedCursorParam(curTiebreaker, false, false)
-		rows, err = tx.Query(runCtx, querySQL, cursorArg, tieArg, limit)
+	res := PullResult{Items: []map[string]any{}, NextCursor: curCursor, NextTiebreaker: curTiebreaker}
+	source := dbSourceKey(cfg)
+	read := func(part readPart, args ...any) error {
+		sql, cols, err := BuildSafeReadOnlyQuery(cfg, types, part)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(runCtx, sql, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			vals, err := rows.Values()
+			if err != nil {
+				return err
+			}
+			item, cursor, tiebreaker, ok := mapRow(cfg, cols, vals)
+			if part != readOverlapped && cursor != "" && tiebreaker != "" {
+				res.NextCursor, res.NextTiebreaker, res.HasNewCursor = cursor, tiebreaker, true
+			}
+			if !ok {
+				res.Rejected++
+				continue
+			}
+			item["event_id"] = DeterministicEventID(collectorID, source, cursor, tiebreaker)
+			res.Items = append(res.Items, item)
+		}
+		return rows.Err()
+	}
+
+	if curCursor == "" || curTiebreaker == "" {
+		err = read(readFromStart, limit)
 	} else {
-		rows, err = tx.Query(runCtx, querySQL, limit)
+		err = read(readAfter, curCursor, curTiebreaker, limit)
 	}
 	if err != nil {
 		return PullResult{}, classifyDBErrCode(err), err
 	}
-	defer rows.Close()
-
-	res := PullResult{
-		Items:          make([]map[string]any, 0),
-		NextCursor:     curCursor,
-		NextTiebreaker: curTiebreaker,
-	}
-
-	for rows.Next() {
-		vals, vErr := rows.Values()
-		if vErr != nil {
-			return PullResult{}, classifyDBErrCode(vErr), vErr
-		}
-		rawByCol := make(map[string]any, len(selectCols))
-		rowMap := make(map[string]any, len(selectCols)+len(cfg.ColumnMapping)+2)
-		var cVal, tVal string
-		for i, colName := range selectCols {
-			v := vals[i]
-			strVal := formatCursorScalar(v)
-			if colName == cfg.CursorColumn {
-				cVal = strVal
-			}
-			if colName == cfg.TiebreakerColumn {
-				tVal = strVal
-			}
-			scrubbed := scrubField(colName, v)
-			rawByCol[colName] = scrubbed
-			rowMap[colName] = scrubbed
-		}
-		for target, srcCol := range cfg.ColumnMapping {
-			if val, ok := rawByCol[srcCol]; ok {
-				rowMap[target] = scrubField(target, val)
-			}
-		}
-		rowMap["event_id"] = DeterministicEventID(collectorID, cVal, tVal)
-		res.Items = append(res.Items, rowMap)
-
-		if cVal != "" {
-			res.NextCursor = cVal
-			res.NextTiebreaker = tVal
-			res.HasNewCursor = true
+	// Rows committed late sit just before the cursor. They are read apart, so
+	// they can never take the place of new rows nor move the cursor back. If
+	// this second read fails, the new rows are still kept.
+	if types.temporal() && curCursor != "" && curTiebreaker != "" {
+		found := len(res.Items)
+		if err := read(readOverlapped, curCursor, curTiebreaker, MaxDBRowLimit); err != nil {
+			res.Items = res.Items[:found]
+			res.OverlapSkipped = true
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return PullResult{}, classifyDBErrCode(err), err
-	}
 
-	if cfg.CursorIsTemporal && res.NextCursor != "" {
-		if ts, pErr := time.Parse(time.RFC3339Nano, res.NextCursor); pErr == nil {
-			lag := time.Since(ts).Seconds()
-			if lag > 0 {
-				res.CursorLagSeconds = lag
-			}
+	if types.temporal() {
+		if at, pErr := time.Parse(time.RFC3339Nano, res.NextCursor); pErr == nil {
+			res.CursorLagSeconds = max(0, time.Since(at).Seconds())
 		}
 	}
 	return res, "", nil
 }
 
-func formatCursorScalar(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return ""
-	case time.Time:
-		return x.UTC().Format(time.RFC3339Nano)
-	case [16]byte:
-		return uuid.UUID(x).String()
-	case uuid.UUID:
-		return x.String()
-	default:
-		return fmt.Sprint(x)
-	}
+func dbSourceKey(cfg DBReadOnlyConfig) string {
+	raw, _ := json.Marshal(cfg)
+	return sourceKey(KindDBReadOnly, raw)
 }
 
-// parseTypedCursorParam converts stored string cursor/tiebreaker scalars into
-// native Go types (time.Time, int64, uuid.UUID, or string) so pgx extended
-// protocol binds cleanly to TIMESTAMPTZ, BIGINT/INT, UUID, and TEXT columns.
-func parseTypedCursorParam(raw string, isTemporal, applyOverlap bool) any {
-	if isTemporal {
-		if ts, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-			if applyOverlap {
-				ts = ts.Add(-TemporalCursorOverlap)
-			}
-			return ts.UTC()
+// mapRow turns one row into a redacted item and returns its identity. ok is
+// false when the row has no identity or its date is not valid.
+func mapRow(cfg DBReadOnlyConfig, cols []string, vals []any) (item map[string]any, cursor, tiebreaker string, ok bool) {
+	item = make(map[string]any, len(cols)+len(cfg.ColumnMapping)+2)
+	raw := make(map[string]any, len(cols))
+	for i, col := range cols {
+		raw[col] = normalizeScalar(vals[i])
+		item[col] = scrubField(col, raw[col])
+	}
+	for target, col := range cfg.ColumnMapping {
+		if v, found := raw[col]; found {
+			item[target] = scrubField(target, scrubField(col, v))
 		}
 	}
-	if ts, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-		return ts.UTC()
-	}
-	if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
-		return n
-	}
-	if u, err := uuid.Parse(raw); err == nil {
-		return u
-	}
-	return raw
+	cursor, tiebreaker = cursorText(raw[cfg.CursorColumn]), cursorText(raw[cfg.TiebreakerColumn])
+	ok = cursor != "" && tiebreaker != "" && setOccurredAt(item, raw[cfg.CursorColumn])
+	return item, cursor, tiebreaker, ok
 }
 
 func classifyDBErrCode(err error) string {

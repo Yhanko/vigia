@@ -111,9 +111,10 @@ func TestValidateHTTPGetJSONConfig(t *testing.T) {
 	t.Parallel()
 
 	base := HTTPGetJSONConfig{
-		URL:       "https://api.example.com/v1/events",
-		ItemsPath: "$.items[*]",
-		Mapping:   map[string]string{"title": "$.msg"},
+		URL:         "https://api.example.com/v1/events",
+		ItemsPath:   "$.items[*]",
+		CursorField: "$.id",
+		Mapping:     map[string]string{"title": "$.msg"},
 	}
 	if err := ValidateHTTPGetJSONConfig(base, true, true); err != nil {
 		t.Fatalf("valid config failed: %v", err)
@@ -175,11 +176,11 @@ func TestValidatePGIdentifierAndBuildSafeReadOnlyQuery(t *testing.T) {
 		Limit:            100,
 	}
 
-	qNoCur, cols, err := BuildSafeReadOnlyQuery(cfg, false)
+	qNoCur, cols, err := BuildSafeReadOnlyQuery(cfg, queryTypes{"timestamptz", "bigint"}, readFromStart)
 	if err != nil {
 		t.Fatalf("BuildSafeReadOnlyQuery(false) err: %v", err)
 	}
-	wantNoCur := `SELECT "order_status", "amount", "updated_at", "id" FROM "vigia_views"."v_orders" ORDER BY "updated_at" ASC, "id" ASC LIMIT $1`
+	wantNoCur := `SELECT "order_status", "amount", "updated_at", "id" FROM "vigia_views"."v_orders" WHERE "updated_at" IS NOT NULL AND "id" IS NOT NULL AND "updated_at" <= now() + interval '24 hours' ORDER BY "updated_at" ASC, "id" ASC LIMIT $1`
 	if qNoCur != wantNoCur {
 		t.Fatalf("got SQL:\n%s\nwant:\n%s", qNoCur, wantNoCur)
 	}
@@ -187,11 +188,11 @@ func TestValidatePGIdentifierAndBuildSafeReadOnlyQuery(t *testing.T) {
 		t.Fatalf("expected 4 columns, got %v", cols)
 	}
 
-	qWithCur, _, err := BuildSafeReadOnlyQuery(cfg, true)
+	qWithCur, _, err := BuildSafeReadOnlyQuery(cfg, queryTypes{"timestamptz", "bigint"}, readAfter)
 	if err != nil {
 		t.Fatalf("BuildSafeReadOnlyQuery(true) err: %v", err)
 	}
-	wantWithCur := `SELECT "order_status", "amount", "updated_at", "id" FROM "vigia_views"."v_orders" WHERE ("updated_at", "id") > ($1, $2) ORDER BY "updated_at" ASC, "id" ASC LIMIT $3`
+	wantWithCur := `SELECT "order_status", "amount", "updated_at", "id" FROM "vigia_views"."v_orders" WHERE "updated_at" IS NOT NULL AND "id" IS NOT NULL AND ("updated_at", "id") > ($1::text::timestamptz, $2::text::bigint) AND "updated_at" <= now() + interval '24 hours' ORDER BY "updated_at" ASC, "id" ASC LIMIT $3`
 	if qWithCur != wantWithCur {
 		t.Fatalf("got SQL:\n%s\nwant:\n%s", qWithCur, wantWithCur)
 	}
@@ -213,9 +214,9 @@ func TestValidatePGIdentifierAndBuildSafeReadOnlyQuery(t *testing.T) {
 func TestDeterministicEventIDAndTargetChangeDetection(t *testing.T) {
 	t.Parallel()
 
-	id1 := DeterministicEventID("col-1", "2026-12-30T10:00:00Z", "42")
-	id2 := DeterministicEventID("col-1", "2026-12-30T10:00:00Z", "42")
-	id3 := DeterministicEventID("col-1", "2026-12-30T10:00:00Z", "43")
+	id1 := DeterministicEventID("col-1", "src", "2026-12-30T10:00:00Z", "42")
+	id2 := DeterministicEventID("col-1", "src", "2026-12-30T10:00:00Z", "42")
+	id3 := DeterministicEventID("col-1", "src", "2026-12-30T10:00:00Z", "43")
 	if id1 != id2 {
 		t.Fatalf("DeterministicEventID not stable: %q != %q", id1, id2)
 	}

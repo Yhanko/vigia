@@ -356,7 +356,7 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 		Columns:          []string{"title"},
 		CursorColumn:     "updated_at",
 		TiebreakerColumn: "id",
-	}, "ext_pass_3", prodPGX, 5*time.Second, "", "", true, true)
+	}, "ext_pass_3", prodPGX, 5*time.Second, "", "", true)
 	if ssrfErr == nil || ssrfCode != "BLOCKED_ADDRESS" {
 		t.Fatalf("prod PGX dialer must block 127.0.0.1 with BLOCKED_ADDRESS, got code=%q err=%v", ssrfCode, ssrfErr)
 	}
@@ -509,7 +509,7 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 		Columns:          []string{"title"},
 		CursorColumn:     "updated_at",
 		TiebreakerColumn: "id",
-	}, "ext_pass_3", testPGXDialer, 200*time.Millisecond, "", "", false, true)
+	}, "ext_pass_3", testPGXDialer, 200*time.Millisecond, "", "", true)
 	if slowErr == nil || slowCode != "TIMEOUT" {
 		t.Fatalf("expected TIMEOUT on slow view, got code=%q err=%v", slowCode, slowErr)
 	}
@@ -526,7 +526,7 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 		Columns:          []string{"title", "secret_note"},
 		CursorColumn:     "updated_at",
 		TiebreakerColumn: "id",
-	}, "ext_pass_3", tinyWireDialer, 5*time.Second, "", "", false, true)
+	}, "ext_pass_3", tinyWireDialer, 5*time.Second, "", "", true)
 	if wireErr == nil || wireCode != "TOO_LARGE" {
 		t.Fatalf("expected TOO_LARGE on tiny wire-read cap, got code=%q err=%v", wireCode, wireErr)
 	}
@@ -640,8 +640,9 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 			"kind":        "http_get_json",
 			"output_kind": "events",
 			"config": map[string]any{
-				"url":     httpSrv.URL + "/feed",
-				"mapping": map[string]string{"title": "$.title"},
+				"url":              httpSrv.URL + "/feed",
+				"tiebreaker_field": "$.id",
+				"mapping":          map[string]string{"title": "$.title"},
 			},
 		})
 		if rec.Code != http.StatusCreated {
@@ -653,8 +654,9 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 		"kind":        "http_get_json",
 		"output_kind": "events",
 		"config": map[string]any{
-			"url":     httpSrv.URL + "/feed",
-			"mapping": map[string]string{"title": "$.title"},
+			"url":              httpSrv.URL + "/feed",
+			"tiebreaker_field": "$.id",
+			"mapping":          map[string]string{"title": "$.title"},
 		},
 	})
 	if quotaFail.Code != http.StatusTooManyRequests {

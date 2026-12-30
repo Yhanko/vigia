@@ -24,6 +24,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/redaction"
 	"github.com/Yhanko/vigia/internal/platform/ssrf"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 // Authorizer validates RBAC permissions (collector:manage = owner/admin).
@@ -179,13 +180,30 @@ func collectorCredScope(orgID, collectorID string) crypto.Scope {
 	}
 }
 
-func (s *Service) authorizeManage(ctx context.Context, tid database.TenantID, actor organizations.Actor, requireReauth bool) error {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tid, actor, organizations.PermCollectorManage); err != nil {
-			return ErrForbidden
-		}
+func (s *Service) authorize(ctx context.Context, tid database.TenantID, actor organizations.Actor, perm organizations.Permission) error {
+	if s.authz == nil {
+		return nil
 	}
-	if requireReauth && !actor.LastAuthAt.IsZero() && s.clk.Now().UTC().Sub(actor.LastAuthAt) > organizations.ReauthWindow {
+	_, err := s.authz.Authorize(ctx, tid, actor, perm)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, organizations.ErrForbidden):
+		return ErrForbidden
+	case errors.Is(err, organizations.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, organizations.ErrMFASetupRequired):
+		return ErrMFARequired
+	default:
+		return fmt.Errorf("%w: authorize: %w", ErrServiceUnavailable, err)
+	}
+}
+
+func (s *Service) authorizeManage(ctx context.Context, tid database.TenantID, actor organizations.Actor, requireReauth bool) error {
+	if err := s.authorize(ctx, tid, actor, organizations.PermCollectorManage); err != nil {
+		return err
+	}
+	if requireReauth && (actor.LastAuthAt.IsZero() || s.clk.Now().UTC().Sub(actor.LastAuthAt) > organizations.ReauthWindow) {
 		return ErrReauthRequired
 	}
 	return nil
@@ -306,10 +324,8 @@ func (s *Service) Create(ctx context.Context, tid database.TenantID, actor organ
 
 // ListByProject returns all collectors in a project (never exposing credentials).
 func (s *Service) ListByProject(ctx context.Context, tid database.TenantID, actor organizations.Actor, projectID string) ([]Collector, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tid, actor, organizations.PermProjectRead); err != nil {
-			return nil, ErrForbidden
-		}
+	if err := s.authorize(ctx, tid, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
 	}
 	orgUUID, err := uuid.Parse(tid.String())
 	if err != nil {
@@ -350,10 +366,8 @@ func (s *Service) ListByProject(ctx context.Context, tid database.TenantID, acto
 
 // Get retrieves a single collector without exposing credentials.
 func (s *Service) Get(ctx context.Context, tid database.TenantID, actor organizations.Actor, collectorID string) (Collector, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tid, actor, organizations.PermProjectRead); err != nil {
-			return Collector{}, ErrForbidden
-		}
+	if err := s.authorize(ctx, tid, actor, organizations.PermProjectRead); err != nil {
+		return Collector{}, err
 	}
 	orgUUID, err := uuid.Parse(tid.String())
 	if err != nil {
@@ -461,6 +475,8 @@ func (s *Service) Update(ctx context.Context, tid database.TenantID, actor organ
 			}
 			newConfigRaw = in.Config
 		}
+		// The cursor only makes sense for the source it was read from.
+		sourceChanged := sourceKey(curKind, curConfigRaw) != sourceKey(curKind, newConfigRaw)
 		if reenteredCreds {
 			plain, _ := json.Marshal(in.Credentials)
 			enc, eErr := s.cipher.Encrypt(collectorCredScope(orgUUID.String(), colUUID.String()), plain)
@@ -476,6 +492,10 @@ func (s *Service) Update(ctx context.Context, tid database.TenantID, actor organ
 			    config = $7, credentials_encrypted = $8,
 			    consecutive_failures = CASE WHEN $4 = true AND enabled = false THEN 0 ELSE consecutive_failures END,
 			    disabled_reason = CASE WHEN $4 = true THEN NULL ELSE disabled_reason END,
+			    cursor_value = CASE WHEN $9 THEN '' ELSE cursor_value END,
+			    cursor_tiebreaker = CASE WHEN $9 THEN '' ELSE cursor_tiebreaker END,
+			    cursor_updated_at = CASE WHEN $9 THEN NULL ELSE cursor_updated_at END,
+			    next_run_at = CASE WHEN $9 THEN now() ELSE next_run_at END,
 			    updated_at = now()
 			WHERE organization_id = $1 AND id = $2
 			RETURNING id, organization_id, project_id, environment_id, name, kind, output_kind,
@@ -483,7 +503,7 @@ func (s *Service) Update(ctx context.Context, tid database.TenantID, actor organ
 			          (credentials_encrypted IS NOT NULL), cursor_value, cursor_tiebreaker,
 			          cursor_updated_at, consecutive_failures, last_error_code, last_run_at,
 			          next_run_at, disabled_reason, created_at, updated_at
-		`, orgUUID, colUUID, newName, newEnabled, newInterval, newTimeout, newConfigRaw, newEncCreds))
+		`, orgUUID, colUUID, newName, newEnabled, newInterval, newTimeout, newConfigRaw, newEncCreds, sourceChanged))
 		if sErr != nil {
 			return sErr
 		}
@@ -491,6 +511,7 @@ func (s *Service) Update(ctx context.Context, tid database.TenantID, actor organ
 		return writeCollectorAuditTx(ctx, tx, orgUUID, actor, "collector.updated", colUUID.String(), map[string]any{
 			"enabled":             newEnabled,
 			"credentials_updated": reenteredCreds,
+			"cursor_reset":        sourceChanged,
 		})
 	})
 	return out, err
@@ -534,7 +555,7 @@ func (s *Service) TestCollector(ctx context.Context, tid database.TenantID, acto
 	}
 
 	// External call runs strictly OUTSIDE any Vigia transaction (ADR-012 §3.1).
-	res, errCode, pullErr := s.performExternalPull(ctx, loaded, true)
+	res, errCode, pullErr := s.performExternalPull(ctx, loaded)
 	// Audit test execution without secrets.
 	_ = database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
 		return writeCollectorAuditTx(ctx, tx, loaded.orgUUID, actor, "collector.tested", collectorID, map[string]any{
@@ -543,7 +564,7 @@ func (s *Service) TestCollector(ctx context.Context, tid database.TenantID, acto
 		})
 	})
 	if pullErr != nil {
-		return nil, pullErr
+		return nil, &PullError{Code: errCode, Err: pullErr}
 	}
 	if len(res.Items) > MaxTestPreviewItems {
 		return res.Items[:MaxTestPreviewItems], nil
@@ -582,7 +603,7 @@ func (s *Service) TriggerRun(ctx context.Context, tid database.TenantID, actor o
 func (s *Service) ExecuteCollector(ctx context.Context, tid database.TenantID, collectorID string) error {
 	releaseSlot, ok := s.acquireOrgConcurrencySlot(ctx, tid.String())
 	if !ok {
-		return nil // org already running max 2 concurrent collectors; next cycle retries
+		return ErrBusy
 	}
 	defer releaseSlot()
 
@@ -598,7 +619,7 @@ func (s *Service) ExecuteCollector(ctx context.Context, tid database.TenantID, c
 	}
 
 	// Step 2 (OUTSIDE any Vigia DB tx): execute external HTTP or PostgreSQL pull.
-	res, errCode, pullErr := s.performExternalPull(ctx, loaded, false)
+	res, errCode, pullErr := s.performExternalPull(ctx, loaded)
 	now := s.clk.Now().UTC()
 
 	if pullErr != nil {
@@ -606,32 +627,30 @@ func (s *Service) ExecuteCollector(ctx context.Context, tid database.TenantID, c
 		return s.recordFailureTx(ctx, tid, loaded, errCode, now)
 	}
 
+	if res.Rejected > 0 || res.Truncated || res.OverlapSkipped {
+		s.logger.Warn("collector run left items out", "collector_id", collectorID,
+			"rejected", res.Rejected, "truncated", res.Truncated, "overlap_skipped", res.OverlapSkipped)
+	}
 	if res.CursorLagSeconds > 0 {
 		s.obs.CursorLagSeconds.Store(int64(res.CursorLagSeconds))
 	}
 
 	// Step 3 (Atomic tx2): advance cursor AND enqueue normalized items to `ingest` in ONE tx!
 	err = database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
-		if len(res.Items) > 0 && s.ingester != nil {
-			envStr := ""
-			if loaded.envUUID != nil {
-				envStr = loaded.envUUID.String()
-			}
-			if loaded.outputKind == OutputMetrics {
-				pts := mapItemsToMetrics(res.Items, now)
-				if len(pts) > 0 {
-					if _, iErr := s.ingester.IngestNormalizedMetricsTx(ctx, tx, loaded.orgUUID.String(), loaded.projUUID.String(), envStr, metrics.SourcePull, pts); iErr != nil {
-						return iErr
-					}
-				}
-			} else {
-				evts := mapItemsToEvents(loaded.name, res.Items, now)
-				if len(evts) > 0 {
-					if _, iErr := s.ingester.IngestNormalizedEventsTx(ctx, tx, loaded.orgUUID.String(), loaded.projUUID.String(), envStr, metrics.SourcePull, evts); iErr != nil {
-						return iErr
-					}
-				}
-			}
+		// Another run or a change of configuration may have come first. This
+		// result then belongs to an old cursor or source and is discarded.
+		var current bool
+		if qErr := tx.QueryRow(ctx, `
+			SELECT config = $3::jsonb AND cursor_value = $4 AND cursor_tiebreaker = $5
+			FROM collectors WHERE organization_id = $1 AND id = $2 FOR UPDATE
+		`, loaded.orgUUID, loaded.colUUID, loaded.configRaw, loaded.cursorValue, loaded.cursorTiebreaker).Scan(&current); qErr != nil && !errors.Is(qErr, pgx.ErrNoRows) {
+			return qErr
+		}
+		if !current {
+			return nil
+		}
+		if iErr := s.ingestTx(ctx, tx, loaded, res.Items, now); iErr != nil {
+			return iErr
 		}
 
 		nextRun := now.Add(time.Duration(loaded.intervalSec) * time.Second)
@@ -661,6 +680,62 @@ func (s *Service) ExecuteCollector(ctx context.Context, tid database.TenantID, c
 	}
 	s.obs.RunsSucceeded.Add(1)
 	return nil
+}
+
+// ingestTx sends the items that were not stored before to the `ingest` queue.
+func (s *Service) ingestTx(ctx context.Context, tx pgx.Tx, lc loadedCollector, items []map[string]any, now time.Time) error {
+	if len(items) == 0 || s.ingester == nil {
+		return nil
+	}
+	table := "telemetry_event_ids"
+	if lc.outputKind == OutputMetrics {
+		table = "metric_event_ids"
+	}
+	// The overlap reads the same rows many times. The worker would drop the
+	// repeated ones, but only after they had used the organization's quota.
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i], _ = it["event_id"].(string)
+	}
+	rows, err := tx.Query(ctx, `SELECT event_id FROM `+table+` WHERE organization_id = $1 AND project_id = $2 AND event_id = ANY($3)`, lc.orgUUID, lc.projUUID, ids)
+	if err != nil {
+		return err
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	known := make(map[string]struct{}, len(stored))
+	for _, id := range stored {
+		known[id] = struct{}{}
+	}
+	fresh := make([]map[string]any, 0, len(items))
+	for i, it := range items {
+		if _, ok := known[ids[i]]; !ok {
+			fresh = append(fresh, it)
+		}
+	}
+
+	envStr := ""
+	if lc.envUUID != nil {
+		envStr = lc.envUUID.String()
+	}
+	kept := 0
+	if lc.outputKind == OutputMetrics {
+		pts := mapItemsToMetrics(fresh, now)
+		if kept = len(pts); kept > 0 {
+			_, err = s.ingester.IngestNormalizedMetricsTx(ctx, tx, lc.orgUUID.String(), lc.projUUID.String(), envStr, metrics.SourcePull, pts)
+		}
+	} else {
+		evts := mapItemsToEvents(lc.name, fresh, now)
+		if kept = len(evts); kept > 0 {
+			_, err = s.ingester.IngestNormalizedEventsTx(ctx, tx, lc.orgUUID.String(), lc.projUUID.String(), envStr, metrics.SourcePull, evts)
+		}
+	}
+	if err == nil && kept < len(fresh) {
+		s.logger.Warn("collector items are not valid telemetry", "collector_id", lc.colUUID.String(), "dropped", len(fresh)-kept)
+	}
+	return err
 }
 
 func (s *Service) recordFailureTx(ctx context.Context, tid database.TenantID, loaded loadedCollector, errCode string, now time.Time) error {
@@ -776,7 +851,7 @@ func (s *Service) loadForExecution(ctx context.Context, tid database.TenantID, c
 	return lc, nil
 }
 
-func (s *Service) performExternalPull(ctx context.Context, lc loadedCollector, verifyPrivileges bool) (PullResult, string, error) {
+func (s *Service) performExternalPull(ctx context.Context, lc loadedCollector) (PullResult, string, error) {
 	timeout := time.Duration(lc.timeoutSec) * time.Second
 	if timeout <= 0 || timeout > MaxTimeoutSeconds*time.Second {
 		timeout = DefaultTimeoutSeconds * time.Second
@@ -799,7 +874,7 @@ func (s *Service) performExternalPull(ctx context.Context, lc loadedCollector, v
 		if lc.creds != nil {
 			dbPass = lc.creds.DBPass
 		}
-		return PullDBReadOnly(ctx, lc.colUUID.String(), cfg, dbPass, s.pgxDialer, timeout, lc.cursorValue, lc.cursorTiebreaker, verifyPrivileges, s.disableDBTLSForTst)
+		return PullDBReadOnly(ctx, lc.colUUID.String(), cfg, dbPass, s.pgxDialer, timeout, lc.cursorValue, lc.cursorTiebreaker, s.disableDBTLSForTst)
 	default:
 		return PullResult{}, "INTERNAL_ERROR", fmt.Errorf("unknown collector kind %q", lc.kind)
 	}
@@ -878,26 +953,33 @@ func (s *Service) acquireOrgConcurrencySlot(ctx context.Context, orgID string) (
 	}, true
 }
 
+// maxMetricAge is the retention of raw metrics (migration 00022).
+const maxMetricAge = 30 * 24 * time.Hour
+
+// itemTime is when the item happened. A date in the future is a wrong clock,
+// and is replaced by the time of the pull.
+func itemTime(it map[string]any, now time.Time) time.Time {
+	at, ok := it[occurredAtField].(time.Time)
+	if !ok || at.After(now.Add(metrics.MaxFutureSkew)) {
+		return now
+	}
+	return at
+}
+
 func mapItemsToMetrics(items []map[string]any, now time.Time) []metrics.NormalizedMetricPoint {
 	out := make([]metrics.NormalizedMetricPoint, 0, len(items))
 	for _, it := range items {
 		name := strings.TrimSpace(fmt.Sprint(it["name"]))
-		if name == "" || name == "<nil>" {
+		if !metrics.ValidMetricName(name) {
 			continue
 		}
-		var val float64
-		switch v := it["value"].(type) {
-		case float64:
-			val = v
-		case int64:
-			val = float64(v)
-		case int:
-			val = float64(v)
-		default:
+		val, ok := numericValue(it["value"])
+		if !ok || math.IsNaN(val) || math.IsInf(val, 0) {
 			continue
 		}
-		if math.IsNaN(val) || math.IsInf(val, 0) {
-			continue
+		at := itemTime(it, now)
+		if now.Sub(at) > maxMetricAge {
+			continue // retention would delete it on the same day
 		}
 		mType := strings.TrimSpace(fmt.Sprint(it["type"]))
 		if mType != metrics.TypeCounter {
@@ -924,7 +1006,7 @@ func mapItemsToMetrics(items []map[string]any, now time.Time) []metrics.Normaliz
 			Value:      val,
 			Labels:     cleanLabels,
 			SeriesHash: metrics.ComputeSeriesHash(name, mType, cleanLabels),
-			OccurredAt: now,
+			OccurredAt: at,
 			ReceivedAt: now,
 		})
 	}
@@ -939,11 +1021,9 @@ func mapItemsToEvents(collectorName string, items []map[string]any, now time.Tim
 		if title == "" || title == "<nil>" {
 			title = "Pulled event from " + collectorName
 		}
-		if len(title) > 256 {
-			title = title[:256]
-		}
+		title = textutil.Truncate(title, 256)
 		evType := strings.TrimSpace(fmt.Sprint(it["event_type"]))
-		if evType == "" || evType == "<nil>" {
+		if !metrics.ValidEventType(evType) {
 			evType = "collector.pull"
 		}
 		sev := strings.ToLower(strings.TrimSpace(fmt.Sprint(it["severity"])))
@@ -954,7 +1034,7 @@ func mapItemsToEvents(collectorName string, items []map[string]any, now time.Tim
 		}
 		attrs := make(map[string]any, len(it))
 		for k, v := range it {
-			if k == "event_id" || k == "title" || k == "event_type" || k == "severity" {
+			if k == "event_id" || k == "title" || k == "event_type" || k == "severity" || k == occurredAtField {
 				continue
 			}
 			attrs[k] = scrubField(k, v)
@@ -966,7 +1046,7 @@ func mapItemsToEvents(collectorName string, items []map[string]any, now time.Tim
 			EventType:     evType,
 			Severity:      sev,
 			Title:         title,
-			OccurredAt:    now,
+			OccurredAt:    itemTime(it, now),
 			ReceivedAt:    now,
 			Attributes:    attrs,
 		})

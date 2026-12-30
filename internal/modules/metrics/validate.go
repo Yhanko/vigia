@@ -96,6 +96,12 @@ type rawEventEntry struct {
 	Attributes  map[string]any `json:"attributes"`
 }
 
+// ValidMetricName reports whether name can be stored as a metric name.
+func ValidMetricName(name string) bool { return metricNameRe.MatchString(name) }
+
+// ValidEventType reports whether t can be stored as an event type.
+func ValidEventType(t string) bool { return eventTypeRe.MatchString(t) }
+
 // CheckJSONDepth verifies that raw JSON does not exceed maxDepth nested objects
 // or arrays before json.Unmarshal runs (anti-DoS, README §7.1, ADR-007 §3.2).
 func CheckJSONDepth(raw []byte, maxDepth int) error {

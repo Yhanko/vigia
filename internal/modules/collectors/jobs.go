@@ -72,6 +72,10 @@ func (e RiverEnqueuer) EnqueueCollectorRun(ctx context.Context, orgID, collector
 	return err
 }
 
+// busyRetryDelay is how long a run waits when its organization already has the
+// maximum number of collectors running.
+const busyRetryDelay = 10 * time.Second
+
 // RunCollectorWorker executes pull collectors inside `vigia fetcher`.
 type RunCollectorWorker struct {
 	river.WorkerDefaults[RunCollectorArgs]
@@ -92,7 +96,11 @@ func (w *RunCollectorWorker) Work(ctx context.Context, job *river.Job[RunCollect
 	if err != nil {
 		return err
 	}
-	return w.svc.ExecuteCollector(ctx, tid, job.Args.CollectorID)
+	err = w.svc.ExecuteCollector(ctx, tid, job.Args.CollectorID)
+	if errors.Is(err, ErrBusy) {
+		return river.JobSnooze(busyRetryDelay)
+	}
+	return err
 }
 
 // ScheduleDueCollectorsWorker discovers due collectors via SECURITY DEFINER

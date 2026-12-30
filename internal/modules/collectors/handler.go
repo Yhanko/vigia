@@ -199,7 +199,10 @@ func (h *Handler) handleRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	var pull *PullError
 	switch {
+	case errors.Is(err, ErrMFARequired):
+		httpserver.WriteError(w, r, http.StatusForbidden, "MFA_SETUP_REQUIRED", "Multi-factor authentication setup is required for privileged roles.")
 	case errors.Is(err, ErrReauthRequired):
 		httpserver.WriteError(w, r, http.StatusUnauthorized, "REAUTH_REQUIRED", "Recent authentication is required to manage collector credentials or targets.")
 	case errors.Is(err, ErrReenterCredentials):
@@ -217,10 +220,12 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	case errors.Is(err, ErrServiceUnavailable):
 		w.Header().Set("Retry-After", "5")
 		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Collector service temporarily unavailable.")
+	case errors.As(err, &pull):
+		httpserver.WriteError(w, r, http.StatusBadGateway, "COLLECTOR_EXECUTION_FAILED", "The source could not be read ("+pull.Code+").")
 	default:
 		if h.logger != nil {
 			h.logger.Error("collectors handler error", "error", err)
 		}
-		httpserver.WriteError(w, r, http.StatusBadGateway, "COLLECTOR_EXECUTION_FAILED", "Collector execution failed.")
+		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "An unexpected error occurred.")
 	}
 }
