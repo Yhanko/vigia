@@ -20,22 +20,28 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/metrics"
 )
 
-// Queue names and initial concurrency/attempt limits from ADR-004 §3.2.
+// Queue names and initial concurrency/attempt limits from ADR-004 §3.2 and ADR-012 §3.1.
 const (
 	QueueIngest        = "ingest"
 	QueueAlerts        = "alerts"
 	QueueNotifications = "notifications"
 	QueueMaintenance   = "maintenance"
+	QueueCollectors    = "collectors"
+	QueueChecks        = "checks"
 
 	ConcurrencyIngest        = 16
 	ConcurrencyAlerts        = 4
 	ConcurrencyNotifications = 8
 	ConcurrencyMaintenance   = 2
+	ConcurrencyCollectors    = 10
+	ConcurrencyChecks        = 16
 
 	MaxAttemptsIngest        = 5
 	MaxAttemptsAlerts        = 5
 	MaxAttemptsNotifications = 8
 	MaxAttemptsMaintenance   = 3
+	MaxAttemptsCollectors    = 3
+	MaxAttemptsChecks        = 3
 
 	// Completed/cancelled/discarded job retention from ADR-004 §3.4.
 	RetentionCompleted = 1 * time.Hour
@@ -64,6 +70,7 @@ const (
 	RoleInsertOnly Role = "insert_only"
 	RoleWorker     Role = "worker"
 	RoleDispatcher Role = "dispatcher"
+	RoleFetcher    Role = "fetcher"
 )
 
 // ClientOptions configures a River client for API, worker, or dispatcher processes.
@@ -121,6 +128,16 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 		cfg.Workers = opts.Workers
 		cfg.Queues = map[string]river.QueueConfig{
 			QueueNotifications: {MaxWorkers: ConcurrencyNotifications},
+		}
+	case RoleFetcher:
+		if opts.Workers == nil {
+			opts.Workers = river.NewWorkers()
+		}
+		cfg.Workers = opts.Workers
+		cfg.PeriodicJobs = opts.PeriodicJobs
+		cfg.Queues = map[string]river.QueueConfig{
+			QueueCollectors: {MaxWorkers: ConcurrencyCollectors},
+			QueueChecks:     {MaxWorkers: ConcurrencyChecks},
 		}
 	default:
 		return nil, fmt.Errorf("jobs: unsupported role %q", opts.Role)

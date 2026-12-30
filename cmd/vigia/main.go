@@ -63,6 +63,7 @@ Commands:
   api                            Start the HTTP API server
   worker                         Start the River background worker (ingest, alerts, maintenance + periodic jobs)
   dispatcher                     Start the River notification dispatcher (notifications queue)
+  fetcher                        Start the River outbound fetcher (collectors and checks queues)
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
@@ -84,6 +85,8 @@ func main() {
 		err = runRiverRole(jobs.RoleWorker, "vigia-worker")
 	case "dispatcher":
 		err = runRiverRole(jobs.RoleDispatcher, "vigia-dispatcher")
+	case "fetcher":
+		err = runFetcher()
 	case "migrate":
 		action := "up"
 		if len(os.Args) >= 3 {

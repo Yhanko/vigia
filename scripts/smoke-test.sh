@@ -51,6 +51,7 @@ if [ "$CHECK_DOCKER" = "1" ]; then
   docker compose "${COMPOSE_ARGS[@]}" exec -T api /vigia healthcheck || fail "healthcheck interno da api falhou"
   docker compose "${COMPOSE_ARGS[@]}" exec -T worker /vigia healthcheck || fail "healthcheck interno do worker falhou"
   docker compose "${COMPOSE_ARGS[@]}" exec -T dispatcher /vigia healthcheck || fail "healthcheck interno do dispatcher falhou"
+  docker compose "${COMPOSE_ARGS[@]}" exec -T fetcher /vigia healthcheck || fail "healthcheck interno do fetcher falhou"
 else
   echo "[4/5] Readiness interna Docker ignorada (CHECK_DOCKER=0)"
 fi
