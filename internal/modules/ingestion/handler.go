@@ -27,6 +27,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 	"github.com/Yhanko/vigia/internal/platform/redaction"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 const (
@@ -331,7 +332,7 @@ func (h *Handler) handleEnvelope(w http.ResponseWriter, r *http.Request) {
 		if env.Header.SDK.Version != "" {
 			sdkStr += "/" + env.Header.SDK.Version
 		}
-		authParams.ClientSDK = truncateString(sdkStr, maxClientSDKLen)
+		authParams.ClientSDK = textutil.Truncate(sdkStr, maxClientSDKLen)
 	}
 
 	// If envelope contained no `event` items (e.g., only transaction/session), return 200 immediately (ADR-017 §3.5).

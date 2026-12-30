@@ -3364,6 +3364,1688 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/metric-alert-rules:
+    get:
+      operationId: listMetricAlertRules
+      summary: List the metric alert rules of a project
+      tags:
+        - metric-alert-rules
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricRuleListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createMetricAlertRule
+      summary: Create a metric alert rule. Error and metric rules share the plan limit
+      tags:
+        - metric-alert-rules
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMetricRuleRequest"
+      responses:
+        "201":
+          description: Rule created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricRule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/projects/{projectId}/metric-alert-rules/dry-run:
+    post:
+      operationId: dryRunMetricAlertRule
+      summary: Evaluate a rule now, without saving it or telling anybody
+      tags:
+        - metric-alert-rules
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMetricRuleRequest"
+      responses:
+        "200":
+          description: Result by group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricRuleDryRunResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/metric-alert-rules/{ruleId}:
+    get:
+      operationId: getMetricAlertRule
+      summary: Get a metric alert rule
+      tags:
+        - metric-alert-rules
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+      responses:
+        "200":
+          description: Rule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricRule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    patch:
+      operationId: updateMetricAlertRule
+      summary: Change a metric alert rule. A new condition, or disabling it, closes its open incidents
+      tags:
+        - metric-alert-rules
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMetricRuleRequest"
+      responses:
+        "200":
+          description: Rule updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricRule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteMetricAlertRule
+      summary: Delete a metric alert rule and close its open incidents
+      tags:
+        - metric-alert-rules
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/AlertRuleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Rule deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents:
+    get:
+      operationId: listIncidents
+      summary: List incidents, the most recent first
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, acknowledged, resolved]
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [info, warning, critical]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Incidents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}:
+    get:
+      operationId: getIncident
+      summary: Get an incident
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+      responses:
+        "200":
+          description: Incident
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}/events:
+    get:
+      operationId: listIncidentEvents
+      summary: List the timeline of an incident
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+      responses:
+        "200":
+          description: Timeline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentEventListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}/acknowledge:
+    post:
+      operationId: acknowledgeIncident
+      summary: Acknowledge an open incident
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Incident acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}/resolve:
+    post:
+      operationId: resolveIncident
+      summary: Resolve an incident
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Incident resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}/assign:
+    post:
+      operationId: assignIncident
+      summary: Assign an incident to a member
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignIncidentRequest"
+      responses:
+        "200":
+          description: Incident assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}/notes:
+    post:
+      operationId: addIncidentNote
+      summary: Add a plain text note to the timeline
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddIncidentNoteRequest"
+      responses:
+        "201":
+          description: Note added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentEvent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/incidents/{incidentId}/link-issue:
+    post:
+      operationId: linkIncidentIssue
+      summary: Link an incident to an issue of the same project
+      tags:
+        - incidents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/IncidentIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkIncidentIssueRequest"
+      responses:
+        "200":
+          description: Issue linked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/silences:
+    get:
+      operationId: listSilences
+      summary: List silences
+      tags:
+        - silences
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Silences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SilenceListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createSilence
+      summary: Silence the notifications of a scope, a rule or some labels for a time
+      tags:
+        - silences
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSilenceRequest"
+      responses:
+        "201":
+          description: Silence created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Silence"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/silences/{silenceId}:
+    delete:
+      operationId: cancelSilence
+      summary: Cancel a silence
+      tags:
+        - silences
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/SilenceIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Silence cancelled
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/maintenance-windows:
+    get:
+      operationId: listMaintenanceWindows
+      summary: List maintenance windows
+      tags:
+        - maintenance-windows
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Maintenance windows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceWindowListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createMaintenanceWindow
+      summary: Create a maintenance window. It silences alerts and keeps checks out of the uptime
+      tags:
+        - maintenance-windows
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMaintenanceWindowRequest"
+      responses:
+        "201":
+          description: Maintenance window created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceWindow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/maintenance-windows/{windowId}:
+    delete:
+      operationId: cancelMaintenanceWindow
+      summary: Cancel a maintenance window
+      tags:
+        - maintenance-windows
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/MaintenanceWindowIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Maintenance window cancelled
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/projects/{projectId}/collectors:
+    get:
+      operationId: listCollectors
+      summary: List the pull collectors of a project
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+      responses:
+        "200":
+          description: Collectors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createCollector
+      summary: Create a pull collector. Needs a recent sign-in
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCollectorRequest"
+      responses:
+        "201":
+          description: Collector created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collector"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/collectors/{collectorId}:
+    get:
+      operationId: getCollector
+      summary: Get a collector. Credentials are never returned
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CollectorIDPath"
+      responses:
+        "200":
+          description: Collector
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collector"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    patch:
+      operationId: updateCollector
+      summary: Change a collector. A new host or port needs the credentials again
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CollectorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCollectorRequest"
+      responses:
+        "200":
+          description: Collector updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collector"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteCollector
+      summary: Delete a collector
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CollectorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Collector deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/collectors/{collectorId}/test:
+    post:
+      operationId: testCollector
+      summary: Read the source once and show a few items, without saving them
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CollectorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: First items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorPreviewResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/collectors/{collectorId}/run:
+    post:
+      operationId: runCollector
+      summary: Run a collector now
+      tags:
+        - collectors
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CollectorIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "202":
+          description: Run queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorRunResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/webhook:
+    post:
+      operationId: createWebhookDestination
+      summary: Create a webhook. It must be verified before it gets alerts
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWebhookDestinationRequest"
+      responses:
+        "201":
+          description: Webhook created. The signing secret is shown only once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDestinationCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/{destinationId}/verify:
+    post:
+      operationId: verifyWebhookDestination
+      summary: Send the challenge to a webhook and activate it when it answers
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Webhook active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookVerifiedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/{destinationId}/test:
+    post:
+      operationId: testWebhookDestination
+      summary: Send a signed test message to a webhook
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Message accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookTestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/{destinationId}/rotate-secret:
+    post:
+      operationId: rotateWebhookSecret
+      summary: Create a new signing secret. The previous one still signs for 24 hours. Needs a recent sign-in
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: New secret. It is shown only once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RotateWebhookSecretResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/slack:
+    post:
+      operationId: createSlackDestination
+      summary: Create a Slack integration from an incoming webhook URL
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChatIntegrationRequest"
+      responses:
+        "201":
+          description: Integration created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatIntegrationCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/teams:
+    post:
+      operationId: createTeamsDestination
+      summary: Create a Microsoft Teams integration from a workflow webhook URL
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChatIntegrationRequest"
+      responses:
+        "201":
+          description: Integration created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatIntegrationCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notification-destinations/{destinationId}/test-integration:
+    post:
+      operationId: testChatIntegration
+      summary: Send a test message to Slack or Teams
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Message delivered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatIntegrationTestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /webpush/vapid-public-key:
+    get:
+      operationId: getWebPushPublicKey
+      summary: Get the public key that a browser needs to subscribe
+      tags:
+        - web-push
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Public key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebPushPublicKeyResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/webpush/subscriptions:
+    post:
+      operationId: createWebPushSubscription
+      summary: Register this browser of the current user
+      tags:
+        - web-push
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWebPushSubscriptionRequest"
+      responses:
+        "201":
+          description: Browser registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebPushSubscriptionCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/webpush/subscriptions/{destinationId}:
+    delete:
+      operationId: deleteWebPushSubscription
+      summary: Remove a browser of the current user
+      tags:
+        - web-push
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Browser removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /stream/ticket:
+    post:
+      operationId: createStreamTicket
+      summary: Create a single-use ticket to open the real-time stream
+      tags:
+        - real-time
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStreamTicketRequest"
+      responses:
+        "201":
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StreamTicketResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /stream:
+    get:
+      operationId: openStream
+      summary: Real-time events of an organization (Server-Sent Events)
+      tags:
+        - real-time
+      security:
+        - sessionCookie: []
+        - clientToken: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          description: Organization. X-Vigia-Org-Id is accepted instead.
+          schema:
+            type: string
+            format: uuid
+        - name: ticket
+          in: query
+          required: false
+          description: Single-use ticket. API keys are refused here and must go in Authorization.
+          schema:
+            type: string
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Continue after this event.
+          schema:
+            type: string
+        - name: lastEventId
+          in: query
+          required: false
+          description: The same as the header, for clients that cannot send it.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Each event has an id and a StreamEvent in JSON
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /notifications:
+    get:
+      operationId: listMyNotifications
+      summary: List the 100 latest in-app notifications of the current user
+      tags:
+        - real-time
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          description: Organization. X-Vigia-Org-Id is accepted instead.
+          schema:
+            type: string
+            format: uuid
+        - name: unread
+          in: query
+          required: false
+          description: Only the unread ones.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InAppNotificationListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /notifications/{notificationId}/read:
+    patch:
+      operationId: markNotificationRead
+      summary: Mark a notification as read
+      tags:
+        - real-time
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/NotificationIDPath"
+        - name: organization_id
+          in: query
+          required: false
+          description: Organization. X-Vigia-Org-Id is accepted instead.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Marked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationReadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      summary: Mark every notification as read
+      tags:
+        - real-time
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          description: Organization. X-Vigia-Org-Id is accepted instead.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Marked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationsReadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /ingest/metrics:
+    post:
+      operationId: ingestMetrics
+      summary: Send a batch of metric points (ADR-007). The limits count points
+      tags:
+        - ingestion
+      security:
+        - ingestKey: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A batch that is sent again with the same key is stored only once.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestMetricsRequest"
+      responses:
+        "202":
+          description: Batch accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /ingest/events:
+    post:
+      operationId: ingestEvents
+      summary: Send a batch of events (ADR-016). The limits count events
+      tags:
+        - ingestion
+      security:
+        - ingestKey: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A batch that is sent again with the same key is stored only once.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestEventsRequest"
+      responses:
+        "202":
+          description: Batch accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /ingest/logs:
+    post:
+      operationId: ingestLogs
+      summary: Send logs in plain JSON (ADR-022)
+      tags:
+        - ingestion
+      security:
+        - ingestKey: []
+      parameters:
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestLogsRequest"
+      responses:
+        "202":
+          description: Logs accepted. The refused ones are counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestLogsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /ingest/otel/v1/logs:
+    post:
+      operationId: ingestOtlpLogs
+      summary: Send logs in OTLP/HTTP (ADR-006). Errors are a google.rpc.Status
+      tags:
+        - ingestion
+      security:
+        - ingestKey: []
+      parameters:
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtlpPayload"
+      responses:
+        "200":
+          description: OTLP export response, in the format of the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtlpPayload"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /ingest/otel/v1/traces:
+    post:
+      operationId: ingestOtlpTraces
+      summary: Send traces in OTLP/HTTP (ADR-006). Errors are a google.rpc.Status
+      tags:
+        - ingestion
+      security:
+        - ingestKey: []
+      parameters:
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtlpPayload"
+      responses:
+        "200":
+          description: OTLP export response, in the format of the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtlpPayload"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /ingest/otel/v1/metrics:
+    post:
+      operationId: ingestOtlpMetrics
+      summary: Send metrics in OTLP/HTTP (ADR-006). Errors are a google.rpc.Status
+      tags:
+        - ingestion
+      security:
+        - ingestKey: []
+      parameters:
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtlpPayload"
+      responses:
+        "200":
+          description: OTLP export response, in the format of the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtlpPayload"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/projects/{projectId}/sourcemaps:
+    post:
+      operationId: uploadSourceMaps
+      summary: Upload a ZIP bundle of source maps (ADR-018)
+      tags:
+        - ingestion
+      security:
+        - clientToken: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - name: release
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Bundle stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadSourceMapsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
 components:
   parameters:
     CSRFTokenHeader:
@@ -3498,6 +5180,51 @@ components:
       in: path
       required: true
       description: Notification destination UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    IncidentIDPath:
+      name: incidentId
+      in: path
+      required: true
+      description: Incident UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    SilenceIDPath:
+      name: silenceId
+      in: path
+      required: true
+      description: Silence UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    MaintenanceWindowIDPath:
+      name: windowId
+      in: path
+      required: true
+      description: Maintenance window UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    CollectorIDPath:
+      name: collectorId
+      in: path
+      required: true
+      description: Collector UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    NotificationIDPath:
+      name: notificationId
+      in: path
+      required: true
+      description: In-app notification UUID.
       schema:
         type: string
         format: uuid
@@ -5577,7 +7304,7 @@ components:
           type: string
         channel:
           type: string
-          enum: [email, telegram, whatsapp]
+          enum: [email, telegram, whatsapp, webhook, slack, teams, webpush]
         name:
           type: string
         status:
@@ -6304,3 +8031,1306 @@ components:
             $ref: "#/components/schemas/TelemetryEventItem"
         nextCursor:
           type: string
+
+    MetricRuleQuery:
+      type: object
+      description: What a rule measures. The window goes from 1m to 24h.
+      additionalProperties: false
+      required:
+        - version
+        - metric
+        - aggregation
+        - window
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          maximum: 1
+        metric:
+          type: string
+          maxLength: 128
+        filters:
+          type: object
+          additionalProperties:
+            type: string
+        aggregation:
+          type: string
+          enum: [avg, sum, min, max, count]
+        window:
+          type: string
+        group_by:
+          type: array
+          items:
+            type: string
+
+    MetricRuleStatus:
+      type: object
+      required:
+        - state
+        - firing_groups
+      properties:
+        state:
+          type: string
+          enum: [normal, pending, firing]
+        firing_groups:
+          type: integer
+        last_evaluated_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+
+    MetricRule:
+      type: object
+      required:
+        - id
+        - organization_id
+        - project_id
+        - version
+        - name
+        - query
+        - operator
+        - threshold
+        - for_seconds
+        - evaluation_interval_seconds
+        - severity
+        - no_data_behavior
+        - repeat_interval_minutes
+        - enabled
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        query:
+          $ref: "#/components/schemas/MetricRuleQuery"
+        operator:
+          type: string
+          enum: [">", ">=", "<", "<=", "==", "!="]
+        threshold:
+          type: number
+          format: double
+        for_seconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+        evaluation_interval_seconds:
+          type: integer
+          minimum: 15
+          maximum: 3600
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        no_data_behavior:
+          type: string
+          enum: [alert, ok, keep]
+        repeat_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 10080
+        enabled:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/MetricRuleStatus"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateMetricRuleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - query
+        - operator
+        - threshold
+      properties:
+        environment_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        query:
+          $ref: "#/components/schemas/MetricRuleQuery"
+        operator:
+          type: string
+          enum: [">", ">=", "<", "<=", "==", "!="]
+        threshold:
+          type: number
+          format: double
+        for_seconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+        evaluation_interval_seconds:
+          type: integer
+          minimum: 15
+          maximum: 3600
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        no_data_behavior:
+          type: string
+          enum: [alert, ok, keep]
+        repeat_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 10080
+        enabled:
+          type: boolean
+
+    UpdateMetricRuleRequest:
+      type: object
+      description: Only the given fields change. An empty environment_id means every environment.
+      additionalProperties: false
+      properties:
+        environment_id:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        query:
+          $ref: "#/components/schemas/MetricRuleQuery"
+        operator:
+          type: string
+          enum: [">", ">=", "<", "<=", "==", "!="]
+        threshold:
+          type: number
+          format: double
+        for_seconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+        evaluation_interval_seconds:
+          type: integer
+          minimum: 15
+          maximum: 3600
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        no_data_behavior:
+          type: string
+          enum: [alert, ok, keep]
+        repeat_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 10080
+        enabled:
+          type: boolean
+
+    MetricRuleListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricRule"
+
+    MetricRuleDryRunResult:
+      type: object
+      required:
+        - scope_key
+        - labels
+        - has_data
+        - would_alert
+      properties:
+        scope_key:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        has_data:
+          type: boolean
+        value:
+          type: number
+          format: double
+        would_alert:
+          type: boolean
+
+    MetricRuleDryRunResponse:
+      type: object
+      required:
+        - results
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricRuleDryRunResult"
+
+    Incident:
+      type: object
+      required:
+        - id
+        - organization_id
+        - project_id
+        - source_type
+        - source_id
+        - dedup_key
+        - title
+        - severity
+        - status
+        - reopen_policy
+        - opened_at
+        - last_occurred_at
+        - occurrence_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        source_type:
+          type: string
+          enum: [alert_rule, monitor, issue, platform]
+        source_id:
+          type: string
+          format: uuid
+        dedup_key:
+          type: string
+        title:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        status:
+          type: string
+          enum: [open, acknowledged, resolved]
+        reopen_policy:
+          type: string
+          enum: [reopen, new_incident]
+        assigned_to:
+          type: string
+          format: uuid
+        linked_issue_id:
+          type: string
+          format: uuid
+        opened_at:
+          type: string
+          format: date-time
+        acknowledged_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+        last_occurred_at:
+          type: string
+          format: date-time
+        occurrence_count:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    IncidentListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Incident"
+
+    IncidentEvent:
+      type: object
+      description: An entry of the timeline. The body is plain text, never markup.
+      required:
+        - id
+        - incident_id
+        - event_type
+        - body
+        - metadata
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        incident_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          enum: [opened, reopened, acknowledged, resolved, assigned, note, issue_linked, notification_sent, notification_failed, notification_suppressed]
+        actor_user_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+
+    IncidentEventListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncidentEvent"
+
+    AssignIncidentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - assigned_to
+      properties:
+        assigned_to:
+          type: string
+          format: uuid
+
+    AddIncidentNoteRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+
+    LinkIncidentIssueRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - issue_id
+      properties:
+        issue_id:
+          type: string
+          format: uuid
+
+    Silence:
+      type: object
+      required:
+        - id
+        - organization_id
+        - match_labels
+        - reason
+        - starts_at
+        - ends_at
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        alert_rule_id:
+          type: string
+          format: uuid
+        match_labels:
+          type: object
+          additionalProperties:
+            type: string
+        reason:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        cancelled_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    SilenceListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Silence"
+
+    CreateSilenceRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+        - starts_at
+        - ends_at
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        alert_rule_id:
+          type: string
+          format: uuid
+        match_labels:
+          type: object
+          additionalProperties:
+            type: string
+        reason:
+          type: string
+          minLength: 1
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+
+    MaintenanceWindow:
+      type: object
+      required:
+        - id
+        - organization_id
+        - title
+        - description
+        - starts_at
+        - ends_at
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        cancelled_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    MaintenanceWindowListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaintenanceWindow"
+
+    CreateMaintenanceWindowRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - starts_at
+        - ends_at
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+
+    Collector:
+      type: object
+      description: The config has the fields of CollectorHTTPConfig or CollectorDatabaseConfig.
+      required:
+        - id
+        - organization_id
+        - project_id
+        - name
+        - kind
+        - output_kind
+        - enabled
+        - interval_seconds
+        - timeout_seconds
+        - config
+        - has_credentials
+        - consecutive_failures
+        - next_run_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [http_get_json, db_readonly]
+        output_kind:
+          type: string
+          enum: [metrics, events]
+        enabled:
+          type: boolean
+        interval_seconds:
+          type: integer
+        timeout_seconds:
+          type: integer
+        config:
+          type: object
+          additionalProperties: true
+        has_credentials:
+          type: boolean
+        cursor_value:
+          type: string
+        cursor_tiebreaker:
+          type: string
+        cursor_updated_at:
+          type: string
+          format: date-time
+        consecutive_failures:
+          type: integer
+        last_error_code:
+          type: string
+        last_run_at:
+          type: string
+          format: date-time
+        next_run_at:
+          type: string
+          format: date-time
+        disabled_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CollectorListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Collector"
+
+    CollectorConfig:
+      anyOf:
+        - $ref: "#/components/schemas/CollectorHTTPConfig"
+        - $ref: "#/components/schemas/CollectorDatabaseConfig"
+
+    CollectorHTTPConfig:
+      type: object
+      required:
+        - url
+        - mapping
+      properties:
+        url:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        allow_redirects:
+          type: boolean
+        items_path:
+          type: string
+        cursor_field:
+          type: string
+        tiebreaker_field:
+          type: string
+        cursor_is_temporal:
+          type: boolean
+        cursor_query_param:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+
+    CollectorDatabaseConfig:
+      type: object
+      required:
+        - engine
+        - host
+        - port
+        - database
+        - username
+        - schema
+        - view
+        - columns
+        - cursor_column
+        - tiebreaker_column
+      properties:
+        engine:
+          type: string
+          enum: [postgres]
+        host:
+          type: string
+        port:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        database:
+          type: string
+        username:
+          type: string
+        schema:
+          type: string
+        view:
+          type: string
+        columns:
+          type: array
+          items:
+            type: string
+        cursor_column:
+          type: string
+        tiebreaker_column:
+          type: string
+        cursor_is_temporal:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        custom_ca_pem:
+          type: string
+        column_mapping:
+          type: object
+          additionalProperties:
+            type: string
+
+    CollectorCredentials:
+      type: object
+      description: Stored encrypted and never returned.
+      additionalProperties: false
+      properties:
+        auth_header:
+          type: string
+        header_name:
+          type: string
+          enum: [Authorization, X-API-Key]
+        db_pass:
+          type: string
+
+    CreateCollectorRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - kind
+        - output_kind
+        - interval_seconds
+        - timeout_seconds
+        - config
+      properties:
+        environment_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [http_get_json, db_readonly]
+        output_kind:
+          type: string
+          enum: [metrics, events]
+        interval_seconds:
+          type: integer
+        timeout_seconds:
+          type: integer
+        config:
+          $ref: "#/components/schemas/CollectorConfig"
+        credentials:
+          $ref: "#/components/schemas/CollectorCredentials"
+        enabled:
+          type: boolean
+
+    UpdateCollectorRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        interval_seconds:
+          type: integer
+        timeout_seconds:
+          type: integer
+        config:
+          $ref: "#/components/schemas/CollectorConfig"
+        credentials:
+          $ref: "#/components/schemas/CollectorCredentials"
+
+    CollectorPreviewResponse:
+      type: object
+      required:
+        - preview
+      properties:
+        preview:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    CollectorRunResponse:
+      type: object
+      required:
+        - queued
+      properties:
+        queued:
+          type: boolean
+
+    CreateWebhookDestinationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - url
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        url:
+          type: string
+
+    WebhookDestinationCreated:
+      type: object
+      required:
+        - id
+        - channel
+        - name
+        - status
+        - signing_secret
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [webhook]
+        name:
+          type: string
+        status:
+          type: string
+          enum: [pending_verification]
+        signing_secret:
+          type: string
+
+    WebhookVerifiedResponse:
+      type: object
+      required:
+        - id
+        - status
+        - verified
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [active]
+        verified:
+          type: boolean
+
+    WebhookTestResponse:
+      type: object
+      required:
+        - sent
+        - event_id
+      properties:
+        sent:
+          type: boolean
+        event_id:
+          type: string
+
+    RotateWebhookSecretResponse:
+      type: object
+      required:
+        - id
+        - signing_secret
+        - previous_secret_expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        signing_secret:
+          type: string
+        previous_secret_expires_at:
+          type: string
+          format: date-time
+
+    CreateChatIntegrationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - webhook_url
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        webhook_url:
+          type: string
+        channel_tag:
+          type: string
+
+    ChatIntegrationCreated:
+      type: object
+      description: The webhook URL is a secret and is never returned.
+      required:
+        - id
+        - channel
+        - provider
+        - label
+        - enabled
+        - has_webhook
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [slack, teams]
+        provider:
+          type: string
+        label:
+          type: string
+        enabled:
+          type: boolean
+        has_webhook:
+          type: boolean
+
+    ChatIntegrationTestResponse:
+      type: object
+      required:
+        - delivered
+      properties:
+        delivered:
+          type: boolean
+
+    WebPushPublicKeyResponse:
+      type: object
+      required:
+        - public_key
+      properties:
+        public_key:
+          type: string
+
+    WebPushKeys:
+      type: object
+      additionalProperties: false
+      required:
+        - p256dh
+        - auth
+      properties:
+        p256dh:
+          type: string
+        auth:
+          type: string
+
+    CreateWebPushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - endpoint
+        - keys
+      properties:
+        name:
+          type: string
+        endpoint:
+          type: string
+        keys:
+          $ref: "#/components/schemas/WebPushKeys"
+
+    WebPushSubscriptionCreated:
+      type: object
+      required:
+        - id
+        - channel
+        - name
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [webpush]
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active]
+
+    CreateStreamTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - organizationId
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+
+    StreamTicketResponse:
+      type: object
+      required:
+        - ticket
+        - expires_at
+      properties:
+        ticket:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+
+    StreamEvent:
+      type: object
+      description: The data of an event of the stream. Fetch the resource for its details.
+      required:
+        - type
+        - resourceId
+        - occurredAt
+      properties:
+        type:
+          type: string
+          enum: [incident.created, incident.updated, alert.state_changed, notification.created]
+        resourceId:
+          type: string
+        projectId:
+          type: string
+        environmentId:
+          type: string
+        severity:
+          type: string
+        status:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+
+    InAppNotification:
+      type: object
+      required:
+        - id
+        - event_type
+        - severity
+        - title
+        - body
+        - resource_url
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        incident_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        severity:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        resource_url:
+          type: string
+        read_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    InAppNotificationListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InAppNotification"
+
+    NotificationReadResponse:
+      type: object
+      required:
+        - id
+        - read
+      properties:
+        id:
+          type: string
+          format: uuid
+        read:
+          type: boolean
+
+    NotificationsReadResponse:
+      type: object
+      required:
+        - updated
+      properties:
+        updated:
+          type: integer
+          format: int64
+
+    IngestMetricsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - metrics
+      properties:
+        schema_version:
+          type: integer
+        source:
+          type: string
+        metrics:
+          type: array
+          items:
+            $ref: "#/components/schemas/IngestMetricPoint"
+
+    IngestMetricPoint:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - type
+        - value
+      properties:
+        event_id:
+          type: string
+        name:
+          type: string
+          maxLength: 128
+        type:
+          type: string
+          enum: [gauge, counter]
+        value:
+          type: number
+          format: double
+        unit:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        occurred_at:
+          type: string
+          format: date-time
+        timestamp:
+          type: string
+          format: date-time
+
+    IngestEventsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - events
+      properties:
+        schema_version:
+          type: integer
+        source:
+          type: string
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/IngestEvent"
+
+    IngestEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - event_type
+        - title
+      properties:
+        event_id:
+          type: string
+        event_type:
+          type: string
+        severity:
+          type: string
+          enum: [debug, info, warning, error, critical]
+        title:
+          type: string
+        service_name:
+          type: string
+        host_name:
+          type: string
+        trace_id:
+          type: string
+        span_id:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        attributes:
+          type: object
+          additionalProperties: true
+
+    IngestResponse:
+      type: object
+      required:
+        - accepted
+        - deduplicated
+      properties:
+        accepted:
+          type: integer
+        deduplicated:
+          type: boolean
+
+    IngestLogsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - logs
+      properties:
+        service:
+          type: string
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/IngestLog"
+
+    IngestLog:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        level:
+          type: string
+        message:
+          type: string
+        service:
+          type: string
+        traceId:
+          type: string
+        spanId:
+          type: string
+        attributes:
+          type: object
+          additionalProperties: true
+
+    IngestLogsResponse:
+      type: object
+      required:
+        - accepted
+        - rejected
+      properties:
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        reason:
+          type: string
+
+    OtlpPayload:
+      type: object
+      description: A message of the OpenTelemetry protocol.
+      additionalProperties: true
+
+    UploadSourceMapsResponse:
+      type: object
+      required:
+        - uploaded_maps
+        - total_bytes
+      properties:
+        uploaded_maps:
+          type: integer
+        total_bytes:
+          type: integer
+          format: int64

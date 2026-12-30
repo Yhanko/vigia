@@ -14,6 +14,7 @@ import (
 
 	"github.com/Yhanko/vigia/internal/modules/credentials"
 	"github.com/Yhanko/vigia/internal/platform/redaction"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 const (
@@ -156,23 +157,23 @@ func NormalizeEvent(
 		env = "production"
 	}
 	if len(env) > 64 {
-		env = env[:64]
+		env = textutil.Truncate(env, 64)
 		markTruncated("environment")
 	}
 	out["environment"] = env
 
 	// 5. message / logentry truncation (8 KiB).
 	if msg, ok := out["message"].(string); ok && len(msg) > maxMessageBytes {
-		out["message"] = msg[:maxMessageBytes]
+		out["message"] = textutil.Truncate(msg, maxMessageBytes)
 		markTruncated("message")
 	}
 	if le, ok := out["logentry"].(map[string]any); ok {
 		if m, ok := le["message"].(string); ok && len(m) > maxMessageBytes {
-			le["message"] = m[:maxMessageBytes]
+			le["message"] = textutil.Truncate(m, maxMessageBytes)
 			markTruncated("logentry.message")
 		}
 		if f, ok := le["formatted"].(string); ok && len(f) > maxMessageBytes {
-			le["formatted"] = f[:maxMessageBytes]
+			le["formatted"] = textutil.Truncate(f, maxMessageBytes)
 			markTruncated("logentry.formatted")
 		}
 	}
@@ -190,7 +191,7 @@ func NormalizeEvent(
 				continue
 			}
 			if len(s) > maxFingerprintItemLen {
-				s = s[:maxFingerprintItemLen]
+				s = textutil.Truncate(s, maxFingerprintItemLen)
 				markTruncated("fingerprint")
 			}
 			cleanFP = append(cleanFP, s)
@@ -215,7 +216,7 @@ func NormalizeEvent(
 					continue
 				}
 				if v, ok := em["value"].(string); ok && len(v) > maxMessageBytes {
-					em["value"] = v[:maxMessageBytes]
+					em["value"] = textutil.Truncate(v, maxMessageBytes)
 					markTruncated("exception.value")
 				}
 				if st, ok := em["stacktrace"].(map[string]any); ok {
@@ -402,7 +403,7 @@ func truncateStacktrace(st map[string]any, markTruncated func(string)) {
 			continue
 		}
 		if cl, ok := fm["context_line"].(string); ok && len(cl) > maxContextLineBytes {
-			fm["context_line"] = cl[:maxContextLineBytes]
+			fm["context_line"] = textutil.Truncate(cl, maxContextLineBytes)
 			markTruncated("stacktrace.context_line")
 		}
 		for _, key := range []string{"pre_context", "post_context"} {
@@ -420,7 +421,7 @@ func truncateStacktrace(st map[string]any, markTruncated func(string)) {
 			}
 			for i, l := range lines {
 				if ls, ok := l.(string); ok && len(ls) > maxContextLineBytes {
-					lines[i] = ls[:maxContextLineBytes]
+					lines[i] = textutil.Truncate(ls, maxContextLineBytes)
 					markTruncated("stacktrace." + key)
 				}
 			}
@@ -472,11 +473,11 @@ func normalizeTags(raw any, markTruncated func(string)) map[string]string {
 			return
 		}
 		if len(k) > maxTagKeyLen {
-			k = k[:maxTagKeyLen]
+			k = textutil.Truncate(k, maxTagKeyLen)
 			markTruncated("tags")
 		}
 		if len(v) > maxTagValLen {
-			v = v[:maxTagValLen]
+			v = textutil.Truncate(v, maxTagValLen)
 			markTruncated("tags")
 		}
 		out[k] = v

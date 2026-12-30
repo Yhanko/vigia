@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 // NativeIntegrationOperator abstracts Slack and Teams URL validation and test
@@ -120,7 +122,7 @@ func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Reque
 	req.Name = strings.TrimSpace(req.Name)
 	req.WebhookURL = strings.TrimSpace(req.WebhookURL)
 	req.ChannelTag = strings.TrimSpace(req.ChannelTag)
-	if req.Name == "" || len(req.Name) > 120 {
+	if req.Name == "" || utf8.RuneCountInString(req.Name) > 120 {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Name must be 1..120 characters.")
 		return
 	}
@@ -155,9 +157,7 @@ func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Reque
 	if req.ChannelTag != "" {
 		label = req.Name + " (" + req.ChannelTag + ")"
 	}
-	if len(label) > 160 {
-		label = label[:160]
-	}
+	label = textutil.Truncate(label, 4*160) // 160 characters
 
 	var ownerPtr *uuid.UUID
 	if uid, pErr := uuid.Parse(actor.UserID); pErr == nil {
@@ -213,7 +213,7 @@ func (h *Phase10Handler) handleTestIntegration(w http.ResponseWriter, r *http.Re
 		if !res.Allowed {
 			retrySec := max(1, int(math.Ceil(res.RetryAfter.Seconds())))
 			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
-			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many test notifications for this destination.")
+			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many test notifications for this destination.")
 			return
 		}
 	}
@@ -268,7 +268,7 @@ func (h *Phase10Handler) handleTestIntegration(w http.ResponseWriter, r *http.Re
 		},
 	})
 	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadGateway, "NOTIFICATION_TEST_FAILED", "Failed to deliver test notification to external integration.")
+		httpserver.WriteError(w, r, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "Failed to deliver test notification to external integration.")
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"delivered": true})

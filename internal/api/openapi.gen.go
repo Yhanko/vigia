@@ -575,7 +575,11 @@ func (e MonitorResultResponseStatus) Valid() bool {
 // Defines values for NotificationDestinationResponseChannel.
 const (
 	NotificationDestinationResponseChannelEmail    NotificationDestinationResponseChannel = "email"
+	NotificationDestinationResponseChannelSlack    NotificationDestinationResponseChannel = "slack"
+	NotificationDestinationResponseChannelTeams    NotificationDestinationResponseChannel = "teams"
 	NotificationDestinationResponseChannelTelegram NotificationDestinationResponseChannel = "telegram"
+	NotificationDestinationResponseChannelWebhook  NotificationDestinationResponseChannel = "webhook"
+	NotificationDestinationResponseChannelWebpush  NotificationDestinationResponseChannel = "webpush"
 	NotificationDestinationResponseChannelWhatsapp NotificationDestinationResponseChannel = "whatsapp"
 )
 
@@ -584,7 +588,15 @@ func (e NotificationDestinationResponseChannel) Valid() bool {
 	switch e {
 	case NotificationDestinationResponseChannelEmail:
 		return true
+	case NotificationDestinationResponseChannelSlack:
+		return true
+	case NotificationDestinationResponseChannelTeams:
+		return true
 	case NotificationDestinationResponseChannelTelegram:
+		return true
+	case NotificationDestinationResponseChannelWebhook:
+		return true
+	case NotificationDestinationResponseChannelWebpush:
 		return true
 	case NotificationDestinationResponseChannelWhatsapp:
 		return true

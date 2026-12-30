@@ -95,7 +95,7 @@ func (h *Handler) MountIngest(r chi.Router) {
 func (h *Handler) handleIngestMetrics(w http.ResponseWriter, r *http.Request) {
 	cred, ok := credentials.CredentialFromContext(r.Context())
 	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Missing API credential.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Missing API credential.")
 		return
 	}
 
@@ -148,7 +148,7 @@ func (h *Handler) handleIngestMetrics(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleIngestEvents(w http.ResponseWriter, r *http.Request) {
 	cred, ok := credentials.CredentialFromContext(r.Context())
 	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Missing API credential.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Missing API credential.")
 		return
 	}
 
@@ -573,7 +573,7 @@ func (h *Handler) resolveReadContext(w http.ResponseWriter, r *http.Request, org
 		}
 		tid, err := database.ParseTenantID(cred.OrganizationID)
 		if err != nil {
-			httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid credential organization.")
+			httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid credential organization.")
 			return database.TenantID{}, ReadPrincipal{}, "", false
 		}
 		return tid, ReadPrincipal{

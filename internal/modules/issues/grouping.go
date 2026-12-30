@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 // GroupingVersionV1 is the deterministic fingerprinting algorithm version
@@ -182,16 +184,12 @@ func ComputeGrouping(payload []byte, fallbackTime time.Time) GroupingResult {
 	if culprit == "" {
 		culprit = strings.TrimSpace(ev.Culprit)
 	}
-	if len(culprit) > maxCulpritLen {
-		culprit = culprit[:maxCulpritLen]
-	}
+	culprit = textutil.Truncate(culprit, maxCulpritLen)
 	title = strings.TrimSpace(title)
 	if title == "" {
 		title = "Untitled Error"
 	}
-	if len(title) > maxTitleLen {
-		title = title[:maxTitleLen]
-	}
+	title = textutil.Truncate(title, maxTitleLen)
 
 	return GroupingResult{
 		Fingerprint:     sum,
@@ -388,6 +386,8 @@ func NormalizeMessage(raw string) string {
 	if s == "" {
 		return ""
 	}
+	// Cut by bytes on purpose: this text is only hashed, and another cut would
+	// put the errors people already have in new issues.
 	if len(s) > 4096 {
 		s = s[:4096]
 	}

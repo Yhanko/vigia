@@ -129,7 +129,7 @@ func (h *InboundHTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		res, lErr := h.limiter.Allow(r.Context(), key, inboundRatePerMin, time.Minute)
 		if lErr == nil && !res.Allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(res.RetryAfter.Seconds()))))
-			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many webhook requests.")
+			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many webhook requests.")
 			return
 		}
 	}

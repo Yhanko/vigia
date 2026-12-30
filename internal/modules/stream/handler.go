@@ -447,7 +447,7 @@ func (h *Handler) authenticateStream(w http.ResponseWriter, r *http.Request, raw
 				httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Real-time stream backend unavailable.")
 				return streamPrincipal{}, false
 			}
-			httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired stream ticket.")
+			httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid or expired stream ticket.")
 			return streamPrincipal{}, false
 		}
 		return streamPrincipal{
@@ -470,7 +470,7 @@ func (h *Handler) authenticateStream(w http.ResponseWriter, r *http.Request, raw
 		}
 		cred, err := h.credAuth.AuthenticateSecret(r.Context(), rawKey, httpserver.ClientIP(r, h.trustedProxies))
 		if err != nil {
-			httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or revoked API credential.")
+			httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid or revoked API credential.")
 			return streamPrincipal{}, false
 		}
 		if cred.Kind != credentials.KindClient {

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -27,6 +28,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 	"github.com/Yhanko/vigia/internal/platform/ssrf"
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 const (
@@ -167,7 +169,7 @@ func (h *Phase5Handler) checkDestRateLimit(w http.ResponseWriter, r *http.Reques
 	if !res.Allowed {
 		retrySec := max(1, int(math.Ceil(res.RetryAfter.Seconds())))
 		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
-		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests for this destination.")
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many requests for this destination.")
 		return false
 	}
 	return true
@@ -191,19 +193,19 @@ func (h *Phase5Handler) handleCreateWebhookDestination(w http.ResponseWriter, r 
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.URL = strings.TrimSpace(req.URL)
-	if req.Name == "" || len(req.Name) > 120 {
+	if req.Name == "" || utf8.RuneCountInString(req.Name) > 120 {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Name must be 1..120 characters.")
 		return
 	}
 	if h.requireHTTPS {
 		if _, _, _, err := ssrf.ValidateURL(req.URL, ssrf.URLOptions{RequireHTTPS: true, AllowedPorts: map[uint16]struct{}{443: {}}}); err != nil {
-			httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_WEBHOOK_URL", "Webhook URL must be a valid public HTTPS URL.")
+			httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Webhook URL must be a valid public HTTPS URL.")
 			return
 		}
 	} else {
 		u, err := url.Parse(req.URL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_WEBHOOK_URL", "Invalid webhook URL.")
+			httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid webhook URL.")
 			return
 		}
 	}
@@ -354,7 +356,7 @@ func (h *Phase5Handler) handleTestWebhookDestination(w http.ResponseWriter, r *h
 		Metadata:       map[string]string{"test": "true"},
 	})
 	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadGateway, "WEBHOOK_TEST_FAILED", "Test webhook delivery failed.")
+		httpserver.WriteError(w, r, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "Test webhook delivery failed.")
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"sent": true, "event_id": res.ProviderMessageID})
@@ -485,7 +487,7 @@ func (h *Phase5Handler) handleCreateWebPushSubscription(w http.ResponseWriter, r
 	}
 	if h.requireHTTPS {
 		if _, _, _, err := ssrf.ValidateURL(req.Endpoint, ssrf.URLOptions{RequireHTTPS: true, AllowedPorts: map[uint16]struct{}{443: {}}}); err != nil {
-			httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_ENDPOINT", "Web Push endpoint must be a valid public HTTPS URL.")
+			httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Web Push endpoint must be a valid public HTTPS URL.")
 			return
 		}
 	}
@@ -493,9 +495,7 @@ func (h *Phase5Handler) handleCreateWebPushSubscription(w http.ResponseWriter, r
 	if name == "" {
 		name = "Browser Push"
 	}
-	if len(name) > 120 {
-		name = name[:120]
-	}
+	name = textutil.Truncate(name, 120)
 
 	destID, err := uuid.NewV7()
 	if err != nil {

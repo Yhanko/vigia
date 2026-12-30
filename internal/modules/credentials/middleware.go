@@ -52,7 +52,7 @@ func AuthMiddleware(auth Authenticator, required AccessScope, trustedProxies []n
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rawKey := RawCredential(r, required)
 			if rawKey == "" {
-				httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Missing or invalid API credential.")
+				httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Missing or invalid API credential.")
 				return
 			}
 
@@ -70,7 +70,7 @@ func AuthMiddleware(auth Authenticator, required AccessScope, trustedProxies []n
 				return
 			}
 			if err != nil {
-				httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid, expired, or revoked API credential.")
+				httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid, expired, or revoked API credential.")
 				return
 			}
 

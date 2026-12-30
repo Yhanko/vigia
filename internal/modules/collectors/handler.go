@@ -67,7 +67,7 @@ func (h *Handler) checkTestRunRateLimit(w http.ResponseWriter, r *http.Request, 
 	if !res.Allowed {
 		retrySec := max(1, int(math.Ceil(res.RetryAfter.Seconds())))
 		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
-		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Collector test/run rate limit exceeded (max 10/min per organization).")
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Collector test/run rate limit exceeded (max 10/min per organization).")
 		return false
 	}
 	return true
