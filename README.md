@@ -223,9 +223,10 @@ Começam como **um único binário Go** com um subcomando por papel (`vigia api`
 |---|---|
 | `api` | Auth, tenants, projectos, regras, incidentes, query |
 | `ingestion` | Endpoints de telemetria e resultados de checks; workload separado da API de produto (começa dentro de `api`) |
-| `worker` | Normalização (Normalizer), persistência, agregação, collectors pull, uptime checks e tarefas assíncronas |
+| `worker` | Normalização (Normalizer), persistência, agregação e tarefas assíncronas |
 | `scheduler` | Jobs recorrentes: avaliação de regras, checks, collectors, retenção |
 | `alert-evaluator` | Avaliação de regras e transições de estado (pode começar como worker dedicado) |
+| `fetcher` | Collectors pull e uptime checks, com saída para a internet (ADR-012 §3.1); o `worker` não a tem |
 | `dispatcher` | Entrega de notificações |
 | `web` | Frontend |
 | `agent` *(futuro)* | Métricas de host e checks locais |
@@ -416,12 +417,12 @@ Para "buscar os dados a partir do banco deles ou de um endpoint GET".
 | Tipo | Descrição |
 |---|---|
 | `http_get_json` | Chama um endpoint `GET` do cliente e mapeia o JSON para o envelope |
-| `db_readonly` | Executa **queries nomeadas e pré-aprovadas** numa BD externa com utilizador read-only |
+| `db_readonly` | Lê uma view ou tabela registada de uma BD PostgreSQL externa, com utilizador read-only e uma query **gerada pelo Vigia** (ADR-012) |
 
 Regras:
 
 - Configuração por collector: `interval`, `timeout`, `mapping` (JSONPath → campos do envelope), `cursor` (watermark por `id` ou `updated_at` para pull incremental, sem reprocessar).
-- **Nunca SQL arbitrário** vindo do utilizador final. Queries registadas por administradores, parametrizadas, com `LIMIT` e `statement_timeout`.
+- **Nunca SQL escrito pelo cliente.** O administrador regista view, colunas e cursor; o Vigia gera a query parametrizada, com `LIMIT` e `statement_timeout` (ADR-012 §3.4).
 - Credenciais de BD e tokens de endpoints **encriptados** (envelope encryption / secret manager).
 - Utilizador de BD com permissão `SELECT` apenas nas tabelas/views de auditoria; preferir **views** dedicadas.
 - Endpoints: aplicar todas as protecções SSRF (secção 11.2).

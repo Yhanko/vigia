@@ -44,6 +44,8 @@ Só se passa para a fase seguinte quando **todas** as condições estão cumprid
 - todos os commits da fase foram aprovados pelo CTO, estão em `development`, `staging` e `main`, e o CI está verde nas três;
 - o CTO reviu a fase e o CEO autorizou a passagem.
 
+> **Excepção em vigor (CEO, 2026-12-30):** fazes as Fases 3, 4, 5 e 6 de seguida, sem esperar aprovação entre elas, segundo o plano [docs/plans/fases-3-a-10.md](./docs/plans/fases-3-a-10.md). As Fases 7 a 10 são de outro programador. Tudo o resto deste ficheiro mantém-se.
+
 Se faltar alguma coisa, **continuas na mesma fase** no dia seguinte. Terminar uma fase num dia não é o objectivo; terminá-la bem é.
 
 ## 5. Relatório no fim de cada sessão

@@ -18,8 +18,11 @@
 
 ## 🚦 Fase activa e porta de fase
 
-> **FASE ACTIVA: 2 — MVP: Error Tracking compatível Sentry + Alertas + Notificações** *(aberta em 2026-11-27: porta da Fase 1 aprovada pelo CTO e autorizada pelo CEO; primeiro passo: ADR-003, ADR-004, ADR-009 e ADR-017 pelo CTO, antes de qualquer código)*
+> **FASES ACTIVAS (só em `development`, desde 2026-12-30): 3, 4, 5 e 6 — Gemini, por esta ordem · 7, 8, 9 e 10 — Dev B (outro Claude), em paralelo.** Ordem, divisão e regras em [docs/plans/fases-3-a-10.md](./docs/plans/fases-3-a-10.md).
+> A Fase 2 continua por fechar: **go-live e acesso de clientes bloqueados** até fecharem as tarefas abertas da 2.9.
 > *(só o CTO, com autorização do CEO, muda esta linha)*
+
+**Excepção em vigor (CEO, 2026-12-30):** as regras 1, 2 e 3 abaixo ficam suspensas para as Fases 3 a 10, nos termos do plano acima. Não há paragem entre fases; a revisão é feita no fim, pelo CTO e pelo Dev B.
 
 **Regras:**
 1. O desenvolvedor só trabalha em tarefas da **fase activa**. Tarefas de fases seguintes não se começam, mesmo que pareçam fáceis.
@@ -114,6 +117,8 @@
 | 2026-11-27 | **Fase 1 fecha sem branch protection em `staging`/`main`**, por decisão do CEO (risco aceite). Até ser activada: só o CTO promove para `staging`/`main`, sempre por fast-forward de um commit com os 5 jobs verdes em `development`, nunca com force-push; o Gemini nunca faz push para esses branches. **Prazo: activar antes do go-live (2.9)**, que passa a ser condição do go-live | Decisão do CEO; o risco (push acidental ou reescrita de histórico em `main`) é mitigado pelo processo enquanto não há clientes em produção |
 | 2026-11-27 | **ADRs da Fase 2 aceites:** ADR-003 (TimescaleDB no PostgreSQL existente; `issue_events` em hypertable com RLS; ClickHouse só pelos sinais de revisão), ADR-004 (**River** em vez de Asynq: fila em PostgreSQL com jobs na mesma transacção, que substituem a `notification_outbox` e o `vigia scheduler`), ADR-009 (limites do plano único do beta, contagem e retenções) e ADR-017 (subconjunto do protocolo Sentry, limites, agrupamento `v1` e matriz de SDKs) | Redis com 256 MB e `noeviction` não serve de fila durável; atomicidade entre issue e notificação; um só sistema durável para backup e restore |
 | 2026-12-30 | **O CEO autorizou a publicação e a abertura antecipada da Fase 3.** (1) Depois de o CTO confirmar #95 e #96: push de `development`, #87 e promoção para `staging` e `main` com o workflow `ci` verde; a promoção continua a ser feita só pelo CTO. (2) Depois dessa promoção, a Fase 3 abre **só em `development`**, com a Fase 2 ainda por fechar. **O go-live e o acesso de clientes continuam bloqueados** até fecharem as tarefas abertas da 2.9, incluindo o VPS, o #53 e o parecer jurídico | Excepção à regra da porta de fase, decidida pelo CEO: o go-live depende de terceiros e o desenvolvimento ficaria parado |
+| 2026-12-30 | **Fases 3 a 10 em paralelo, por ordem do CEO:** Gemini nas Fases 3, 4, 5 e 6; outro Claude (Dev B) nas 7, 8, 9 e 10; revisão e correcção no fim, pelo CTO e pelo Dev B. O CTO fixou a divisão no plano `docs/plans/fases-3-a-10.md`: worktree e branch local próprios, `ssrf` e `vigia fetcher` antes de tudo, e itens condicionais da Fase 10 (ClickHouse, SDK Node, replay, FCM/APNs) só com critério documentado | Acelerar o desenvolvimento enquanto o go-live depende de terceiros |
+| 2026-12-30 | **ADR-011 e ADR-012 aceites:** SSE com ticket de uso único e retoma por Redis Streams; pedidos a destinos de clientes só pelo `ssrf`, num processo próprio (`vigia fetcher`), porque o `worker` não tem saída para a internet em produção; `db_readonly` sem SQL escrito pelo cliente | Desbloquear as Fases 4 a 7 sem abrir o `worker` à internet |
 
 ---
 
@@ -123,17 +128,17 @@
 |---|---|---|---|
 | 0 | Discovery, arquitectura e contratos | `[x]` (porta aprovada em 2026-11-26) | Scope aprovado, ADRs da fase seguinte escritos, riscos listados |
 | 1 | Fundação do backend (auth, orgs, projectos, credenciais, CI) | `[x]` (porta aprovada pelo CTO e autorizada pelo CEO em 2026-11-27; branch protection adiada para o go-live) | Auth + isolamento de tenant em E2E; pipeline verde; backup/restore testado |
-| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[~]` **← fase activa** | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
-| 3 | Métricas e ingestão de telemetria | `[ ]` | Load test base aprovado; sobrecarga documentada; retenção validada |
-| 4 | Alertas de métricas, incidentes e tempo real (SSE) | `[ ]` | E2E ingest → alerta → incidente → notificação |
-| 5 | Canais adicionais: webhooks e Web Push | `[ ]` | Suite SSRF base aprovada; assinatura HMAC verificável |
-| 6 | Pull collectors | `[ ]` | Suite SSRF completa; revisão de segurança dedicada |
-| 7 | Uptime e dashboards | `[ ]` | Falha/recuperação provadas; SSRF coberto |
-| 8 | Hardening e escala | `[ ]` | Checklist de produção (§22) aprovado; riscos residuais aceites por escrito |
-| 9 | Logs e traces (pós-V1) | `[ ]` | Só se houver necessidade real |
-| 10 | Expansão (pós-V1) | `[ ]` | Orientada por uso |
+| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[~]` go-live bloqueado (2.9) | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
+| 3 | Métricas e ingestão de telemetria | `[~]` aberta — Gemini | Load test base aprovado; sobrecarga documentada; retenção validada |
+| 4 | Alertas de métricas, incidentes e tempo real (SSE) | `[~]` aberta — Gemini | E2E ingest → alerta → incidente → notificação |
+| 5 | Canais adicionais: webhooks e Web Push | `[~]` aberta — Gemini | Suite SSRF base aprovada; assinatura HMAC verificável |
+| 6 | Pull collectors | `[~]` aberta — Gemini | Suite SSRF completa; revisão de segurança dedicada |
+| 7 | Uptime e dashboards | `[~]` aberta — Dev B | Falha/recuperação provadas; SSRF coberto |
+| 8 | Hardening e escala | `[~]` aberta — Dev B | Checklist de produção (§22) aprovado; riscos residuais aceites por escrito |
+| 9 | Logs e traces (pós-V1) | `[~]` aberta — Dev B | Só se houver necessidade real |
+| 10 | Expansão (pós-V1) | `[~]` aberta — Dev B | Orientada por uso |
 
-**A V1 = fases 0–8 (§3).** As fases executam-se pela ordem da tabela; não implementar módulos em paralelo (§20.1).
+**A V1 = fases 0–8 (§3).** As fases executam-se pela ordem da tabela; não implementar módulos em paralelo (§20.1), salvo a excepção do CEO de 2026-12-30 para as Fases 3 a 10.
 
 ---
 
@@ -202,8 +207,8 @@
 - [x] ADR-008: Isolamento de tenant (aplicação + RLS) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2; aceite (2026-11-27)*
 - [x] ADR-010: Estratégia de deploy — *antes do go-live da Fase 2 (2.9); aprovado pelo CTO em 2026-12-30, `docs/adr/010-deploy-strategy.md`*
-- [ ] ADR-011: SSE vs WebSocket; autenticação do stream; fan-out entre réplicas — *antes da Fase 4*
-- [ ] ADR-012: Segurança dos collectors pull (BD e endpoints) — *antes da Fase 6*
+- [x] ADR-011: SSE vs WebSocket; autenticação do stream; fan-out entre réplicas — *antes da Fase 4; aceite (2026-12-30), `docs/adr/011-realtime-stream-sse.md`*
+- [x] ADR-012: Segurança dos collectors pull (BD e endpoints) — *antes da Fase 6; aceite (2026-12-30), `docs/adr/012-pull-collectors-security.md`*
 - [x] ADR-013: Go como linguagem do backend — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-014: Acesso a dados (`sqlc` + `pgx` vs ORM) — *aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-015: Gestão de chaves de encriptação (envelope encryption, KEK/DEK, rotação) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
@@ -568,11 +573,11 @@
 
 ## Fase 6 — Pull Collectors (`http_get_json` e `db_readonly`)
 
-- [ ] ADR-012 aprovado antes de começar
+- [x] ADR-012 aprovado antes de começar *(2026-12-30)*
 - [ ] Migration: `collectors` (§8.2)
-- [ ] `collectors`: `http_get_json` (mapping JSONPath) e `db_readonly` (queries nomeadas pré-aprovadas, read-only, `LIMIT`, `statement_timeout`, cursor incremental) (§7.2)
+- [ ] `collectors`: `http_get_json` (mapping JSONPath) e `db_readonly` (query gerada pelo Vigia a partir de view, colunas e cursor registados, sem SQL do cliente — ADR-012 §3.4; read-only, `LIMIT`, `statement_timeout`, cursor incremental) (§7.2)
 - [ ] Motores suportados em `db_readonly` na V1 (ex.: só PostgreSQL) documentados
-- [ ] Execução pelo scheduler com concorrência e janela por tenant; mesmo pipeline de validação/redacção/dedup/quotas (§7.2)
+- [ ] Execução no processo `vigia fetcher` (ADR-012 §3.1) com concorrência e janela por tenant; mesmo pipeline de validação/redacção/dedup/quotas (§7.2)
 - [ ] Endpoints `GET|POST /projects/:id/collectors`, `GET|PATCH|DELETE /collectors/:id`, `/test`, `/run` (§9.2)
 - [ ] Métrica e alerta interno `collector_failures` + atraso do cursor (§7.2, §14.1)
 - [ ] E2E: collector pull com cursor incremental (§15.2 #14)
