@@ -330,15 +330,15 @@ const insertAlertDispatch = `-- name: InsertAlertDispatch :one
 INSERT INTO alert_dispatches (
     id, organization_id, project_id, alert_rule_id, issue_id,
     trigger_type, destination_key, status, suppression_reason,
-    event_count, payload, created_at
+    event_count, payload, created_at, metric_alert_rule_id, incident_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
-    $10, $11, $12
+    $10, $11, $12, $13, $14
 )
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           trigger_type, destination_key, status, suppression_reason,
-          event_count, payload, created_at
+          event_count, payload, created_at, metric_alert_rule_id, incident_id
 `
 
 type InsertAlertDispatchParams struct {
@@ -354,6 +354,8 @@ type InsertAlertDispatchParams struct {
 	EventCount        int64              `json:"event_count"`
 	Payload           []byte             `json:"payload"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) InsertAlertDispatch(ctx context.Context, arg InsertAlertDispatchParams) (AlertDispatch, error) {
@@ -370,6 +372,8 @@ func (q *Queries) InsertAlertDispatch(ctx context.Context, arg InsertAlertDispat
 		arg.EventCount,
 		arg.Payload,
 		arg.CreatedAt,
+		arg.MetricAlertRuleID,
+		arg.IncidentID,
 	)
 	var i AlertDispatch
 	err := row.Scan(
@@ -385,6 +389,8 @@ func (q *Queries) InsertAlertDispatch(ctx context.Context, arg InsertAlertDispat
 		&i.EventCount,
 		&i.Payload,
 		&i.CreatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }
@@ -432,6 +438,45 @@ func (q *Queries) ListActiveDestinationsForUser(ctx context.Context, arg ListAct
 	return items, nil
 }
 
+const listActiveSharedDestinations = `-- name: ListActiveSharedDestinations :many
+SELECT id, channel, owner_user_id
+FROM notification_destinations
+WHERE organization_id = $1
+  AND channel IN ('webhook', 'slack', 'teams')
+  AND status = 'active'
+ORDER BY created_at ASC, id ASC
+LIMIT 50
+`
+
+type ListActiveSharedDestinationsRow struct {
+	ID          pgtype.UUID `json:"id"`
+	Channel     string      `json:"channel"`
+	OwnerUserID pgtype.UUID `json:"owner_user_id"`
+}
+
+// Integrations of the organization (webhook, Slack, Teams): one message per
+// alert, no matter who created them or whether that person still belongs to
+// the organization (CTO #102).
+func (q *Queries) ListActiveSharedDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveSharedDestinationsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveSharedDestinations, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveSharedDestinationsRow{}
+	for rows.Next() {
+		var i ListActiveSharedDestinationsRow
+		if err := rows.Scan(&i.ID, &i.Channel, &i.OwnerUserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveSpikeAlertRules = `-- name: ListActiveSpikeAlertRules :many
 SELECT
     (r).organization_id::uuid AS organization_id,
@@ -454,6 +499,45 @@ func (q *Queries) ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSp
 	for rows.Next() {
 		var i ListActiveSpikeAlertRulesRow
 		if err := rows.Scan(&i.OrganizationID, &i.RuleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveVerifiedOrgManagers = `-- name: ListActiveVerifiedOrgManagers :many
+SELECT u.id, u.email, u.name
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.organization_id = $1
+  AND m.role IN ('owner', 'admin')
+  AND m.status = 'active'
+  AND u.status = 'active'
+  AND u.email_verified_at IS NOT NULL
+ORDER BY m.created_at ASC, u.id ASC
+`
+
+type ListActiveVerifiedOrgManagersRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Email string      `json:"email"`
+	Name  string      `json:"name"`
+}
+
+// Who is told about incidents: owners and admins.
+func (q *Queries) ListActiveVerifiedOrgManagers(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgManagersRow, error) {
+	rows, err := q.db.Query(ctx, listActiveVerifiedOrgManagers, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveVerifiedOrgManagersRow{}
+	for rows.Next() {
+		var i ListActiveVerifiedOrgManagersRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

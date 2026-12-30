@@ -161,7 +161,13 @@ type Querier interface {
 	// WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
 	// 'pending_verification' never receives alerts (ADR-018 §3.4).
 	ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error)
+	// Integrations of the organization (webhook, Slack, Teams): one message per
+	// alert, no matter who created them or whether that person still belongs to
+	// the organization (CTO #102).
+	ListActiveSharedDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveSharedDestinationsRow, error)
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
+	// Who is told about incidents: owners and admins.
+	ListActiveVerifiedOrgManagers(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgManagersRow, error)
 	ListActiveVerifiedOrgOwners(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgOwnersRow, error)
 	ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error)
 	ListDashboards(ctx context.Context, organizationID pgtype.UUID) ([]Dashboard, error)

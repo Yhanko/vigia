@@ -129,15 +129,15 @@ FOR UPDATE;
 INSERT INTO alert_dispatches (
     id, organization_id, project_id, alert_rule_id, issue_id,
     trigger_type, destination_key, status, suppression_reason,
-    event_count, payload, created_at
+    event_count, payload, created_at, metric_alert_rule_id, incident_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
-    $10, $11, $12
+    $10, $11, $12, $13, $14
 )
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           trigger_type, destination_key, status, suppression_reason,
-          event_count, payload, created_at;
+          event_count, payload, created_at, metric_alert_rule_id, incident_id;
 
 -- name: CountQueuedDispatchesForDestinationSince :one
 SELECT count(*)::bigint
@@ -234,6 +234,30 @@ WHERE e.organization_id = $1
 GROUP BY e.issue_id
 HAVING count(*) >= sqlc.arg(threshold)::bigint
 ORDER BY event_count DESC, e.issue_id ASC;
+
+-- name: ListActiveSharedDestinations :many
+-- Integrations of the organization (webhook, Slack, Teams): one message per
+-- alert, no matter who created them or whether that person still belongs to
+-- the organization (CTO #102).
+SELECT id, channel, owner_user_id
+FROM notification_destinations
+WHERE organization_id = $1
+  AND channel IN ('webhook', 'slack', 'teams')
+  AND status = 'active'
+ORDER BY created_at ASC, id ASC
+LIMIT 50;
+
+-- name: ListActiveVerifiedOrgManagers :many
+-- Who is told about incidents: owners and admins.
+SELECT u.id, u.email, u.name
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.organization_id = $1
+  AND m.role IN ('owner', 'admin')
+  AND m.status = 'active'
+  AND u.status = 'active'
+  AND u.email_verified_at IS NOT NULL
+ORDER BY m.created_at ASC, u.id ASC;
 
 -- name: ListActiveDestinationsForUser :many
 -- Destinations an alert recipient registered (Telegram chat, verified

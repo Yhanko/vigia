@@ -433,11 +433,15 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	}
 
 	// 2. Resolve recipients dynamically at send time (business-defaults.md §4.1).
-	owners, oErr := s.resolveRecipientsTx(ctx, qtx, rRow)
+	recipients, oErr := s.resolveRecipientsTx(ctx, qtx, rRow)
 	if oErr != nil {
 		return sum, oErr
 	}
-	if len(owners) == 0 {
+	targets, tErr := deliveryTargetsTx(ctx, qtx, rRow.OrganizationID, recipients, rRow.TargetKind != TargetKindTeam)
+	if tErr != nil {
+		return sum, tErr
+	}
+	if len(targets) == 0 {
 		if !bypassCooldown {
 			_, _ = qtx.UpsertAlertRuleState(ctx, sqlcgen.UpsertAlertRuleStateParams{
 				OrganizationID:     rRow.OrganizationID,
@@ -462,77 +466,67 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	}
 
 	// 3. Enforce per-destination hourly rate limit (10/h) and enqueue River jobs inside tx.
-	hourAgo := pgtype.Timestamptz{Time: now.Add(-time.Hour), Valid: true}
 	rateLimitedAny := false
-	for _, owner := range owners {
-		destKeys, kErr := recipientDestinationKeysTx(ctx, qtx, rRow.OrganizationID, owner)
-		if kErr != nil {
-			return sum, kErr
+	for _, target := range targets {
+		destKey := target.key
+		if triggerType != "test" {
+			limited, cErr := hourlyLimitReachedTx(ctx, qtx, rRow.OrganizationID, destKey, now)
+			if cErr != nil {
+				return sum, cErr
+			}
+			if limited {
+				rateLimitedAny = true
+				if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "suppressed", SuppressionRateLimited, eventCount, map[string]any{
+					"issue_title": issueTitle,
+					"environment": environment,
+					"level":       level,
+				}, now); dErr != nil {
+					return sum, dErr
+				}
+				sum.Suppressed++
+				continue
+			}
 		}
-		for _, destKey := range destKeys {
-			if triggerType != "test" {
-				cnt, cErr := qtx.CountQueuedDispatchesForDestinationSince(ctx, sqlcgen.CountQueuedDispatchesForDestinationSinceParams{
-					OrganizationID: rRow.OrganizationID,
-					DestinationKey: destKey,
-					Since:          hourAgo,
-				})
-				if cErr != nil {
-					return sum, fmt.Errorf("count destination hourly dispatches: %w", cErr)
-				}
-				if cnt >= MaxNotificationsPerDestinationPerHour {
-					rateLimitedAny = true
-					if _, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "suppressed", SuppressionRateLimited, eventCount, map[string]any{
-						"issue_title": issueTitle,
-						"environment": environment,
-						"level":       level,
-					}, now); dErr != nil {
-						return sum, dErr
-					}
-					sum.Suppressed++
-					continue
-				}
-			}
 
-			dispatchRow, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "queued", "", eventCount, map[string]any{
-				"issue_title": issueTitle,
-				"environment": environment,
-				"level":       level,
-			}, now)
-			if dErr != nil {
-				return sum, dErr
-			}
-
-			if s.enqueuer != nil {
-				var issIDStr, polIDStr string
-				if issueUUID.Valid {
-					issIDStr = issueUUID.String()
-				}
-				if rRow.NotificationPolicyID.Valid {
-					polIDStr = rRow.NotificationPolicyID.String()
-				}
-				if eErr := s.enqueuer.InsertNotificationTx(ctx, tx, AlertNotificationArgs{
-					DispatchID:           dispatchRow.ID.String(),
-					OrganizationID:       rRow.OrganizationID.String(),
-					ProjectID:            rRow.ProjectID.String(),
-					AlertRuleID:          rRow.ID.String(),
-					AlertRuleName:        rRow.Name,
-					IssueID:              issIDStr,
-					IssueTitle:           issueTitle,
-					TriggerType:          triggerType,
-					Environment:          environment,
-					Level:                level,
-					EventCount:           eventCount,
-					TargetKind:           rRow.TargetKind,
-					NotificationPolicyID: polIDStr,
-					RecipientUserID:      owner.ID.String(),
-					DestinationKey:       destKey,
-					TriggeredAt:          now,
-				}); eErr != nil {
-					return sum, fmt.Errorf("enqueue alert notification tx: %w", eErr)
-				}
-			}
-			sum.Queued++
+		dispatchRow, dErr := s.recordDispatchTx(ctx, qtx, rRow, issueUUID, triggerType, destKey, "queued", "", eventCount, map[string]any{
+			"issue_title": issueTitle,
+			"environment": environment,
+			"level":       level,
+		}, now)
+		if dErr != nil {
+			return sum, dErr
 		}
+
+		if s.enqueuer != nil {
+			var issIDStr, polIDStr string
+			if issueUUID.Valid {
+				issIDStr = issueUUID.String()
+			}
+			if rRow.NotificationPolicyID.Valid {
+				polIDStr = rRow.NotificationPolicyID.String()
+			}
+			if eErr := s.enqueuer.InsertNotificationTx(ctx, tx, AlertNotificationArgs{
+				DispatchID:           dispatchRow.ID.String(),
+				OrganizationID:       rRow.OrganizationID.String(),
+				ProjectID:            rRow.ProjectID.String(),
+				AlertRuleID:          rRow.ID.String(),
+				AlertRuleName:        rRow.Name,
+				IssueID:              issIDStr,
+				IssueTitle:           issueTitle,
+				TriggerType:          triggerType,
+				Environment:          environment,
+				Level:                level,
+				EventCount:           eventCount,
+				TargetKind:           rRow.TargetKind,
+				NotificationPolicyID: polIDStr,
+				RecipientUserID:      target.recipientID(),
+				DestinationKey:       destKey,
+				TriggeredAt:          now,
+			}); eErr != nil {
+				return sum, fmt.Errorf("enqueue alert notification tx: %w", eErr)
+			}
+		}
+		sum.Queued++
 	}
 
 	// 4. Update rule state (cooldown or digest accumulation for rate-limited sends).
@@ -571,27 +565,6 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	}
 
 	return sum, nil
-}
-
-// recipientDestinationKeysTx lists where one recipient receives an alert: the
-// account email first, then every active destination the user registered
-// (Telegram, verified WhatsApp, extra emails), each as its own job and with
-// its own 10/h limit (TASKS 2.6 "destinos por utilizador", 2.9 E2E). The
-// dispatcher re-checks the destination status and the user's subscription
-// (quiet hours, unsubscribed) at send time.
-func recipientDestinationKeysTx(ctx context.Context, qtx *sqlcgen.Queries, orgID pgtype.UUID, r recipient) ([]string, error) {
-	keys := []string{"user:" + r.ID.String() + ":email"}
-	dests, err := qtx.ListActiveDestinationsForUser(ctx, sqlcgen.ListActiveDestinationsForUserParams{
-		OrganizationID: orgID,
-		OwnerUserID:    r.ID,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list recipient destinations: %w", err)
-	}
-	for _, d := range dests {
-		keys = append(keys, "dest:"+d.ID.String()+":"+d.Channel)
-	}
-	return keys, nil
 }
 
 // recipient is a user resolved at send time to receive an alert.

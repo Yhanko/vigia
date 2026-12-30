@@ -60,7 +60,7 @@ type MetricEvaluator struct {
 	pool      *pgxpool.Pool
 	rdb       *redis.Client
 	incidents *incidents.Service
-	enqueuer  TxEnqueuer
+	notifier  *IncidentNotifier
 	publisher MetricStreamPublisher
 	clk       clock.Clock
 	logger    *slog.Logger
@@ -99,11 +99,15 @@ func NewMetricEvaluator(cfg MetricEvaluatorConfig) (*MetricEvaluator, error) {
 	if m == nil {
 		m = &EvaluatorMetrics{}
 	}
+	notifier, err := NewIncidentNotifier(cfg.Incidents, cfg.Enqueuer, logger)
+	if err != nil {
+		return nil, err
+	}
 	return &MetricEvaluator{
 		pool:      cfg.Pool,
 		rdb:       cfg.Redis,
 		incidents: cfg.Incidents,
-		enqueuer:  cfg.Enqueuer,
+		notifier:  notifier,
 		publisher: cfg.Publisher,
 		clk:       clk,
 		logger:    logger,
@@ -400,16 +404,19 @@ func (e *MetricEvaluator) EvaluateRule(ctx context.Context, tenantID database.Te
 					} else if silenced {
 						_ = e.incidents.RecordNotificationEvent(ctx, tx, orgUUID, incID, incidents.EventNotificationSuppressed, "all", "Suppressed by active silence.")
 					} else {
-						if nErr := e.createInAppNotificationsTx(ctx, tx, orgUUID, projectID, incID, envStr, severity, name, now, &postCommitEvents); nErr != nil {
+						events, nErr := e.notifier.NotifyTx(ctx, tx, IncidentNotice{
+							Scope:             incScope,
+							IncidentID:        incID,
+							MetricAlertRuleID: &ruleID,
+							Trigger:           TriggerMetric,
+							Title:             name,
+							Severity:          severity,
+							OccurredAt:        now,
+						})
+						if nErr != nil {
 							return nErr
 						}
-						if e.enqueuer != nil {
-							if qErr := e.enqueueExternalAlertTx(ctx, tx, orgUUID, projectID, ruleID, incID, name, severity, now); qErr != nil {
-								_ = e.incidents.RecordNotificationEvent(ctx, tx, orgUUID, incID, incidents.EventNotificationFailed, "external", "Failed to enqueue external alert notification.")
-							} else {
-								_ = e.incidents.RecordNotificationEvent(ctx, tx, orgUUID, incID, incidents.EventNotificationSent, "external", "Alert notification queued for delivery.")
-							}
-						}
+						postCommitEvents = append(postCommitEvents, events...)
 					}
 				}
 			}
@@ -500,124 +507,6 @@ func (e *MetricEvaluator) recordEvalErrorTx(
 				Status:         incidents.StatusOpen,
 				OccurredAt:     now,
 			})
-		}
-	}
-	return nil
-}
-
-func (e *MetricEvaluator) createInAppNotificationsTx(
-	ctx context.Context,
-	tx pgx.Tx,
-	orgID, projectID, incidentID uuid.UUID,
-	envStr, severity, title string,
-	now time.Time,
-	events *[]MetricAlertStreamEvent,
-) error {
-	rows, err := tx.Query(ctx, `
-		SELECT user_id
-		FROM memberships
-		WHERE organization_id = $1 AND status = 'active'
-		LIMIT 100
-	`, orgID)
-	if err != nil {
-		return err
-	}
-	var userIDs []uuid.UUID
-	for rows.Next() {
-		var uid uuid.UUID
-		if sErr := rows.Scan(&uid); sErr != nil {
-			rows.Close()
-			return sErr
-		}
-		userIDs = append(userIDs, uid)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	for _, uid := range userIDs {
-		nid, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		resURL := fmt.Sprintf("/organizations/%s/incidents/%s", orgID.String(), incidentID.String())
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO in_app_notifications (
-				id, organization_id, user_id, project_id, incident_id,
-				event_type, severity, title, body, resource_url
-			) VALUES ($1, $2, $3, $4, $5, 'incident.created', $6, $7, $8, $9)
-		`, nid, orgID, uid, projectID, incidentID, severity, title, "Metric alert rule triggered.", resURL); err != nil {
-			return err
-		}
-		*events = append(*events, MetricAlertStreamEvent{
-			OrganizationID: orgID.String(),
-			UserID:         uid.String(),
-			Type:           "notification.created",
-			ResourceID:     nid.String(),
-			ProjectID:      projectID.String(),
-			EnvironmentID:  envStr,
-			Severity:       severity,
-			Status:         "unread",
-			OccurredAt:     now,
-		})
-	}
-	return nil
-}
-
-func (e *MetricEvaluator) enqueueExternalAlertTx(
-	ctx context.Context,
-	tx pgx.Tx,
-	orgID, projectID, ruleID, incidentID uuid.UUID,
-	ruleName, severity string,
-	now time.Time,
-) error {
-	rows, err := tx.Query(ctx, `
-		SELECT u.id
-		FROM memberships m
-		JOIN users u ON u.id = m.user_id
-		WHERE m.organization_id = $1 AND m.status = 'active' AND m.role IN ('owner', 'admin')
-		  AND u.status = 'active' AND u.email_verified_at IS NOT NULL
-		LIMIT 20
-	`, orgID)
-	if err != nil {
-		return err
-	}
-	var userIDs []uuid.UUID
-	for rows.Next() {
-		var uid uuid.UUID
-		if sErr := rows.Scan(&uid); sErr != nil {
-			rows.Close()
-			return sErr
-		}
-		userIDs = append(userIDs, uid)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, uid := range userIDs {
-		dispID, idErr := uuid.NewV7()
-		if idErr != nil {
-			return idErr
-		}
-		if err := e.enqueuer.InsertNotificationTx(ctx, tx, AlertNotificationArgs{
-			DispatchID:      dispID.String(),
-			OrganizationID:  orgID.String(),
-			ProjectID:       projectID.String(),
-			AlertRuleID:     ruleID.String(),
-			AlertRuleName:   ruleName,
-			IssueID:         incidentID.String(),
-			IssueTitle:      ruleName,
-			TriggerType:     RuleTypeMetric,
-			Level:           severity,
-			EventCount:      1,
-			TargetKind:      TargetKindOrgOwnersEmail,
-			RecipientUserID: uid.String(),
-			DestinationKey:  "user:" + uid.String(),
-			TriggeredAt:     now,
-		}); err != nil {
-			return err
 		}
 	}
 	return nil

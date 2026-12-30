@@ -592,7 +592,8 @@ const getNotificationByIdempotencyKey = `-- name: GetNotificationByIdempotencyKe
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
        idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
-       attempt_count, last_error_code, sent_at, created_at, updated_at
+       attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 FROM notifications
 WHERE organization_id = $1
   AND idempotency_key = $2
@@ -623,6 +624,8 @@ type GetNotificationByIdempotencyKeyRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, arg GetNotificationByIdempotencyKeyParams) (GetNotificationByIdempotencyKeyRow, error) {
@@ -648,6 +651,8 @@ func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, arg GetNo
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }
@@ -656,7 +661,8 @@ const getNotificationByProviderMessageID = `-- name: GetNotificationByProviderMe
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
        idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
-       attempt_count, last_error_code, sent_at, created_at, updated_at
+       attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 FROM notifications
 WHERE organization_id = $1
   AND provider = $2
@@ -689,6 +695,8 @@ type GetNotificationByProviderMessageIDRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) GetNotificationByProviderMessageID(ctx context.Context, arg GetNotificationByProviderMessageIDParams) (GetNotificationByProviderMessageIDRow, error) {
@@ -714,6 +722,8 @@ func (q *Queries) GetNotificationByProviderMessageID(ctx context.Context, arg Ge
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }
@@ -855,18 +865,19 @@ INSERT INTO notifications (
     id, organization_id, project_id, alert_rule_id, issue_id,
     idempotency_key, channel, provider, destination_id, destination_label,
     trigger_type, status, suppression_reason, attempt_count,
-    created_at, updated_at
+    created_at, updated_at, metric_alert_rule_id, incident_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
     $11, $12, $13, 0,
-    $14, $14
+    $14, $14, $15, $16
 )
 ON CONFLICT (organization_id, idempotency_key) DO NOTHING
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 `
 
 type InsertNotificationPendingParams struct {
@@ -884,6 +895,8 @@ type InsertNotificationPendingParams struct {
 	Status            string             `json:"status"`
 	SuppressionReason *string            `json:"suppression_reason"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 type InsertNotificationPendingRow struct {
@@ -906,6 +919,8 @@ type InsertNotificationPendingRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotificationPendingParams) (InsertNotificationPendingRow, error) {
@@ -924,6 +939,8 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 		arg.Status,
 		arg.SuppressionReason,
 		arg.CreatedAt,
+		arg.MetricAlertRuleID,
+		arg.IncidentID,
 	)
 	var i InsertNotificationPendingRow
 	err := row.Scan(
@@ -946,6 +963,8 @@ func (q *Queries) InsertNotificationPending(ctx context.Context, arg InsertNotif
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }
@@ -1050,7 +1069,8 @@ const listOrganizationNotifications = `-- name: ListOrganizationNotifications :m
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
        idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
-       attempt_count, last_error_code, sent_at, created_at, updated_at
+       attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 FROM notifications
 WHERE organization_id = $1
   AND (
@@ -1088,6 +1108,8 @@ type ListOrganizationNotificationsRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrganizationNotificationsParams) ([]ListOrganizationNotificationsRow, error) {
@@ -1124,6 +1146,8 @@ func (q *Queries) ListOrganizationNotifications(ctx context.Context, arg ListOrg
 			&i.SentAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MetricAlertRuleID,
+			&i.IncidentID,
 		); err != nil {
 			return nil, err
 		}
@@ -1364,7 +1388,8 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 `
 
 type MarkNotificationAttemptFailedParams struct {
@@ -1396,6 +1421,8 @@ type MarkNotificationAttemptFailedRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (MarkNotificationAttemptFailedRow, error) {
@@ -1428,6 +1455,8 @@ func (q *Queries) MarkNotificationAttemptFailed(ctx context.Context, arg MarkNot
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }
@@ -1446,7 +1475,8 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 `
 
 type MarkNotificationSentParams struct {
@@ -1477,6 +1507,8 @@ type MarkNotificationSentRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error) {
@@ -1508,6 +1540,8 @@ func (q *Queries) MarkNotificationSent(ctx context.Context, arg MarkNotification
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }
@@ -1523,7 +1557,8 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 `
 
 type MarkNotificationSuppressedParams struct {
@@ -1554,6 +1589,8 @@ type MarkNotificationSuppressedRow struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 func (q *Queries) MarkNotificationSuppressed(ctx context.Context, arg MarkNotificationSuppressedParams) (MarkNotificationSuppressedRow, error) {
@@ -1585,6 +1622,8 @@ func (q *Queries) MarkNotificationSuppressed(ctx context.Context, arg MarkNotifi
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricAlertRuleID,
+		&i.IncidentID,
 	)
 	return i, err
 }

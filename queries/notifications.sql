@@ -168,24 +168,26 @@ INSERT INTO notifications (
     id, organization_id, project_id, alert_rule_id, issue_id,
     idempotency_key, channel, provider, destination_id, destination_label,
     trigger_type, status, suppression_reason, attempt_count,
-    created_at, updated_at
+    created_at, updated_at, metric_alert_rule_id, incident_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
     $11, $12, $13, 0,
-    $14, $14
+    $14, $14, $15, $16
 )
 ON CONFLICT (organization_id, idempotency_key) DO NOTHING
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at;
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id;
 
 -- name: GetNotificationByIdempotencyKey :one
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
        idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
-       attempt_count, last_error_code, sent_at, created_at, updated_at
+       attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 FROM notifications
 WHERE organization_id = $1
   AND idempotency_key = $2;
@@ -194,7 +196,8 @@ WHERE organization_id = $1
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
        idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
-       attempt_count, last_error_code, sent_at, created_at, updated_at
+       attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 FROM notifications
 WHERE organization_id = $1
   AND provider = $2
@@ -214,7 +217,8 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at;
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id;
 
 -- name: MarkNotificationSuppressed :one
 UPDATE notifications
@@ -227,7 +231,8 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at;
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id;
 
 -- name: MarkNotificationAttemptFailed :one
 UPDATE notifications
@@ -241,13 +246,15 @@ WHERE organization_id = $1
 RETURNING id, organization_id, project_id, alert_rule_id, issue_id,
           idempotency_key, channel, provider, destination_id, destination_label,
           trigger_type, status, suppression_reason, provider_message_id,
-          attempt_count, last_error_code, sent_at, created_at, updated_at;
+          attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id;
 
 -- name: ListOrganizationNotifications :many
 SELECT id, organization_id, project_id, alert_rule_id, issue_id,
        idempotency_key, channel, provider, destination_id, destination_label,
        trigger_type, status, suppression_reason, provider_message_id,
-       attempt_count, last_error_code, sent_at, created_at, updated_at
+       attempt_count, last_error_code, sent_at, created_at, updated_at,
+       metric_alert_rule_id, incident_id
 FROM notifications
 WHERE organization_id = $1
   AND (

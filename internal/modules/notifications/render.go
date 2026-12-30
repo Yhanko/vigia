@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 )
 
@@ -26,7 +27,8 @@ type AlertContent struct {
 	Level           string
 	Title           string
 	EventCount      int64
-	IssueURL        string
+	IssueURL        string // absolute link to the issue or incident
+	Path            string // the same link, relative to the application
 	TriggeredAt     time.Time
 }
 
@@ -88,6 +90,25 @@ func RenderAlert(ch port.Channel, caps port.Capabilities, content AlertContent) 
 		TextBody:        textBody,
 		HTMLBody:        htmlBody,
 		TriggeredAt:     content.TriggeredAt,
+		// Rich channels (webhook, Web Push, Slack, Teams) build their own layout.
+		Metadata: map[string]string{
+			"project":      content.ProjectName,
+			"environment":  content.Environment,
+			"severity":     content.Level,
+			"trigger":      content.TriggerType,
+			"url":          content.IssueURL,
+			"relative_url": content.Path,
+		},
+	}
+}
+
+// subjectLabel names what the alert is about: an error or an incident.
+func (c AlertContent) subjectLabel() string {
+	switch c.TriggerType {
+	case alerts.TriggerMetric, alerts.TriggerMonitor, alerts.TriggerPlatform, alerts.TriggerRecovered:
+		return "Incidente"
+	default:
+		return "Erro"
 	}
 }
 
@@ -114,7 +135,7 @@ func RenderEmailText(msg AlertContent) string {
 	fmt.Fprintf(&b, "Ambiente: %s\n", TruncateText(msg.Environment, 32))
 	fmt.Fprintf(&b, "Nível: %s\n", msg.Level)
 	fmt.Fprintf(&b, "Ocorrências: %d\n", msg.EventCount)
-	fmt.Fprintf(&b, "Erro: %s\n", title)
+	fmt.Fprintf(&b, "%s: %s\n", msg.subjectLabel(), title)
 	if msg.IssueURL != "" {
 		fmt.Fprintf(&b, "Abrir no Vigia: %s\n", msg.IssueURL)
 	}
@@ -131,11 +152,11 @@ func RenderEmailHTML(msg AlertContent) string {
 	linkHTML := ""
 	if msg.IssueURL != "" {
 		safeURL := html.EscapeString(msg.IssueURL)
-		linkHTML = fmt.Sprintf(`<p><a href="%s">Abrir issue no Vigia</a></p>`, safeURL)
+		linkHTML = fmt.Sprintf(`<p><a href="%s">Abrir no Vigia</a></p>`, safeURL)
 	}
 	return fmt.Sprintf(
-		`<!doctype html><html lang="pt"><body><h2>Alerta Vigia (%s)</h2><ul><li><strong>Projecto:</strong> %s</li><li><strong>Ambiente:</strong> %s</li><li><strong>Nível:</strong> %s</li><li><strong>Ocorrências:</strong> %d</li></ul><p><strong>Erro:</strong> %s</p>%s</body></html>`,
-		trig, proj, env, lvl, msg.EventCount, title, linkHTML,
+		`<!doctype html><html lang="pt"><body><h2>Alerta Vigia (%s)</h2><ul><li><strong>Projecto:</strong> %s</li><li><strong>Ambiente:</strong> %s</li><li><strong>Nível:</strong> %s</li><li><strong>Ocorrências:</strong> %d</li></ul><p><strong>%s:</strong> %s</p>%s</body></html>`,
+		trig, proj, env, lvl, msg.EventCount, msg.subjectLabel(), title, linkHTML,
 	)
 }
 
@@ -151,7 +172,7 @@ func RenderTelegramHTML(msg AlertContent) string {
 	fmt.Fprintf(&b, "<b>Vigia · %s</b>\n", trig)
 	fmt.Fprintf(&b, "<b>Projecto:</b> %s (%s)\n", proj, env)
 	fmt.Fprintf(&b, "<b>Nível:</b> %s · <b>Ocorrências:</b> %d\n", lvl, msg.EventCount)
-	fmt.Fprintf(&b, "<b>Erro:</b> %s", title)
+	fmt.Fprintf(&b, "<b>%s:</b> %s", msg.subjectLabel(), title)
 	if msg.IssueURL != "" {
 		fmt.Fprintf(&b, "\n<a href=\"%s\">Abrir no Vigia</a>", html.EscapeString(msg.IssueURL))
 	}

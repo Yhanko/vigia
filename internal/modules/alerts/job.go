@@ -23,7 +23,9 @@ type AlertNotificationArgs struct {
 	AlertRuleName        string    `json:"alert_rule_name"`
 	IssueID              string    `json:"issue_id,omitempty"`
 	IssueTitle           string    `json:"issue_title,omitempty"`
-	TriggerType          string    `json:"trigger_type"` // new_issue | regression | spike | digest | test
+	MetricAlertRuleID    string    `json:"metric_alert_rule_id,omitempty"`
+	IncidentID           string    `json:"incident_id,omitempty"`
+	TriggerType          string    `json:"trigger_type"` // new_issue | regression | spike | digest | test | metric | monitor | platform | recovered
 	Environment          string    `json:"environment,omitempty"`
 	Level                string    `json:"level,omitempty"`
 	EventCount           int64     `json:"event_count"`

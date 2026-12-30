@@ -72,6 +72,8 @@ type AlertDispatch struct {
 	EventCount        int64              `json:"event_count"`
 	Payload           []byte             `json:"payload"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 type AlertRule struct {
@@ -517,6 +519,8 @@ type Notification struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 	Provider          string             `json:"provider"`
+	MetricAlertRuleID pgtype.UUID        `json:"metric_alert_rule_id"`
+	IncidentID        pgtype.UUID        `json:"incident_id"`
 }
 
 type NotificationDestination struct {
