@@ -1495,6 +1495,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	switch role {
 	case jobs.RoleWorker:
 		workers = river.NewWorkers()
+		addRescueOnlyWorkers(workers)
 
 		workerInsertClient, err := jobs.NewClient(jobs.ClientOptions{
 			Pool:       pool,
@@ -1689,14 +1690,8 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 		river.AddWorker(workers, notifications.NewAlertNotificationWorker(disp))
 		if healthMon.HasCheckers() {
-			river.AddWorker(workers, notifications.NewCheckProviderHealthWorker(healthMon))
-			periodicJobs = append(periodicJobs, river.NewPeriodicJob(
-				river.PeriodicInterval(time.Minute),
-				func() (river.JobArgs, *river.InsertOpts) {
-					return notifications.CheckProviderHealthArgs{}, nil
-				},
-				&river.PeriodicJobOpts{RunOnStart: true},
-			))
+			// The state lives in this process, so each dispatcher probes for itself.
+			go probeProviders(ctx, healthMon.ProbeAll, time.Minute)
 		}
 	}
 

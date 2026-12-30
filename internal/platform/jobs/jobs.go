@@ -43,6 +43,11 @@ const (
 	MaxAttemptsCollectors    = 3
 	MaxAttemptsChecks        = 3
 
+	// RescueAfter is how long a job of a killed process stays stuck before it
+	// runs again. River never rescues a job that is still within its worker's
+	// own Timeout, so longer jobs are safe.
+	RescueAfter = 5 * time.Minute
+
 	// Completed/cancelled/discarded job retention from ADR-004 §3.4.
 	RetentionCompleted = 1 * time.Hour
 	RetentionCancelled = 24 * time.Hour
@@ -104,7 +109,18 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 		CancelledJobRetentionPeriod: RetentionCancelled,
 		DiscardedJobRetentionPeriod: RetentionDiscarded,
 		ReindexerSchedule:           nil,
+		RescueStuckJobsAfter:        RescueAfter,
 		Middleware:                  opts.Middleware,
+	}
+
+	// River elects one leader per database, whatever queues its clients work. The
+	// leader enqueues only its own periodic jobs and discards stuck jobs of kinds
+	// it does not know, so only the worker, which knows every kind, may lead.
+	if opts.Role != RoleWorker {
+		if len(opts.PeriodicJobs) > 0 {
+			return nil, fmt.Errorf("jobs: periodic jobs must be registered in the worker, not in %q: only the worker can be River's leader", opts.Role)
+		}
+		cfg.LeaderElectionDisabled = true
 	}
 
 	switch opts.Role {
@@ -134,7 +150,6 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 			opts.Workers = river.NewWorkers()
 		}
 		cfg.Workers = opts.Workers
-		cfg.PeriodicJobs = opts.PeriodicJobs
 		cfg.Queues = map[string]river.QueueConfig{
 			QueueCollectors: {MaxWorkers: ConcurrencyCollectors},
 			QueueChecks:     {MaxWorkers: ConcurrencyChecks},
