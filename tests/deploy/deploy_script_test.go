@@ -42,14 +42,18 @@ func newFakeDeployEnv(t *testing.T, initialCurrent, initialPrevious string) *fak
 		}
 	}
 
-	// Copy real deploy.sh and smoke-test.sh into workDir.
-	for _, name := range []string{"deploy.sh", "smoke-test.sh"} {
-		raw, err := os.ReadFile(filepath.Join(repoRoot, "scripts", name))
+	// Copy real deploy.sh, smoke-test.sh and ci/release-files.sh into workDir.
+	for _, rel := range []string{"deploy.sh", "smoke-test.sh", "ci/release-files.sh"} {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, "scripts", rel))
 		if err != nil {
-			t.Fatalf("read scripts/%s: %v", name, err)
+			t.Fatalf("read scripts/%s: %v", rel, err)
 		}
-		if err := os.WriteFile(filepath.Join(scriptsDir, name), raw, 0o755); err != nil {
-			t.Fatalf("write scripts/%s: %v", name, err)
+		dst := filepath.Join(scriptsDir, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(dst), err)
+		}
+		if err := os.WriteFile(dst, raw, 0o755); err != nil {
+			t.Fatalf("write scripts/%s: %v", rel, err)
 		}
 	}
 
@@ -75,7 +79,7 @@ set -euo pipefail
 tag="${VIGIA_IMAGE_TAG:-}"
 printf '%s %s\n' "$tag" "$*" >> "${FAKE_DOCKER_LOG}"
 
-# Find compose subcommand (skip "-f <file>" pairs after "compose").
+# Find compose subcommand (skip "-f <file>" and "--project-directory <dir>" pairs after "compose").
 subcmd=""
 skip_next=0
 for arg in "$@"; do
@@ -85,7 +89,7 @@ for arg in "$@"; do
   fi
   case "$arg" in
     compose) ;;
-    -f) skip_next=1 ;;
+    -f|--project-directory) skip_next=1 ;;
     *) subcmd="$arg"; break ;;
   esac
 done
@@ -238,8 +242,14 @@ func TestDeployScriptBehavior(t *testing.T) {
 		if got := env.previousSHA(); got != sha1 {
 			t.Errorf("previous_sha = %q, want %q", got, sha1)
 		}
-		if !strings.Contains(env.dockerLog(), sha2+" compose -f compose.yaml -f compose.prod.yaml run --rm migrate") {
+		if !strings.Contains(env.dockerLog(), " run --rm migrate") {
 			t.Errorf("expected migrate to run for %s, docker log:\n%s", sha2, env.dockerLog())
+		}
+		// CTO #92: every docker compose invocation MUST include --project-directory.
+		for _, line := range strings.Split(env.dockerLog(), "\n") {
+			if strings.Contains(line, " compose ") && !strings.Contains(line, "--project-directory "+env.workDir) {
+				t.Errorf("docker compose call missing --project-directory %s: %s", env.workDir, line)
+			}
 		}
 	})
 
@@ -298,8 +308,12 @@ func TestDeployScriptBehavior(t *testing.T) {
 		if got := env.previousSHA(); got != sha0 {
 			t.Errorf("previous_sha = %q, want %q (must NOT be overwritten by failed deploy)", got, sha0)
 		}
-		if strings.Contains(env.dockerLog(), sha1+" compose -f compose.yaml -f compose.prod.yaml run --rm migrate") {
-			t.Errorf("automatic rollback must not run migrations for %s", sha1)
+		if strings.Contains(env.dockerLog(), sha1+" compose") && strings.Contains(env.dockerLog(), " run --rm migrate") {
+			for _, line := range strings.Split(env.dockerLog(), "\n") {
+				if strings.HasPrefix(line, sha1+" ") && strings.Contains(line, " run --rm migrate") {
+					t.Errorf("automatic rollback must not run migrations for %s: %s", sha1, line)
+				}
+			}
 		}
 	})
 

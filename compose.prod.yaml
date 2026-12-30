@@ -170,6 +170,10 @@ services:
     networks: !override
       - edge
 
+  redis:
+    labels:
+      vigia.redisconf_sha256: ${VIGIA_REDISCONF_SHA256:-dev}
+
   backup:
     profiles: !reset []
     image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia-backup:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}

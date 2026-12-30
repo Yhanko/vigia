@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# Deploy e rollback imutável por SHA completo do Vigia (ADR-010, TASKS 2.9, README §16.2, CTO #80, #90).
+# Deploy e rollback imutável por SHA completo do Vigia (ADR-010, TASKS 2.9, README §16.2, CTO #80, #90, #92).
 #
 # Regras:
 #   - Nunca aceita `:latest`; exige um commit SHA completo de 40 caracteres hexadecimais.
-#   - Guarda `compose.yaml`, `compose.prod.yaml` e `infrastructure/docker/caddy/Caddyfile`
-#     versionados por SHA em `${STATE_DIR}/releases/<sha>/` (CTO #90).
+#   - Guarda todos os ficheiros de configuração montados pelo compose (compose.yaml,
+#     compose.prod.yaml, Caddyfile, redis.conf — lista única em scripts/ci/release-files.sh)
+#     versionados por SHA em `${STATE_DIR}/releases/<sha>/` (CTO #90, #92). Segredos nunca.
+#   - Passa `--project-directory "${DEPLOY_DIR}"` em TODOS os comandos `docker compose`
+#     para resolver `.env`, `./secrets/` e volumes relativos sempre na pasta de deploy (CTO #92).
 #   - Se o `pull` ou `vigia migrate up` falharem, os serviços actuais, os ficheiros activos
 #     e os ficheiros de estado permanecem intactos.
 #   - A partir do momento em que os serviços começam a mudar (`up -d`), qualquer falha
 #     (`up -d`, healthcheck ou `smoke-test.sh`) dispara rollback automático para o SHA
-#     anterior — repondo também os ficheiros de configuração desse SHA e recriando o Caddy
-#     se o `Caddyfile` tiver mudado — sem reverter migrations (expand/contract, README §16.3).
+#     anterior — repondo também os ficheiros de configuração desse SHA e recriando Caddy/Redis
+#     se a sua configuração tiver mudado — sem reverter migrations (expand/contract, README §16.3).
 #   - `previous_sha` e `current_sha` só são actualizados após deploy bem-sucedido.
 #
 # Uso:
@@ -20,19 +23,38 @@ set -euo pipefail
 
 ACTION="${1:-}"
 TARGET_SHA="${2:-}"
+DEPLOY_DIR="$(cd "${VIGIA_DEPLOY_DIR:-$PWD}" && pwd)"
 STATE_DIR="${VIGIA_STATE_DIR:-/var/lib/vigia}"
 RELEASES_DIR="${STATE_DIR}/releases"
 HEALTH_ATTEMPTS="${VIGIA_HEALTH_ATTEMPTS:-30}"
 HEALTH_INTERVAL="${VIGIA_HEALTH_INTERVAL:-2}"
 RUN_MIGRATIONS="${VIGIA_RUN_MIGRATIONS:-1}"
 CHECK_DOCKER="${VIGIA_CHECK_DOCKER:-1}"
-COMPOSE_ARGS=(-f compose.yaml -f compose.prod.yaml)
+COMPOSE_ARGS=(--project-directory "$DEPLOY_DIR" -f "${DEPLOY_DIR}/compose.yaml" -f "${DEPLOY_DIR}/compose.prod.yaml")
 
 read -r -a PULL_SERVICES <<< "${VIGIA_PULL_SERVICES:-migrate api worker dispatcher web backup caddy}"
 read -r -a DEPLOY_SERVICES <<< "${VIGIA_DEPLOY_SERVICES:-db redis api worker dispatcher web caddy backup}"
 
 CADDYFILE_REL="infrastructure/docker/caddy/Caddyfile"
+REDISCONF_REL="infrastructure/docker/redis/redis.conf"
 CADDYFILE_CHANGED=0
+REDISCONF_CHANGED=0
+
+# Lista única de ficheiros de configuração versionados por SHA (partilhada com deploy.yml).
+RELEASE_FILES_SCRIPT="${DEPLOY_DIR}/scripts/ci/release-files.sh"
+CONFIG_FILES=()
+if [ -f "$RELEASE_FILES_SCRIPT" ]; then
+  while IFS= read -r line; do
+    [ -n "$line" ] && CONFIG_FILES+=("$line")
+  done < <(bash "$RELEASE_FILES_SCRIPT" config)
+else
+  CONFIG_FILES=(
+    "compose.yaml"
+    "compose.prod.yaml"
+    "$CADDYFILE_REL"
+    "$REDISCONF_REL"
+  )
+fi
 
 validate_sha() {
   local sha="$1"
@@ -81,54 +103,67 @@ snapshot_active_config_for_sha() {
   [ -n "$sha" ] || return 0
   local rel_dir="${RELEASES_DIR}/${sha}"
   mkdir -p "$rel_dir"
-  for rel in compose.yaml compose.prod.yaml "$CADDYFILE_REL"; do
-    if [ -f "$rel" ] && [ ! -f "${rel_dir}/${rel}" ]; then
-      copy_file_atomic "$rel" "${rel_dir}/${rel}"
+  local rel
+  for rel in "${CONFIG_FILES[@]}"; do
+    if [ -f "${DEPLOY_DIR}/${rel}" ] && [ ! -f "${rel_dir}/${rel}" ]; then
+      copy_file_atomic "${DEPLOY_DIR}/${rel}" "${rel_dir}/${rel}"
     fi
   done
 }
 
-# compose_args_for_sha devolve os argumentos -f para ler os compose files da
-# release ${sha} sem mexer nos ficheiros activos do servidor (usado em pull/migrate).
+# compose_args_for_sha devolve os argumentos --project-directory e -f para ler os
+# compose files da release ${sha} sem mexer nos ficheiros activos do servidor (pull/migrate),
+# mantendo .env e ./secrets/ resolvidos a partir de ${DEPLOY_DIR} (CTO #92).
 compose_args_for_sha() {
   local sha="$1"
   local rel_dir="${RELEASES_DIR}/${sha}"
   if [ -f "${rel_dir}/compose.yaml" ] && [ -f "${rel_dir}/compose.prod.yaml" ]; then
-    printf '%s\n' "-f" "${rel_dir}/compose.yaml" "-f" "${rel_dir}/compose.prod.yaml"
+    printf '%s\n' "--project-directory" "$DEPLOY_DIR" "-f" "${rel_dir}/compose.yaml" "-f" "${rel_dir}/compose.prod.yaml"
   else
     printf '%s\n' "${COMPOSE_ARGS[@]}"
   fi
 }
 
 # activate_config_for_sha activa os ficheiros de configuração de ${sha} no
-# directório de deploy, actualiza VIGIA_CADDYFILE_SHA256 e define CADDYFILE_CHANGED=1
-# sempre que o conteúdo do Caddyfile mudar (CTO #90).
+# directório de deploy, actualiza VIGIA_CADDYFILE_SHA256 / VIGIA_REDISCONF_SHA256
+# e assinala CADDYFILE_CHANGED=1 / REDISCONF_CHANGED=1 quando mudarem (CTO #90, #92).
 activate_config_for_sha() {
   local sha="$1"
   local rel_dir="${RELEASES_DIR}/${sha}"
-  local before_hash after_hash
-  before_hash="$(file_sha256 "$CADDYFILE_REL")"
+  local before_caddy after_caddy before_redis after_redis rel
+  before_caddy="$(file_sha256 "${DEPLOY_DIR}/${CADDYFILE_REL}")"
+  before_redis="$(file_sha256 "${DEPLOY_DIR}/${REDISCONF_REL}")"
   CADDYFILE_CHANGED=0
+  REDISCONF_CHANGED=0
 
   if [ -d "$rel_dir" ]; then
-    for rel in compose.yaml compose.prod.yaml "$CADDYFILE_REL"; do
+    for rel in "${CONFIG_FILES[@]}"; do
       if [ -f "${rel_dir}/${rel}" ]; then
-        copy_file_atomic "${rel_dir}/${rel}" "$rel"
+        copy_file_atomic "${rel_dir}/${rel}" "${DEPLOY_DIR}/${rel}"
       fi
     done
   else
     snapshot_active_config_for_sha "$sha"
   fi
 
-  after_hash="$(file_sha256 "$CADDYFILE_REL")"
-  if [ -n "$after_hash" ]; then
-    export VIGIA_CADDYFILE_SHA256="$after_hash"
+  after_caddy="$(file_sha256 "${DEPLOY_DIR}/${CADDYFILE_REL}")"
+  if [ -n "$after_caddy" ]; then
+    export VIGIA_CADDYFILE_SHA256="$after_caddy"
   else
     export VIGIA_CADDYFILE_SHA256="none"
   fi
-
-  if [ -n "$before_hash" ] && [ -n "$after_hash" ] && [ "$before_hash" != "$after_hash" ]; then
+  if [ -n "$before_caddy" ] && [ -n "$after_caddy" ] && [ "$before_caddy" != "$after_caddy" ]; then
     CADDYFILE_CHANGED=1
+  fi
+
+  after_redis="$(file_sha256 "${DEPLOY_DIR}/${REDISCONF_REL}")"
+  if [ -n "$after_redis" ]; then
+    export VIGIA_REDISCONF_SHA256="$after_redis"
+  else
+    export VIGIA_REDISCONF_SHA256="none"
+  fi
+  if [ -n "$before_redis" ] && [ -n "$after_redis" ] && [ "$before_redis" != "$after_redis" ]; then
+    REDISCONF_CHANGED=1
   fi
 }
 
@@ -164,6 +199,11 @@ up_release() {
   echo "==> A actualizar serviços para ${sha}"
   docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --remove-orphans "${DEPLOY_SERVICES[@]}" || return 1
 
+  if [ "$REDISCONF_CHANGED" = "1" ]; then
+    echo "==> redis.conf alterado (${VIGIA_REDISCONF_SHA256}); a recriar contentor redis"
+    docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate redis || return 1
+  fi
+
   if [ "$CADDYFILE_CHANGED" = "1" ]; then
     echo "==> Caddyfile alterado (${VIGIA_CADDYFILE_SHA256}); a recriar contentor caddy"
     docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate caddy || return 1
@@ -194,7 +234,7 @@ run_smoke() {
     local domain="${VIGIA_DOMAIN:?definir VIGIA_DOMAIN}"
     base_url="https://${domain}"
   fi
-  BASE_URL="$base_url" CHECK_DOCKER="$CHECK_DOCKER" bash scripts/smoke-test.sh
+  BASE_URL="$base_url" CHECK_DOCKER="$CHECK_DOCKER" VIGIA_DEPLOY_DIR="$DEPLOY_DIR" bash "${DEPLOY_DIR}/scripts/smoke-test.sh"
 }
 
 rollback_services() {

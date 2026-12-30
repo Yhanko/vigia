@@ -15,7 +15,8 @@ set -euo pipefail
 BASE_URL="${BASE_URL:?definir BASE_URL (ex.: https://staging.vigia.ao)}"
 BASE_URL="${BASE_URL%/}"
 CHECK_DOCKER="${CHECK_DOCKER:-0}"
-COMPOSE_FILES="${COMPOSE_FILES:--f compose.yaml -f compose.prod.yaml}"
+DEPLOY_DIR="$(cd "${VIGIA_DEPLOY_DIR:-$PWD}" && pwd)"
+COMPOSE_ARGS=(--project-directory "$DEPLOY_DIR" -f "${DEPLOY_DIR}/compose.yaml" -f "${DEPLOY_DIR}/compose.prod.yaml")
 
 fail() {
   echo "SMOKE FAIL: $*" >&2
@@ -47,12 +48,9 @@ done
 
 if [ "$CHECK_DOCKER" = "1" ]; then
   echo "[4/5] Verificar readiness interna dos processos Docker"
-  # shellcheck disable=SC2086
-  docker compose $COMPOSE_FILES exec -T api /vigia healthcheck || fail "healthcheck interno da api falhou"
-  # shellcheck disable=SC2086
-  docker compose $COMPOSE_FILES exec -T worker /vigia healthcheck || fail "healthcheck interno do worker falhou"
-  # shellcheck disable=SC2086
-  docker compose $COMPOSE_FILES exec -T dispatcher /vigia healthcheck || fail "healthcheck interno do dispatcher falhou"
+  docker compose "${COMPOSE_ARGS[@]}" exec -T api /vigia healthcheck || fail "healthcheck interno da api falhou"
+  docker compose "${COMPOSE_ARGS[@]}" exec -T worker /vigia healthcheck || fail "healthcheck interno do worker falhou"
+  docker compose "${COMPOSE_ARGS[@]}" exec -T dispatcher /vigia healthcheck || fail "healthcheck interno do dispatcher falhou"
 else
   echo "[4/5] Readiness interna Docker ignorada (CHECK_DOCKER=0)"
 fi

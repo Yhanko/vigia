@@ -292,7 +292,9 @@ services:
       - backend
     shm_size: 256m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -U vigia -d vigia"]
+      # -h 127.0.0.1 garante que o Postgres já terminou o initdb (socket local apenas)
+      # e está realmente a aceitar ligações TCP na porta 5432 antes de `migrate` arrancar.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -p 5432 -U vigia -d vigia"]
       interval: 5s
       timeout: 3s
       # A primeira inicialização (initdb + tuning do TimescaleDB) pode demorar ~1-2 min.

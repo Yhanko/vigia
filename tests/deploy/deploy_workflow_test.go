@@ -2,6 +2,7 @@ package deploy_test
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -142,9 +143,8 @@ func TestDeployWorkflowInvariants(t *testing.T) {
 	}
 	ds := deployScripts.String()
 	for _, needle := range []string{
-		"compose.yaml",
-		"compose.prod.yaml",
-		"infrastructure/docker/caddy/Caddyfile",
+		"scripts/ci/release-files.sh pack-config",
+		"scripts/ci/release-files.sh pack-scripts",
 		"releases/${TARGET_SHA}",
 		"scripts/deploy.sh",
 		"scripts/smoke-test.sh",
@@ -153,5 +153,27 @@ func TestDeployWorkflowInvariants(t *testing.T) {
 		if !strings.Contains(ds, needle) {
 			t.Errorf("deploy job missing required sync/validation element %q", needle)
 		}
+	}
+
+	// 6. CTO #92: single source of truth scripts/ci/release-files.sh must include
+	// every non-secret file mounted by compose.yaml / compose.prod.yaml (including redis.conf)
+	// and never include secrets/ or .env.
+	out, err := exec.Command("bash", "../../scripts/ci/release-files.sh", "config").CombinedOutput()
+	if err != nil {
+		t.Fatalf("release-files.sh config failed: %v\n%s", err, string(out))
+	}
+	cfgList := string(out)
+	for _, required := range []string{
+		"compose.yaml",
+		"compose.prod.yaml",
+		"infrastructure/docker/caddy/Caddyfile",
+		"infrastructure/docker/redis/redis.conf",
+	} {
+		if !strings.Contains(cfgList, required) {
+			t.Errorf("scripts/ci/release-files.sh config missing required file %q:\n%s", required, cfgList)
+		}
+	}
+	if strings.Contains(cfgList, "secrets/") || strings.Contains(cfgList, ".env") {
+		t.Errorf("scripts/ci/release-files.sh config must NEVER include secrets or .env:\n%s", cfgList)
 	}
 }

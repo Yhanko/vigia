@@ -259,21 +259,18 @@ jobs:
 
           SSH_OPTS=(-i "$HOME/.ssh/deploy_key" -o StrictHostKeyChecking=yes -o BatchMode=yes)
 
-          # CTO #90: envia compose.yaml, compose.prod.yaml e Caddyfile para ${STATE_DIR}/releases/${TARGET_SHA}/
-          # sem sobrescrever os ficheiros activos antes de scripts/deploy.sh activar/reverter.
+          # CTO #90, #92: usa scripts/ci/release-files.sh (fonte única partilhada com o ensaio
+          # real) para enviar TODOS os ficheiros montados pelo compose (incluindo redis.conf,
+          # nunca secrets/) para ${STATE_DIR}/releases/${TARGET_SHA}/ sem sobrescrever os
+          # ficheiros activos antes de scripts/deploy.sh activar/reverter.
           if [ "$ACTION" = "deploy" ] || [ -n "$TARGET_SHA" ]; then
-            tar -czf - \
-              compose.yaml \
-              compose.prod.yaml \
-              infrastructure/docker/caddy/Caddyfile \
+            bash scripts/ci/release-files.sh pack-config \
               | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
                   "mkdir -p '${STATE_DIR}/releases/${TARGET_SHA}' && tar -xzf - -C '${STATE_DIR}/releases/${TARGET_SHA}'"
 
-            tar -czf - \
-              scripts/deploy.sh \
-              scripts/smoke-test.sh \
+            bash scripts/ci/release-files.sh pack-scripts \
               | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
-                  "mkdir -p '${DEPLOY_DIR}' && tar -xzf - -C '${DEPLOY_DIR}' && chmod +x '${DEPLOY_DIR}/scripts/deploy.sh' '${DEPLOY_DIR}/scripts/smoke-test.sh'"
+                  "mkdir -p '${DEPLOY_DIR}' && tar -xzf - -C '${DEPLOY_DIR}' && chmod +x '${DEPLOY_DIR}/scripts/deploy.sh' '${DEPLOY_DIR}/scripts/smoke-test.sh' '${DEPLOY_DIR}/scripts/ci/release-files.sh'"
           fi
 
           ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
