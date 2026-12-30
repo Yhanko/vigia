@@ -67,6 +67,7 @@ Adoptar **River** (`github.com/riverqueue/river` com o driver `riverpgxv5`), com
 | `maintenance` | retenção, limpezas, agregados de uso | `vigia worker` | 2 | 3 |
 
 - **Jobs periódicos** (picos, digests, retenção, limpezas, agregados de uso) são `PeriodicJobs` do River com eleição de líder, a correr dentro do `vigia worker`. **O subcomando `vigia scheduler` deixa de ser necessário no MVP** (TASKS 2.0 actualizado). Volta a existir só se for preciso separar os periódicos para outro deploy.
+- **Só o `worker` pode ser líder** (nota de 2026-12-30). O River elege um líder entre todos os processos, e é ele que corre os `PeriodicJobs` e recupera jobs presos. O `dispatcher` e o `fetcher` nunca se candidatam: descartariam jobs de tipos que não conhecem. Por isso os periódicos registam-se sempre no `worker`, e cada tipo de job tratado noutro processo entra em `addRescueOnlyWorkers` (`cmd/vigia/leader.go`); um teste falha se faltar algum.
 - `vigia worker` e `vigia dispatcher` são o mesmo binário com conjuntos de filas diferentes (README §4.4). Ambos fazem *graceful shutdown*: param de buscar jobs, esperam os que estão a correr até um limite (`WORKER_SHUTDOWN_TIMEOUT`, 30 s por omissão) e saem.
 
 ### 3.3 Semântica de entrega: *at-least-once* + idempotência obrigatória

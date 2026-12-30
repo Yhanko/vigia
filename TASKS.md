@@ -611,17 +611,17 @@
 
 > O go-live mínimo já aconteceu na 2.9. Esta fase leva a plataforma ao nível do Checklist de Produção completo (§22).
 
-- [ ] OpenTelemetry Go SDK + `GET /metrics` com todas as métricas da §14.1; dogfooding (erros do Vigia enviados para o próprio Vigia via SDK Sentry Go) (§14.3)
-- [ ] Dashboard de SLOs e alertas internos (§14.4)
+- [~] OpenTelemetry Go SDK + `GET /metrics` com todas as métricas da §14.1; dogfooding (erros do Vigia enviados para o próprio Vigia via SDK Sentry Go) (§14.3) *(métricas, traces e envio de erros feitos e testados; falta criar o projecto que recebe os erros do próprio Vigia em staging)*
+- [~] Dashboard de SLOs e alertas internos (§14.4) *(stack de monitorização e regras no repositório; falta correr no VPS e receber um alerta real)*
 - [ ] Rolling/canary, feature flags para mudanças de risco (§16.2)
-- [ ] PgBouncer e limites de pool por processo; réplicas de leitura se necessário (§13.7, §13.9)
+- [~] PgBouncer e limites de pool por processo; réplicas de leitura se necessário (§13.7, §13.9) *(limites por processo e PgBouncer opcional para a `api`; réplicas de leitura não são necessárias com as medições actuais)*
 - [ ] Separação de processos conforme medições (ingestion → worker → evaluator → dispatcher) (§4.4)
-- [ ] Restantes runbooks da §14.5 + processo de resposta a incidentes e template de postmortem (§14.6)
-- [ ] Workflows completos de export e delete, retenção por plano, retenção de audit logs separada (§17.2)
-- [ ] Resiliência/chaos: worker morto, Redis/Postgres fora, failover, poison messages, backlog, relógio dessincronizado, rate limit de fornecedores (§15.3)
-- [ ] Performance e baseline de capacidade com `pprof`/benchmarks (§13, §15.4)
+- [~] Restantes runbooks da §14.5 + processo de resposta a incidentes e template de postmortem (§14.6) *(runbooks escritos; falta ensaiá-los em staging)*
+- [~] Workflows completos de export e delete, retenção por plano, retenção de audit logs separada (§17.2) *(exportação, apagamento e purga feitos e testados; prazos legais por confirmar com o parecer jurídico)*
+- [~] Resiliência/chaos: worker morto, Redis/Postgres fora, failover, poison messages, backlog, relógio dessincronizado, rate limit de fornecedores (§15.3) *(worker morto, liderança do River e jobs presos testados; falta o failover e a queda de Redis/Postgres em staging)*
+- [~] Performance e baseline de capacidade com `pprof`/benchmarks (§13, §15.4) *(baseline em `docs/architecture/slos-capacity.md` §2.2; falta repetir no VPS)*
 - [ ] Revisão integral do isolamento de tenants (§20.1)
-- [ ] Quotas por plano aplicadas a todos os recursos da §17.1 (monitores, regras, projectos, membros, destinos, collectors, concorrência de queries…)
+- [~] Quotas por plano aplicadas a todos os recursos da §17.1 (monitores, regras, projectos, membros, destinos, collectors, concorrência de queries…) *(regras de alerta, destinos, membros, projectos e monitores; os recursos das Fases 3 a 6 entram com essas fases)*
 - [ ] Requisitos legais documentados e revistos (lei angolana de protecção de dados, residência de dados) (§17.3)
 - **🔒 Blindagem de Segurança (Fase 8 — Auditoria Final):**
   - [ ] DAST/pentest em staging (OWASP API Top 10: BOLA, BOPLA, BFLA, SSRF, rate limiting, misconfiguration)
