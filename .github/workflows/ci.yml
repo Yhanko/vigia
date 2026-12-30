@@ -154,14 +154,16 @@ jobs:
         run: docker buildx build --target runtime -t vigia:ci --load .
       - name: build da imagem de backup
         run: docker buildx build --target runtime -f infrastructure/docker/backup/Dockerfile -t vigia-backup:ci --load .
+      - name: build da imagem web
+        run: docker buildx build --target runtime -f web/Dockerfile -t vigia-web:ci --load .
       # Trivy 0.69.3: última versão limpa antes do compromisso da cadeia de
       # fornecimento (GHSA-69fq-xp46-6x23 / CVE-2026-33634; 0.69.4-0.69.6
       # foram maliciosas). Nunca usar "latest" nem a trivy-action por tag.
-      # Falha em HIGH/CRITICAL com correcção disponível (TASKS 2.9).
+      # Falha em HIGH/CRITICAL com correcção disponível (TASKS 2.9, CTO #97, #98).
       - name: scan de imagens (Trivy)
         run: |
           mkdir -p sbom
-          for img in vigia:ci vigia-backup:ci; do
+          for img in vigia:ci vigia-backup:ci vigia-web:ci; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
               -v "$PWD/.trivyignore:/.trivyignore:ro" \
               aquasec/trivy:0.69.3 image --quiet --no-progress \
@@ -170,7 +172,7 @@ jobs:
           done
       - name: SBOM (CycloneDX)
         run: |
-          for img in vigia:ci vigia-backup:ci; do
+          for img in vigia:ci vigia-backup:ci vigia-web:ci; do
             name="${img%%:*}"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
               -v "$PWD/sbom:/out" --user "$(id -u):$(id -g)" \
