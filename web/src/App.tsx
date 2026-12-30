@@ -10,6 +10,9 @@ import {
 } from "./components/AlertsAndSettingsView";
 import { MembersAndTeamsView } from "./components/MembersAndTeamsView";
 import { CredentialsView } from "./components/CredentialsView";
+import { DashboardsView } from "./components/DashboardsView";
+import { MonitorsView } from "./components/MonitorsView";
+import { OverviewView } from "./components/OverviewView";
 import { NotificationsView } from "./components/NotificationsView";
 import { EmptyState, ErrorState, LoadingState } from "./components/ViewState";
 import { getUserTimeZone } from "./utils/format";
@@ -17,6 +20,9 @@ import { getUserTimeZone } from "./utils/format";
 type Tab =
   | "issues"
   | "projects"
+  | "overview"
+  | "monitors"
+  | "dashboards"
   | "alerts"
   | "notifications"
   | "credentials"
@@ -26,6 +32,9 @@ type Tab =
 const NAV_TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["issues", "Issues"],
   ["projects", "Projectos e SDK"],
+  ["overview", "Resumo"],
+  ["monitors", "Monitores"],
+  ["dashboards", "Dashboards"],
   ["alerts", "Alertas"],
   ["notifications", "Notificações"],
   ["credentials", "Credenciais"],
@@ -168,6 +177,18 @@ export function App() {
                 orgId={activeOrgId}
                 selectedProjectId={selectedProjectId}
                 onSelectProject={setSelectedProjectId}
+              />
+            )}
+            {tab === "overview" && (
+              <OverviewView orgId={activeOrgId} projectId={selectedProjectId} />
+            )}
+            {tab === "monitors" && (
+              <MonitorsView orgId={activeOrgId} projectId={selectedProjectId} />
+            )}
+            {tab === "dashboards" && (
+              <DashboardsView
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
               />
             )}
             {tab === "alerts" && (

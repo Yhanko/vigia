@@ -145,7 +145,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrNotFound):
 		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "The requested resource was not found.")
 	case errors.Is(err, ErrStale):
-		httpserver.WriteError(w, r, http.StatusConflict, "RESOURCE_CONFLICT", "The dashboard was changed by someone else. Reload it and try again.")
+		httpserver.WriteError(w, r, http.StatusConflict, "CONFLICT", "The dashboard was changed by someone else. Reload it and try again.")
 	case errors.Is(err, ErrQuotaExceeded):
 		httpserver.WriteError(w, r, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Organization dashboard limit reached.")
 	default:

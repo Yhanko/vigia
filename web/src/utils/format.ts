@@ -170,3 +170,51 @@ export function formatAuditResult(result: string): string {
       return result;
   }
 }
+
+export function formatDay(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat("pt-PT", {
+    day: "2-digit",
+    month: "2-digit",
+    ...(timeZone ? { timeZone } : {}),
+  }).format(new Date(iso));
+}
+
+// Rounded down: 99.996% must not read as 100%.
+export function formatPercent(value?: number | null): string {
+  if (value === undefined || value === null) return "Sem dados";
+  return `${(Math.floor(value * 100) / 100).toLocaleString("pt-PT")}%`;
+}
+
+export function formatMonitorState(state: string): string {
+  switch (state) {
+    case "up":
+      return "Disponível";
+    case "down":
+      return "Em falha";
+    case "pending":
+      return "Por verificar";
+    default:
+      return state;
+  }
+}
+
+export function formatMonitorError(code?: string): string {
+  switch (code) {
+    case "UNEXPECTED_STATUS":
+      return "resposta HTTP inesperada";
+    case "CONTENT_MISMATCH":
+      return "conteúdo esperado em falta";
+    case "TIMEOUT":
+      return "tempo esgotado";
+    case "DNS_FAILED":
+      return "nome não encontrado (DNS)";
+    case "TLS_FAILED":
+      return "certificado ou ligação TLS";
+    case "CONNECT_FAILED":
+      return "sem ligação ao servidor";
+    default:
+      return code?.startsWith("BLOCKED_")
+        ? "destino não permitido"
+        : "erro de ligação";
+  }
+}
