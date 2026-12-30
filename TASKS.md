@@ -562,12 +562,12 @@
 ## Fase 5 — Canais Adicionais: Webhooks e Web Push
 
 - [x] `internal/platform/ssrf`: cliente HTTP seguro (resolução DNS + validação de IP antes de ligar, ligar ao IP validado, bloqueio de loopback/RFC1918/link-local/multicast/metadata/IPv6/ofuscados, revalidação por redirect, limites) + suite SSRF base (§11.2) *(implementado em `internal/platform/ssrf/` com dialer `pgx`, `FuzzValidateURL` e processo `vigia fetcher` + `DOCKER-USER` em PASSO 0, ADR-012 §3.1–3.2)*
-- [ ] Webhooks de saída: Challenge-Echo, HMAC-SHA256 (`timestamp + "." + body`), `X-Vigia-Event-Id`/`X-Vigia-Timestamp`/`X-Vigia-Signature`, segredo encriptado com rotação; Slack/Discord/Teams documentados como destinos webhook (§7.7)
-- [ ] Endpoints `POST /notification-destinations/:id/verify` e `/test` para webhooks (§9.2)
-- [ ] Web Push (VAPID via `webpush-go`) com service worker no frontend; remoção de subscriptions inválidas (§7.7)
+- [x] Webhooks de saída: Challenge-Echo, HMAC-SHA256 (`timestamp + "." + body`), `X-Vigia-Event-Id`/`X-Vigia-Timestamp`/`X-Vigia-Signature`, segredo encriptado com rotação; Slack/Discord/Teams documentados como destinos webhook (§7.7)
+- [x] Endpoints `POST /notification-destinations/:id/verify` e `/test` para webhooks (§9.2)
+- [x] Web Push (VAPID via `webpush-go`) com service worker no frontend; remoção de subscriptions inválidas (§7.7)
 - [ ] SMS (opcional, se o CEO decidir) via fornecedor local, com quota (§12)
 - **🔒 Blindagem de Segurança (Fase 5):**
-  - [ ] Todos os webhooks pelo cliente `ssrf`; subscriptions Web Push encriptadas; previews sem PII; rate limit por destino
+  - [x] Todos os webhooks pelo cliente `ssrf`; subscriptions Web Push encriptadas; previews sem PII; rate limit por destino
 
 ---
 
