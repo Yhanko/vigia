@@ -9,6 +9,7 @@
 !internal/
 !migrations/
 !infrastructure/docker/backup/
+!infrastructure/docker/pgbouncer/
 
 # Mesmo dentro das pastas permitidas, nunca enviar:
 **/.env

@@ -1,0 +1,93 @@
+# promtool test rules rules_test.yml
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: healthy platform is silent
+    interval: 1m
+    input_series:
+      - series: 'vigia_http_requests_total{service="api",route="/api/v1/status",code="200"}'
+        values: '0+600x120'
+      - series: 'up{job="vigia",service="api"}'
+        values: '1x120'
+      - series: 'vigia_storage_snapshot_up{service="api"}'
+        values: '1x120'
+      - series: 'vigia_heartbeat_age_seconds{service="api",name="backup"}'
+        values: '3600x120'
+      - series: 'vigia_queue_jobs{service="api",queue="ingest",state="discarded"}'
+        values: '3x120'
+    alert_rule_test:
+      - { eval_time: 2h, alertname: ApiErrorBudgetBurn, exp_alerts: [] }
+      - { eval_time: 2h, alertname: ProcessDown, exp_alerts: [] }
+      - { eval_time: 2h, alertname: BackupTooOld, exp_alerts: [] }
+      - { eval_time: 2h, alertname: BackupNeverReported, exp_alerts: [] }
+      - { eval_time: 2h, alertname: JobsDiscarded, exp_alerts: [] }
+    promql_expr_test:
+      - expr: vigia:api_error_ratio:rate5m
+        eval_time: 1h
+        exp_samples: [{ labels: 'vigia:api_error_ratio:rate5m', value: 0 }]
+
+  - name: outage burns the budget and stops alerting after recovery
+    interval: 1m
+    input_series:
+      - series: 'vigia_http_requests_total{service="api",route="/api/v1/status",code="200"}'
+        values: '0+500x180'
+      - series: 'vigia_http_requests_total{service="api",route="/api/v1/status",code="503"}'
+        values: '0+100x60 6000x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ApiErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "A API está a gastar o orçamento de erros 14x mais depressa do que o SLO permite"
+              runbook: docs/runbooks/api-em-baixo.md
+      - { eval_time: 75m, alertname: ApiErrorBudgetBurn, exp_alerts: [] }
+
+  - name: a client over quota is not an ingestion failure, a 503 is
+    interval: 1m
+    input_series:
+      - series: 'vigia_http_requests_total{service="api",route="/api/{project_id}/envelope",code="429"}'
+        values: '0+600x60'
+      - series: 'vigia_http_requests_total{service="api",route="/api/{project_id}/envelope",code="503"}'
+        values: '0x30 0+60x30'
+    alert_rule_test:
+      - { eval_time: 29m, alertname: IngestErrorBudgetBurn, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: IngestErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "A ingestão está a perder eventos de clientes"
+              runbook: docs/runbooks/api-em-baixo.md
+
+  - name: backup, queue and discarded jobs
+    interval: 1m
+    input_series:
+      - series: 'vigia_storage_snapshot_up{service="api"}'
+        values: '1x120'
+      - series: 'vigia_queue_oldest_available_seconds{service="api",queue="ingest"}'
+        values: '300x120'
+      - series: 'vigia_queue_jobs{service="api",queue="notifications",state="discarded"}'
+        values: '0x60 5x60'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: BackupNeverReported
+        exp_alerts:
+          - exp_labels: { severity: critical, service: api }
+            exp_annotations:
+              summary: "Nenhum backup registado nesta base de dados"
+              runbook: docs/runbooks/postgres-backup-restore.md
+      - eval_time: 10m
+        alertname: QueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: critical, service: api, queue: ingest }
+            exp_annotations:
+              summary: "A fila ingest está atrasada mais de 2 minutos"
+              runbook: docs/runbooks/backlog-da-fila.md
+      - eval_time: 70m
+        alertname: JobsDiscarded
+        exp_alerts:
+          - exp_labels: { severity: warning, queue: notifications }
+            exp_annotations:
+              summary: "Jobs da fila notifications esgotaram as tentativas"
+              runbook: docs/runbooks/backlog-da-fila.md

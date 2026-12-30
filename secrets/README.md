@@ -16,6 +16,8 @@ Ficheiros com passwords e chaves usados como Docker secrets pelo `compose.yaml`.
 | `telegram_webhook_secret.txt` | Apenas `api`: segredo do webhook do Telegram | `TELEGRAM_WEBHOOK_SECRET_FILE` |
 | `electrosoftware_api_key.txt` | `api` e `dispatcher`: chave de API da ElectroSoftware | `ELECTROSOFTWARE_API_KEY_FILE` |
 | `electrosoftware_webhook_token.txt` | Apenas `api`: token de 256 bits no caminho do webhook WhatsApp | `ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE` |
+| `ops_telegram_bot_token.txt`, `ops_telegram_chat_id.txt` | `alertmanager` (`compose.monitoring.yaml`, opcional): canal da equipa, com um bot diferente do dos clientes | — |
+| `grafana_admin_password.txt` | `grafana` (`compose.monitoring.yaml`, opcional) | — |
 
 > **Canais sem conta activa (CTO #78):** quando um canal fica desligado (`EMAIL_EVENTS_PROVIDER=none`, `TELEGRAM_PROVIDER=none`, `WHATSAPP_PROVIDER=none` ou `EMAIL_PROVIDER=none`), o processo não lê o respectivo ficheiro de segredo e arranca normalmente (basta que o ficheiro exista no host para o Docker Compose o montar).
 

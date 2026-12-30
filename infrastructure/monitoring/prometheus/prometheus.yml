@@ -1,0 +1,24 @@
+# Internal metrics of the Vigia processes (README §14). Scrapes only the admin
+# listener (9090) on the private backend network.
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: vigia
+    static_configs:
+      - targets: ["api:9090"]
+        labels: { service: api }
+      - targets: ["worker:9090"]
+        labels: { service: worker }
+      - targets: ["dispatcher:9090"]
+        labels: { service: dispatcher }
