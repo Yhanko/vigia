@@ -536,26 +536,26 @@
 
 ## Fase 4 — Alertas de Métricas, Incidentes e Tempo Real (SSE)
 
-- [ ] Migrations: `alert_state` completo, `incidents`, `incident_events`, `silences`, `maintenance_windows` (§8.2)
-- [ ] Regras de métricas: query versionada, dry-run, máquina de estados (`Normal → Pending → Firing → Resolved`), `last_evaluation_error`/`consecutive_errors`, `noDataBehavior` (§7.5)
-- [ ] Subcomando `vigia evaluator` com lock distribuído por `(rule_id, scope_key)` e detecção de schedules perdidos (§4.4, §7.5)
-- [ ] Anti-ruído completo: dedup, grouping, repeat interval, limites por destino, digest (§7.5)
-- [ ] Consistência eventual do motor de alertas documentada (§7.5)
-- [ ] Silences e maintenance windows (§9.2) — aplicáveis também aos alertas de erro da Fase 2
-- [ ] **Meta-alerta** sobre falhas do próprio alert engine (§7.5)
-- [ ] `incidents`: `open → acknowledged → resolved`, reabertura por política, timeline append-only, `acknowledge|resolve|assign|notes`; issues da Fase 2 podem ser ligados a incidentes (§7.6, §7.8)
-- [ ] Stream SSE (`GET /api/v1/stream`, `POST /api/v1/stream/ticket`) com heartbeat, `Last-Event-ID` e fan-out via Redis Pub/Sub `org:<id>:*` (§10.4)
-- [ ] Notificações in-app via SSE + `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (§9.2)
-- [ ] Eventos "notificação enviada/falhada" na timeline do incidente (§7.6)
-  - [ ] ⚠ O `WriteTimeout` global de 15 s corta streams SSE: usar `http.ResponseController.SetWriteDeadline` por rota
-  - [ ] Clientes máquina-a-máquina via `fetch` + `Authorization: Bearer vg_cli_…`
-- [ ] Testes de propriedade/fuzz da máquina de estados com relógio injectável (§15.5)
-- [ ] E2E: ingestão → regra → `pending → firing` → incidente (dedup) → notificação → ack → resolução → SSE (§15.2 #6–11)
+- [x] Migrations: `alert_state` completo, `incidents`, `incident_events`, `silences`, `maintenance_windows` (§8.2)
+- [x] Regras de métricas: query versionada, dry-run, máquina de estados (`Normal → Pending → Firing → Resolved`), `last_evaluation_error`/`consecutive_errors`, `noDataBehavior` (§7.5)
+- [x] Subcomando `vigia evaluator` com lock distribuído por `(rule_id, scope_key)` e detecção de schedules perdidos (§4.4, §7.5)
+- [x] Anti-ruído completo: dedup, grouping, repeat interval, limites por destino, digest (§7.5)
+- [x] Consistência eventual do motor de alertas documentada (§7.5)
+- [x] Silences e maintenance windows (§9.2) — aplicáveis também aos alertas de erro da Fase 2
+- [x] **Meta-alerta** sobre falhas do próprio alert engine (§7.5)
+- [x] `incidents`: `open → acknowledged → resolved`, reabertura por política, timeline append-only, `acknowledge|resolve|assign|notes`; issues da Fase 2 podem ser ligados a incidentes (§7.6, §7.8)
+- [x] Stream SSE (`GET /api/v1/stream`, `POST /api/v1/stream/ticket`) com heartbeat, `Last-Event-ID` e fan-out via Redis Pub/Sub `org:<id>:*` (§10.4)
+- [x] Notificações in-app via SSE + `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (§9.2)
+- [x] Eventos "notificação enviada/falhada" na timeline do incidente (§7.6)
+  - [x] ⚠ O `WriteTimeout` global de 15 s corta streams SSE: usar `http.ResponseController.SetWriteDeadline` por rota
+  - [x] Clientes máquina-a-máquina via `fetch` + `Authorization: Bearer vg_cli_…`
+- [x] Testes de propriedade/fuzz da máquina de estados com relógio injectável (§15.5)
+- [x] E2E: ingestão → regra → `pending → firing` → incidente (dedup) → notificação → ack → resolução → SSE (§15.2 #6–11)
 - **🔒 Blindagem de Segurança (Fase 4):**
-  - [ ] Tickets SSE ≤ 30 s, uso único, CSPRNG; nunca tokens de longa duração na URL
-  - [ ] Ownership/permissões em cada subscrição + teste cross-tenant de SSE; limite de ligações por utilizador/tenant
-  - [ ] Validação estrita de `query_definition` (zero SQL; timeout e custo limitados)
-  - [ ] Timeline append-only, transições auditadas
+  - [x] Tickets SSE ≤ 30 s, uso único, CSPRNG; nunca tokens de longa duração na URL
+  - [x] Ownership/permissões em cada subscrição + teste cross-tenant de SSE; limite de ligações por utilizador/tenant
+  - [x] Validação estrita de `query_definition` (zero SQL; timeout e custo limitados)
+  - [x] Timeline append-only, transições auditadas
 
 ---
 
