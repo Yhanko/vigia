@@ -105,7 +105,7 @@ func TestEveryServiceHasResourceLimits(t *testing.T) {
 }
 
 func TestGoProcessesHaveHeapLimitAndGracefulStop(t *testing.T) {
-	goServices := map[string]bool{"migrate": false, "api": true, "worker": true, "dispatcher": true}
+	goServices := map[string]bool{"migrate": false, "api": true, "worker": true, "dispatcher": true, "fetcher": true}
 	c := loadCompose(t)
 	for name, longRunning := range goServices {
 		svc, ok := c.Services[name]
@@ -151,7 +151,7 @@ func TestInternalEndpointsNotPublished(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"db", "redis", "worker", "dispatcher", "backup"} {
+	for _, name := range []string{"db", "redis", "worker", "dispatcher", "fetcher", "backup"} {
 		svc := loadCompose(t).Services[name]
 		if len(svc.portStrings(t)) != 0 {
 			t.Errorf("%s: must not publish ports, has %v", name, svc.portStrings(t))
@@ -220,7 +220,7 @@ func TestProdComposeHardening(t *testing.T) {
 		t.Errorf("compose.prod.yaml: mailpit must be gated behind dev-only profile, got %v", mailpit.Profiles)
 	}
 
-	for _, name := range []string{"migrate", "api", "worker", "dispatcher", "web", "backup"} {
+	for _, name := range []string{"migrate", "api", "worker", "dispatcher", "fetcher", "web", "backup"} {
 		if !strings.Contains(prod.Services[name].Image, "VIGIA_IMAGE_TAG") {
 			t.Errorf("compose.prod.yaml: %s image %q must use VIGIA_IMAGE_TAG (immutable commit SHA)", name, prod.Services[name].Image)
 		}

@@ -32,8 +32,8 @@ RUN_MIGRATIONS="${VIGIA_RUN_MIGRATIONS:-1}"
 CHECK_DOCKER="${VIGIA_CHECK_DOCKER:-1}"
 COMPOSE_ARGS=(--project-directory "$DEPLOY_DIR" -f "${DEPLOY_DIR}/compose.yaml" -f "${DEPLOY_DIR}/compose.prod.yaml")
 
-read -r -a PULL_SERVICES <<< "${VIGIA_PULL_SERVICES:-migrate api worker dispatcher web backup caddy}"
-read -r -a DEPLOY_SERVICES <<< "${VIGIA_DEPLOY_SERVICES:-db redis api worker dispatcher web caddy backup}"
+read -r -a PULL_SERVICES <<< "${VIGIA_PULL_SERVICES:-migrate api worker dispatcher fetcher web backup caddy}"
+read -r -a DEPLOY_SERVICES <<< "${VIGIA_DEPLOY_SERVICES:-db redis api worker dispatcher fetcher web caddy backup}"
 
 CADDYFILE_REL="infrastructure/docker/caddy/Caddyfile"
 REDISCONF_REL="infrastructure/docker/redis/redis.conf"
