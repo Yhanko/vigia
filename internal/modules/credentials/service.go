@@ -358,6 +358,10 @@ func (s *Service) Create(ctx context.Context, tenantID database.TenantID, actor 
 				CreatedBy:      userUUID,
 			})
 			if err != nil {
+				var pgErr *pgconn.PgError
+				if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+					return fmt.Errorf("%w: no such environment in this project", ErrInvalidInput)
+				}
 				return err
 			}
 

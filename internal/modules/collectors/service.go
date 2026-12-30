@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -316,6 +317,10 @@ func (s *Service) Create(ctx context.Context, tid database.TenantID, actor organ
 			in.Kind, in.OutputKind, enabled, in.IntervalSeconds, in.TimeoutSeconds,
 			[]byte(in.Config), encCreds, actorPtr)
 		c, sErr := scanCollector(row)
+		var pgErr *pgconn.PgError
+		if errors.As(sErr, &pgErr) && pgErr.Code == "23503" {
+			return ErrNotFound // no such project or environment in this organization
+		}
 		if sErr != nil {
 			return sErr
 		}
