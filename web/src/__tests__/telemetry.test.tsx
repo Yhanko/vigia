@@ -182,7 +182,16 @@ describe("traces", () => {
       }
       return url.includes("/traces")
         ? { items: [] }
-        : { items: [{ id: "p1", traceSamplePercent: 100 }] };
+        : {
+            items: [
+              {
+                id: "p1",
+                name: "Loja",
+                platform: "go",
+                traceSamplePercent: 100,
+              },
+            ],
+          };
     });
     show();
     fireEvent.click(screen.getByRole("button", { name: "Traces" }));
@@ -190,7 +199,11 @@ describe("traces", () => {
       target: { value: "25" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    await waitFor(() => expect(bodies).toEqual([{ traceSamplePercent: 25 }]));
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { name: "Loja", platform: "go", traceSamplePercent: 25 },
+      ]),
+    );
   });
 });
 

@@ -373,12 +373,12 @@ function SampleForm({
       ),
   });
   const saveMut = useMutation({
-    mutationFn: (percent: number) =>
+    mutationFn: (change: Schemas["UpdateProjectRequest"]) =>
       apiFetch<Schemas["ProjectResponse"]>(
         `/api/v1/organizations/${orgId}/projects/${projectId}`,
         {
           method: "PATCH",
-          body: JSON.stringify({ traceSamplePercent: percent }),
+          body: JSON.stringify(change),
         },
       ),
     onSuccess: () => {
@@ -407,7 +407,11 @@ function SampleForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          saveMut.mutate(Number(shown));
+          saveMut.mutate({
+            name: current.name,
+            platform: current.platform,
+            traceSamplePercent: Number(shown),
+          });
         }}
         className="flex flex-wrap items-center gap-2 text-xs text-slate-300"
       >
