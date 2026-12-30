@@ -1,9 +1,9 @@
 # ADR-021: SDK Go Próprio (`sdks/go`) — Âmbito, Protocolo e Isolamento
 
-- **Estado:** Proposto (aguarda revisão do CTO)
+- **Estado:** Aceite
 - **Data:** 2026-12-29
 - **Responsável:** CEO (decisão de produto, pergunta 12 em 2026-11-26); Desenvolvedor (Gemini) (desenho e implementação)
-- **Revisão CTO:** Pendente
+- **Revisão CTO:** Aprovado (2026-12-30)
 - **Fase bloqueada:** TASKS 2.10 (SDK Go próprio)
 - **Referências:** README §19.0, §19.2; TASKS 2.10; ADR-013, ADR-017; `docs/decisions/perguntas-ceo.md` (pergunta 12)
 

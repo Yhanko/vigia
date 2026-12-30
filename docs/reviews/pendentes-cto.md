@@ -387,3 +387,21 @@
   - **URL codificado dentro de um parâmetro passa a ser guardado com a password (introduzido no #88):** `?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx`. Tratar os valores da query com um limite de profundidade, sem recursão livre.
   - Juntar todos os casos à tabela partilhada, incluindo os URLs normais que têm de ficar intactos. *(corrigido em `internal/platform/redaction/redaction.go` e `sdks/go/redact.go` com `findCredentialAuthority` e profundidade limitada `maxURLScrubDepth = 2`; provado na tabela partilhada em `TestSharedRedactionCases_CTO85`, `TestSharedRedactionCases_CTO83` e `FuzzScrubText`)*
 - [x] **94. `build-or-reuse-images.sh` pode substituir uma tag (por leitura do código):** qualquer erro do `imagetools inspect`, incluindo uma falha de rede ou de autenticação, conta como "a tag não existe", e o script reconstrói e publica por cima. Só construir quando o registry responde que a tag não existe; noutro erro, parar. O mesmo em `mark-staging-verified.sh` e `promote-images.sh`. *(corrigido via `scripts/ci/registry-lib.sh` em modo fail-closed nos 3 scripts; provado em `TestDeployCIScriptsRegistryErrors_CTO94` para "não existe", "sem rede" e "sem autorização")*
+
+## Revisão de #92–#94 — 2026-12-30 (CTO)
+
+> Commits `1d32e3f..b095ab8` (8, locais) revistos.
+>
+> **Veredicto:**
+> - **Fechados:** #89, #90, #92, #93 e #94. **ADR-010 e ADR-021 aprovados.**
+> - **Aprovado para publicação, com uma condição:** fechar #95 e #96 e o CTO confirmar esses commits. O push, o #87 e a promoção precisam também da autorização do CEO.
+> - A Fase 3 não abre: falta a promoção às três branches e o go-live, salvo excepção decidida pelo CEO.
+>
+> **Verificação do CTO:** ensaio completo de deploy com os quatro cenários (`TestFullProductionDeployRehearsal_CTO92`), todos os testes com a tag `integration` (sem `-race`), `-race` em `internal/platform` e `sdks/go`, `golangci-lint`, `govulncheck` e `gitleaks` nos 8 commits: tudo verde. Não corridos nesta ronda: `web/`, `-race` nos restantes pacotes e o `deploy.yml` no GitHub.
+
+- [ ] **95. Password com `?` deixou de ser redigida (introduzido no #93), no servidor e no SDK:** `postgres://user:p?ss@db:5432/x` fica guardado com a password; em `8bff471` era redigido. A expressão exclui `?` da password, e `findCredentialAuthority` só olha para o texto antes do `?`. Corrigir sem voltar a apagar `https://app.ao/perfil?email=a@b.com&id=5` nem `https://app.ao:8443/x?email=a@b.com`. Juntar os três casos à tabela partilhada.
+- [ ] **96. Alguns SHAs não conseguem ser publicados:** `registry-lib.sh` procura `401`, `403`, `500`, `502`, `503` e `504` na mensagem inteira, que inclui a tag com o SHA. Se o SHA tiver um desses números, um `not found` normal é tratado como erro e o build pára sempre. Reproduzido; acontece em 8 dos 233 commits do repositório. Retirar a referência da mensagem antes de a classificar e testar com um SHA que contenha `500`.
+
+### Nota para a primeira promoção
+
+> Sem VPS, o push para `staging` publica as imagens no GHCR e ignora o deploy, sem marcar o SHA. O push para `main` faz falhar o job `promote-images` do `deploy.yml`, porque falta a marca `staging-ok`. É o comportamento correcto. Até haver VPS, o que conta para a promoção é o workflow `ci` verde.

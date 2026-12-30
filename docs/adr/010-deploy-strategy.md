@@ -1,9 +1,9 @@
 # ADR-010: Estratégia de Deploy, Reverse Proxy (TLS), Rollback e Alerta Externo
 
-- **Estado:** Proposto (aguarda revisão do CTO)
+- **Estado:** Aceite
 - **Data:** 2026-12-29
 - **Responsável:** Desenvolvedor (Gemini) — proposta baseada nas decisões do CEO (pergunta 5) e do CTO (CTO #68, ADR-019)
-- **Revisão CTO:** Pendente
+- **Revisão CTO:** Aprovado (2026-12-30)
 - **Fase bloqueada:** Antes do go-live da Fase 2 (TASKS 2.9)
 - **Referências:** README §14.3, §16.2–16.6, §22; TASKS 2.9; ADR-003, ADR-004, ADR-018, ADR-019; `docs/decisions/perguntas-ceo.md` (perguntas 3, 5, 10, 11); `docs/runbooks/whatsapp-electrosoftware.md`; `docs/runbooks/email-dns-spf-dkim-dmarc.md`
 
