@@ -459,13 +459,18 @@ func (d *Dispatcher) recordFailureAndDecide(
 			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
 		})
 		if class == port.ErrClassInvalidDestination && destUUID.Valid {
-			reason := code
-			_, _ = qtx.DisableNotificationDestination(ctx, sqlcgen.DisableNotificationDestinationParams{
-				OrganizationID: orgUUID,
-				ID:             destUUID,
-				DisabledReason: &reason,
-				UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
-			})
+			if channel == port.ChannelWebPush {
+				// Phase 5: automatically remove expired/invalid (404/410) Web Push subscriptions.
+				_, _ = tx.Exec(ctx, `DELETE FROM notification_destinations WHERE organization_id = $1 AND id = $2 AND channel = 'webpush'`, orgUUID, destUUID)
+			} else {
+				reason := code
+				_, _ = qtx.DisableNotificationDestination(ctx, sqlcgen.DisableNotificationDestinationParams{
+					OrganizationID: orgUUID,
+					ID:             destUUID,
+					DisabledReason: &reason,
+					UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+				})
+			}
 		}
 		return nil
 	})

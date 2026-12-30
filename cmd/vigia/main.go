@@ -606,6 +606,23 @@ func runAPI() error {
 			phase4Shutdown = phase4.shutdown
 		}
 
+		// Phase 5: Outbound Webhooks (SSRF + HMAC + Challenge-Echo) and Web Push (VAPID).
+		if encrypter != nil {
+			mountPhase5, p5Err := initPhase5API(cfg, pool, orgSvc, encrypter, limiter, cfg.TrustedProxies, clk, logger)
+			if p5Err != nil {
+				return p5Err
+			}
+			if mountPhase5 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase5(v1)
+				}
+			}
+		}
+
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
 		if err != nil {
 			return err
@@ -1637,6 +1654,11 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		senders, sErr := defaultProviderRegistry().BuildSenders(cfg, OSProviderEnv())
 		if sErr != nil {
 			return sErr
+		}
+		if p5Senders, p5Err := buildPhase5DispatcherSenders(OSProviderEnv(), clock.System{}, logger); p5Err != nil {
+			return p5Err
+		} else {
+			senders = append(senders, p5Senders...)
 		}
 		var notifCipher notifications.SecretCipher
 		if !cfg.EncryptionKey.IsEmpty() {

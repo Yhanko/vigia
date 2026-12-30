@@ -12,6 +12,8 @@ const (
 	ChannelEmail    Channel = "email"
 	ChannelTelegram Channel = "telegram"
 	ChannelWhatsApp Channel = "whatsapp"
+	ChannelWebhook  Channel = "webhook"
+	ChannelWebPush  Channel = "webpush"
 )
 
 // OptInMode describes how a channel/provider obtains user consent before delivery.

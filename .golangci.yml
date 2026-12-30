@@ -49,6 +49,7 @@ linters:
             - $gostd
             - github.com/Yhanko/vigia/internal/modules/notifications/port
             - github.com/Yhanko/vigia/internal/platform
+            - github.com/SherClockHolmes/webpush-go
         # ADR-020: nenhum módulo de domínio pode importar adaptadores concretos (só cmd/vigia).
         domain-no-providers:
           files:
