@@ -39,7 +39,7 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   CSRF_INVALID:
     "Pedido rejeitado por validação de segurança. Actualiza a página e tenta novamente.",
   MFA_SETUP_REQUIRED:
-    "A tua função exige MFA activo antes de aceder a esta área.",
+    'A tua função exige autenticação em dois passos. Activa-a em "A minha conta".',
   EMAIL_NOT_VERIFIED:
     "Verifica o teu endereço de email antes de realizar esta acção.",
   PROTECTED_RESOURCE: "Este recurso está protegido e não pode ser alterado.",
@@ -62,6 +62,16 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   SSRF_BLOCKED: "O destino indicado não é permitido por política de segurança.",
   WEBHOOK_VERIFICATION_FAILED:
     "Não foi possível verificar o endpoint de destino.",
+  INVALID_STATE: "O estado actual não permite esta acção.",
+  REENTER_CREDENTIALS_REQUIRED:
+    "Mudaste o servidor de origem. Indica as credenciais outra vez.",
+  DB_PRIVILEGE_VIOLATION:
+    "O utilizador da base de dados tem mais permissões do que só leitura.",
+  COLLECTOR_EXECUTION_FAILED:
+    "A origem dos dados não respondeu ou respondeu mal. Confirma o endereço e as credenciais.",
+  WEBPUSH_NOT_CONFIGURED:
+    "Esta instalação do Vigia não envia notificações para o browser.",
+  TOO_MANY_STREAMS: "Demasiadas ligações em tempo real abertas.",
   INTERNAL_ERROR:
     "Ocorreu um erro temporário. Tenta novamente dentro de instantes.",
   UPSTREAM_UNAVAILABLE:

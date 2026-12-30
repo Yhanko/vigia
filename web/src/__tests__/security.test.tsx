@@ -124,7 +124,7 @@ describe("TASKS 2.8 Frontend Security Gates", () => {
     });
     const { container } = render(
       <QueryClientProvider client={qc}>
-        <NotificationsView orgId="org-1" />
+        <NotificationsView orgId="org-1" onOpen={() => {}} />
       </QueryClientProvider>,
     );
 

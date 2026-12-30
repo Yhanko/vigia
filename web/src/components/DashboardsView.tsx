@@ -10,6 +10,12 @@ import {
 } from "./ViewState";
 import { UptimeChart, useMonitors, useUptime } from "./MonitorsView";
 import { RecentIssues } from "./OverviewView";
+import { ActiveIncidents } from "./ActiveIncidents";
+import { EnvironmentSelect, MetricPanel } from "./MetricsView";
+import { useMetric, useMetricNames } from "../lib/queries";
+import { buildTemplate, TEMPLATES } from "../lib/dashboardTemplates";
+import { formatNumber } from "../utils/format";
+import { Loaded } from "./ui";
 
 type Schemas = components["schemas"];
 type Dashboard = Schemas["DashboardResponse"];
@@ -21,6 +27,8 @@ const inputClass =
 const primaryButton =
   "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50";
 const RANGES: ReadonlyArray<readonly [Config["timeRange"], string, number]> = [
+  ["1h", "1 hora", 1],
+  ["6h", "6 horas", 1],
   ["24h", "24 horas", 1],
   ["7d", "7 dias", 7],
   ["30d", "30 dias", 30],
@@ -60,15 +68,72 @@ function UptimeWidget({
   );
 }
 
+// StatWidget shows the latest value of each series.
+function StatWidget({
+  orgId,
+  query,
+}: {
+  orgId: string;
+  query: Parameters<typeof useMetric>[1];
+}) {
+  const metricQ = useMetric(orgId, query);
+  return (
+    <Loaded query={metricQ} error="Não foi possível carregar a métrica.">
+      {(data) => {
+        const last = data.series.flatMap((s) => s.points.slice(-1));
+        return last.length === 1 ? (
+          <p className="text-4xl font-semibold text-white">
+            {formatNumber(last[0].value)}
+          </p>
+        ) : (
+          <p className="text-sm text-slate-300">
+            {last.length === 0
+              ? "Sem dados neste período."
+              : "Esta métrica tem várias séries. Usa um painel de linhas."}
+          </p>
+        );
+      }}
+    </Loaded>
+  );
+}
+
 function WidgetBody({
   orgId,
   widget,
   days,
+  range,
+  environmentId,
 }: {
   orgId: string;
   widget: Widget;
   days: number;
+  range: Config["timeRange"];
+  environmentId: string;
 }) {
+  if (widget.source === "incidents") {
+    return (
+      <ActiveIncidents
+        orgId={orgId}
+        projectId={widget.projectId}
+        environmentId={environmentId}
+      />
+    );
+  }
+  if (widget.source === "metric" && widget.metric && widget.projectId) {
+    const query = {
+      projectId: widget.projectId,
+      environmentId,
+      name: widget.metric,
+      aggregation: widget.aggregation ?? "avg",
+      range,
+      filters: widget.filters,
+    };
+    return widget.type === "stat" ? (
+      <StatWidget orgId={orgId} query={query} />
+    ) : (
+      <MetricPanel orgId={orgId} query={query} title={widget.title} />
+    );
+  }
   if (widget.source === "uptime" && widget.monitorId) {
     return (
       <UptimeWidget orgId={orgId} monitorId={widget.monitorId} days={days} />
@@ -98,7 +163,9 @@ function DashboardEditor({
   onError: (err: unknown) => void;
 }) {
   const monitorsQ = useMonitors(orgId, projectId);
+  const namesQ = useMetricNames(orgId, projectId);
   const [choice, setChoice] = useState("");
+  const [environmentId, setEnvironmentId] = useState("");
   const { config } = dashboard;
   const days = RANGES.find(([r]) => r === config.timeRange)?.[2] ?? 1;
 
@@ -124,6 +191,9 @@ function DashboardEditor({
 
   const addWidget = () => {
     const monitor = monitorsQ.data?.items.find((m) => m.id === choice);
+    const metric = namesQ.data?.items.find(
+      (m) => `metric:${m.name}` === choice,
+    );
     const bottom = Math.max(
       0,
       ...config.widgets.map((w) => w.layout.y + w.layout.h),
@@ -145,12 +215,28 @@ function DashboardEditor({
               source: "uptime",
               monitorId: monitor.id,
             }
-          : {
-              ...base,
-              title: "Erros recentes",
-              type: "table",
-              source: "errors",
-            },
+          : metric
+            ? {
+                ...base,
+                title: metric.name,
+                type: "line",
+                source: "metric",
+                metric: metric.name,
+                aggregation: metric.type === "counter" ? "rate" : "avg",
+              }
+            : choice === "incidents"
+              ? {
+                  ...base,
+                  title: "Incidentes activos",
+                  type: "table",
+                  source: "incidents",
+                }
+              : {
+                  ...base,
+                  title: "Erros recentes",
+                  type: "table",
+                  source: "errors",
+                },
       ],
     });
   };
@@ -191,6 +277,12 @@ function DashboardEditor({
                   Disponibilidade: {m.name}
                 </option>
               ))}
+              <option value="incidents">Incidentes activos do projecto</option>
+              {(namesQ.data?.items ?? []).map((m) => (
+                <option key={m.name} value={`metric:${m.name}`}>
+                  Métrica: {m.name}
+                </option>
+              ))}
             </select>
             <button
               type="button"
@@ -200,6 +292,12 @@ function DashboardEditor({
             >
               Adicionar painel
             </button>
+            <EnvironmentSelect
+              orgId={orgId}
+              projectId={projectId}
+              value={environmentId}
+              onChange={setEnvironmentId}
+            />
           </>
         ) : (
           <span className="text-xs text-slate-300">
@@ -234,7 +332,14 @@ function DashboardEditor({
                   Remover
                 </button>
               </div>
-              <WidgetBody orgId={orgId} widget={w} days={days} />
+              <WidgetBody
+                orgId={orgId}
+                widget={w}
+                days={days}
+                range={config.timeRange}
+                // The environments shown belong to the selected project.
+                environmentId={w.projectId === projectId ? environmentId : ""}
+              />
             </section>
           ))}
         </div>
@@ -252,6 +357,9 @@ export function DashboardsView({
 }) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
+  const [template, setTemplate] = useState("");
+  const monitorsQ = useMonitors(orgId, projectId);
+  const namesQ = useMetricNames(orgId, projectId);
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -288,11 +396,16 @@ export function DashboardsView({
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
-          config: { schemaVersion: 1, timeRange: "24h", widgets: [] },
+          config: buildTemplate(projectId ? template : "", {
+            projectId,
+            monitors: monitorsQ.data?.items ?? [],
+            metrics: (namesQ.data?.items ?? []).map((m) => m.name),
+          }),
         } satisfies Schemas["CreateDashboardRequest"]),
       }),
     onSuccess: (d) => {
       setName("");
+      setTemplate("");
       setSelected(d.id);
       saved("Dashboard criado.");
     },
@@ -365,6 +478,25 @@ export function DashboardsView({
             onChange={(e) => setName(e.target.value)}
             className={inputClass}
           />
+          {projectId && (
+            <select
+              aria-label="Modelo do dashboard"
+              value={template}
+              onChange={(e) => {
+                const next = TEMPLATES.find((t) => t.id === e.target.value);
+                setTemplate(e.target.value);
+                if (next && !name.trim()) setName(next.name);
+              }}
+              className={inputClass}
+            >
+              <option value="">Sem modelo</option>
+              {TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  Modelo: {t.name}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="submit"
             disabled={!name.trim() || createMut.isPending}

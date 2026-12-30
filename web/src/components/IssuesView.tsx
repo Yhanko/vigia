@@ -439,16 +439,18 @@ export function IssueDetailCard({
 export function IssuesView({
   orgId,
   projectId,
+  issueId,
   onOpenTrace,
 }: {
   orgId: string;
   projectId: string;
+  issueId?: string;
   onOpenTrace?: (traceId: string) => void;
 }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState("unresolved");
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(issueId ?? null);
   const [range, setRange] = useState<"24h" | "14d">("24h");
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -465,10 +467,23 @@ export function IssuesView({
     enabled: Boolean(orgId && projectId),
   });
 
+  // An issue opened from a link may be outside the filters of the list.
+  const linkedQ = useQuery({
+    queryKey: ["issues", orgId, projectId, "one", issueId],
+    queryFn: () =>
+      apiFetch<Schemas["IssueResponse"]>(
+        `/api/v1/organizations/${orgId}/issues/${issueId}`,
+      ),
+    enabled: Boolean(orgId && projectId && issueId && selectedId === issueId),
+    retry: false,
+  });
+
   const items = issuesQ.data?.items ?? [];
   // The first issue is shown when none is picked; queries and actions must
   // follow what is shown, not only an explicit pick.
-  const selected = items.find((i) => i.id === selectedId) ?? items[0];
+  const selected =
+    items.find((i) => i.id === selectedId) ??
+    (selectedId && linkedQ.data?.id === selectedId ? linkedQ.data : items[0]);
   const activeId = selected?.id ?? null;
 
   const eventsQ = useQuery({

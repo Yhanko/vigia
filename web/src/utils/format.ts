@@ -95,6 +95,14 @@ export function formatTriggerType(triggerType: string): string {
       return "Pico";
     case "test":
       return "Teste";
+    case "metric":
+      return "Regra de métrica";
+    case "monitor":
+      return "Monitor em falha";
+    case "platform":
+      return "Aviso do Vigia";
+    case "recovered":
+      return "Recuperação";
     default:
       return triggerType;
   }
@@ -108,6 +116,14 @@ export function formatChannel(channel: string): string {
       return "Telegram";
     case "whatsapp":
       return "WhatsApp";
+    case "webhook":
+      return "Webhook";
+    case "slack":
+      return "Slack";
+    case "teams":
+      return "Microsoft Teams";
+    case "webpush":
+      return "Browser";
     default:
       return channel;
   }
@@ -120,7 +136,8 @@ export function formatDestinationStatus(status: string): string {
     case "active":
       return "Activo";
     case "pending":
-      return "Pendente";
+    case "pending_verification":
+      return "Por verificar";
     case "disabled":
       return "Desactivado";
     case "none":
@@ -223,4 +240,87 @@ export function formatMonitorError(code?: string): string {
         ? "destino não permitido"
         : "erro de ligação";
   }
+}
+
+export function formatSeverity(severity: string): string {
+  switch (severity) {
+    case "critical":
+      return "Crítico";
+    case "warning":
+      return "Aviso";
+    case "info":
+      return "Informação";
+    default:
+      return severity;
+  }
+}
+
+export function formatIncidentStatus(status: string): string {
+  switch (status) {
+    case "open":
+      return "Aberto";
+    case "acknowledged":
+      return "Reconhecido";
+    case "resolved":
+      return "Resolvido";
+    default:
+      return status;
+  }
+}
+
+export function formatIncidentEvent(type: string): string {
+  switch (type) {
+    case "opened":
+      return "Incidente aberto";
+    case "reopened":
+      return "Incidente reaberto";
+    case "acknowledged":
+      return "Reconhecido";
+    case "resolved":
+      return "Resolvido";
+    case "assigned":
+      return "Atribuído";
+    case "note":
+      return "Nota";
+    case "issue_linked":
+      return "Issue ligado";
+    case "notification_sent":
+      return "Notificações enviadas";
+    case "notification_failed":
+      return "Falha ao notificar";
+    case "notification_suppressed":
+      return "Notificações não enviadas";
+    default:
+      return type;
+  }
+}
+
+export function formatIncidentSource(type: string): string {
+  switch (type) {
+    case "alert_rule":
+      return "Regra de alerta";
+    case "monitor":
+      return "Monitor";
+    case "issue":
+      return "Issue";
+    case "platform":
+      return "Vigia";
+    default:
+      return type;
+  }
+}
+
+export function formatNumber(value: number): string {
+  return value.toLocaleString("pt-PT", { maximumSignificantDigits: 4 });
+}
+
+// localInputToISO reads a datetime-local field, which has no time zone.
+export function localInputToISO(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+export function toLocalInput(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
 }

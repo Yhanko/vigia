@@ -8,6 +8,7 @@ import {
   LocalDateTime,
   StatusBanner,
 } from "./ViewState";
+import { MetricRules } from "./MetricRules";
 import {
   formatAuditResult,
   formatLevel,
@@ -215,6 +216,8 @@ export function AlertsView({
           ))}
         </div>
       )}
+
+      <MetricRules key={projectId} orgId={orgId} projectId={projectId} />
     </div>
   );
 }

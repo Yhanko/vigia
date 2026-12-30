@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiFetch,
   APIError,
@@ -20,6 +20,19 @@ import { MonitorsView } from "./components/MonitorsView";
 import { OverviewView } from "./components/OverviewView";
 import { TelemetryView } from "./components/TelemetryView";
 import { NotificationsView } from "./components/NotificationsView";
+import { IncidentsView } from "./components/IncidentsView";
+import { MetricsView } from "./components/MetricsView";
+import { CollectorsView } from "./components/CollectorsView";
+import {
+  AccountView,
+  CreateOrganization,
+  EmailLinkView,
+  InvitationBanner,
+} from "./components/AccountViews";
+import { takeEmailLink } from "./lib/emailLink";
+import { useInbox } from "./components/Inbox";
+import { parseRoute, routePath, type Route } from "./lib/route";
+import { useLiveUpdates } from "./lib/stream";
 import { EmptyState, ErrorState, LoadingState } from "./components/ViewState";
 import { getUserTimeZone } from "./utils/format";
 import type { components } from "./api/schema";
@@ -30,37 +43,50 @@ type Tab =
   | "issues"
   | "projects"
   | "overview"
+  | "metrics"
   | "telemetry"
+  | "incidents"
+  | "collectors"
   | "monitors"
   | "dashboards"
   | "alerts"
   | "notifications"
   | "credentials"
   | "members"
-  | "governance";
+  | "governance"
+  | "account";
 
 const NAV_TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["issues", "Issues"],
   ["projects", "Projectos e SDK"],
   ["overview", "Resumo"],
+  ["incidents", "Incidentes"],
+  ["metrics", "Métricas"],
   ["telemetry", "Logs e traces"],
   ["monitors", "Monitores"],
   ["dashboards", "Dashboards"],
   ["alerts", "Alertas"],
   ["notifications", "Notificações"],
+  ["collectors", "Coletores"],
   ["credentials", "Credenciais"],
   ["members", "Membros e Equipas"],
   ["governance", "Quotas e Auditoria"],
+  ["account", "A minha conta"],
 ];
 
 export function App() {
-  const [tab, setTab] = useState<Tab>("issues");
-  const [selectedOrgId, setSelectedOrgId] = useState("");
+  const [route, setRoute] = useState<Route | null>(() =>
+    parseRoute(window.location.pathname),
+  );
+  const [emailLink, setEmailLink] = useState(takeEmailLink);
+  const [tab, setTab] = useState<Tab>(route?.kind ?? "issues");
+  const [selectedOrgId, setSelectedOrgId] = useState(route?.orgId ?? "");
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [traceId, setTraceId] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [, setSignIns] = useState(0);
+  const qc = useQueryClient();
   const timeZone = getUserTimeZone();
 
   const orgsQ = useQuery({
@@ -71,6 +97,69 @@ export function App() {
       ),
     retry: false,
   });
+
+  const orgs = orgsQ.data?.items ?? [];
+  // A link may name an organization that this user does not belong to.
+  const linkRefused =
+    route !== null &&
+    orgsQ.isSuccess &&
+    !orgs.some((o) => o.organizationId === route.orgId);
+  const activeOrgId =
+    (orgs.find((o) => o.organizationId === selectedOrgId) ?? orgs[0])
+      ?.organizationId ?? "";
+  const signedIn = orgsQ.isSuccess && hasCSRFToken();
+  const linkedIssueId =
+    route?.kind === "issues" && !linkRefused ? route.id : "";
+  const linkedIssueQ = useQuery({
+    queryKey: ["issue-link", activeOrgId, linkedIssueId],
+    queryFn: () =>
+      apiFetch<Schemas["IssueResponse"]>(
+        `/api/v1/organizations/${activeOrgId}/issues/${linkedIssueId}`,
+      ),
+    enabled: signedIn && Boolean(linkedIssueId),
+    retry: false,
+  });
+  const linkedProjectId = linkedIssueQ.data?.projectId;
+  const unread = (
+    useInbox(signedIn ? activeOrgId : "").data?.items ?? []
+  ).filter((n) => !n.read_at).length;
+  useLiveUpdates(signedIn ? activeOrgId : "");
+
+  useEffect(() => {
+    const onBack = () => {
+      const next = parseRoute(window.location.pathname);
+      setRoute(next);
+      if (next) {
+        setSelectedOrgId(next.orgId);
+        setTab(next.kind);
+      }
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
+
+  // An issue is shown inside its own project.
+  useEffect(() => {
+    if (linkedProjectId) setSelectedProjectId(linkedProjectId);
+  }, [linkedProjectId, linkedIssueId]);
+
+  const openRoute = (next: Route) => {
+    window.history.pushState(null, "", routePath(next));
+    setRoute(next);
+    setTab(next.kind);
+  };
+  const leaveRoute = () => {
+    if (route) window.history.pushState(null, "", "/");
+    setRoute(null);
+  };
+  const openTab = (next: Tab) => {
+    leaveRoute();
+    setTab(next);
+  };
+
+  if (emailLink && emailLink.kind !== "invitation") {
+    return <EmailLinkView link={emailLink} onDone={() => setEmailLink(null)} />;
+  }
 
   // A session without its CSRF token (after a page reload) could read but
   // neither change anything nor sign out, so it needs a new sign-in.
@@ -88,8 +177,12 @@ export function App() {
     );
   }
 
-  const orgs = orgsQ.data?.items ?? [];
-  const activeOrgId = selectedOrgId || orgs[0]?.organizationId || "";
+  const enterOrganization = (id: string) => {
+    leaveRoute();
+    setSelectedOrgId(id);
+    setSelectedProjectId("");
+    void orgsQ.refetch();
+  };
 
   const handleLogout = async () => {
     setLogoutError(null);
@@ -126,6 +219,7 @@ export function App() {
                 setSelectedOrgId(e.target.value);
                 setSelectedProjectId("");
                 setTraceId("");
+                leaveRoute();
               }}
               className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1 text-sm text-white"
             >
@@ -153,7 +247,7 @@ export function App() {
               key={id}
               type="button"
               aria-current={tab === id ? "page" : undefined}
-              onClick={() => setTab(id)}
+              onClick={() => openTab(id)}
               className={`rounded-lg px-3 py-1.5 font-medium ${
                 tab === id
                   ? "bg-indigo-600 text-white"
@@ -161,6 +255,12 @@ export function App() {
               }`}
             >
               {label}
+              {id === "notifications" && unread > 0 && (
+                <span className="ml-1.5 rounded-full bg-rose-700 px-1.5 text-xs text-white">
+                  {unread}
+                  <span className="sr-only"> por ler</span>
+                </span>
+              )}
             </button>
           ))}
           <button
@@ -181,7 +281,26 @@ export function App() {
           </div>
         )}
 
-        {orgsQ.isLoading ? (
+        {(linkRefused || linkedIssueQ.isError) && (
+          <div className="mb-4">
+            <ErrorState message="O endereço que abriste já não existe ou não tens acesso." />
+          </div>
+        )}
+
+        {emailLink?.kind === "invitation" && (
+          <InvitationBanner
+            token={emailLink.token}
+            onAccepted={(id) => {
+              setEmailLink(null);
+              enterOrganization(id);
+            }}
+            onDismiss={() => setEmailLink(null)}
+          />
+        )}
+
+        {tab === "account" ? (
+          <AccountView onChanged={() => void qc.invalidateQueries()} />
+        ) : orgsQ.isLoading ? (
           <LoadingState message="A carregar organizações…" />
         ) : orgsQ.isError ? (
           <ErrorState
@@ -192,16 +311,21 @@ export function App() {
             onRetry={() => void orgsQ.refetch()}
           />
         ) : orgs.length === 0 ? (
-          <EmptyState message="Ainda não pertences a nenhuma organização." />
+          <div className="space-y-4">
+            <EmptyState message="Ainda não pertences a nenhuma organização. Cria a tua ou abre o convite que recebeste por email." />
+            <CreateOrganization onCreated={enterOrganization} />
+          </div>
         ) : (
           <>
             {tab === "issues" && (
               <IssuesView
                 orgId={activeOrgId}
+                key={linkedIssueId}
                 projectId={selectedProjectId}
+                issueId={linkedIssueId || undefined}
                 onOpenTrace={(id) => {
                   setTraceId(id);
-                  setTab("telemetry");
+                  openTab("telemetry");
                 }}
               />
             )}
@@ -213,7 +337,44 @@ export function App() {
               />
             )}
             {tab === "overview" && (
-              <OverviewView orgId={activeOrgId} projectId={selectedProjectId} />
+              <OverviewView
+                key={selectedProjectId}
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+                onOpenIncident={(id) =>
+                  openRoute({ orgId: activeOrgId, kind: "incidents", id })
+                }
+              />
+            )}
+            {tab === "incidents" && (
+              <IncidentsView
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+                incidentId={
+                  route?.kind === "incidents" && !linkRefused
+                    ? route.id
+                    : undefined
+                }
+                onSelect={(id) =>
+                  openRoute({ orgId: activeOrgId, kind: "incidents", id })
+                }
+                onOpenIssue={(id) =>
+                  openRoute({ orgId: activeOrgId, kind: "issues", id })
+                }
+              />
+            )}
+            {tab === "metrics" && (
+              <MetricsView
+                key={selectedProjectId}
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+              />
+            )}
+            {tab === "collectors" && (
+              <CollectorsView
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+              />
             )}
             {tab === "telemetry" && (
               <TelemetryView
@@ -236,7 +397,7 @@ export function App() {
               <AlertsView orgId={activeOrgId} projectId={selectedProjectId} />
             )}
             {tab === "notifications" && (
-              <NotificationsView orgId={activeOrgId} />
+              <NotificationsView orgId={activeOrgId} onOpen={openRoute} />
             )}
             {tab === "credentials" && (
               <CredentialsView
