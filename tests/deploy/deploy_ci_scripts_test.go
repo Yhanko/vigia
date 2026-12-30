@@ -241,6 +241,200 @@ fi
 	})
 }
 
+// TestDeployCIScriptsRegistryErrors_CTO94 proves CTO #94 across all three
+// registry scripts (build-or-reuse-images.sh, mark-staging-verified.sh and
+// promote-images.sh):
+//   - "not found" from the registry is the ONLY condition that triggers build/create;
+//   - network errors ("no such host" / connection failure) stop immediately with
+//     a clear diagnostic and ZERO build/create calls;
+//   - auth errors ("401 Unauthorized" / denied) stop immediately with a clear
+//     diagnostic and ZERO build/create calls.
+func TestDeployCIScriptsRegistryErrors_CTO94(t *testing.T) {
+	repoRoot, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	ciDir := filepath.Join(repoRoot, "scripts", "ci")
+
+	setupEnv := func(t *testing.T) (binDir, regDir, logFile string) {
+		t.Helper()
+		dir := t.TempDir()
+		binDir = filepath.Join(dir, "bin")
+		regDir = filepath.Join(dir, "registry")
+		logFile = filepath.Join(dir, "docker.log")
+		_ = os.MkdirAll(binDir, 0o755)
+		_ = os.MkdirAll(regDir, 0o755)
+		writeFakeRegistryDocker(t, filepath.Join(binDir, "docker"))
+		return binDir, regDir, logFile
+	}
+
+	seedBaseImages := func(regDir string) {
+		for i, name := range []string{"vigia", "vigia-web", "vigia-backup"} {
+			d := fmt.Sprintf("sha256:%064d", i+1)
+			_ = os.WriteFile(filepath.Join(regDir, name+"_"+sha1), []byte(d), 0o600)
+		}
+	}
+
+	seedStagingMarks := func(regDir string) {
+		for i, name := range []string{"vigia", "vigia-web", "vigia-backup"} {
+			d := fmt.Sprintf("sha256:%064d", i+1)
+			_ = os.WriteFile(filepath.Join(regDir, name+"_staging-ok-"+sha1), []byte(d), 0o600)
+		}
+	}
+
+	t.Run("build-or-reuse-images.sh", func(t *testing.T) {
+		script := filepath.Join(ciDir, "build-or-reuse-images.sh")
+
+		t.Run("not found builds missing images", func(t *testing.T) {
+			binDir, regDir, logFile := setupEnv(t)
+			cmd := exec.Command("bash", script)
+			cmd.Env = []string{
+				"PATH=" + binDir + ":" + os.Getenv("PATH"),
+				"REGISTRY=ghcr.io/yhanko",
+				"TARGET_SHA=" + sha1,
+				"FAKE_REG_DIR=" + regDir,
+				"FAKE_DOCKER_LOG=" + logFile,
+			}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("expected build on not-found, got err=%v\n%s", err, string(out))
+			}
+			logBytes, _ := os.ReadFile(logFile)
+			if !strings.Contains(string(logBytes), "build --push") {
+				t.Fatalf("expected buildx build --push on not-found, log:\n%s", string(logBytes))
+			}
+		})
+
+		for _, mode := range []string{"network", "unauthorized"} {
+			mode := mode
+			t.Run(mode+" error stops without building", func(t *testing.T) {
+				binDir, regDir, logFile := setupEnv(t)
+				cmd := exec.Command("bash", script)
+				cmd.Env = []string{
+					"PATH=" + binDir + ":" + os.Getenv("PATH"),
+					"REGISTRY=ghcr.io/yhanko",
+					"TARGET_SHA=" + sha1,
+					"FAKE_REG_DIR=" + regDir,
+					"FAKE_DOCKER_LOG=" + logFile,
+					"FAKE_INSPECT_ERR_MODE=" + mode,
+				}
+				out, err := cmd.CombinedOutput()
+				if err == nil {
+					t.Fatalf("expected failure on %s error, output:\n%s", mode, string(out))
+				}
+				logBytes, _ := os.ReadFile(logFile)
+				if strings.Contains(string(logBytes), "build --push") {
+					t.Fatalf("%s error MUST NOT trigger build --push (could overwrite tag!), log:\n%s", mode, string(logBytes))
+				}
+			})
+		}
+	})
+
+	t.Run("mark-staging-verified.sh", func(t *testing.T) {
+		script := filepath.Join(ciDir, "mark-staging-verified.sh")
+
+		t.Run("not found on staging-ok creates marker", func(t *testing.T) {
+			binDir, regDir, logFile := setupEnv(t)
+			seedBaseImages(regDir)
+			cmd := exec.Command("bash", script)
+			cmd.Env = []string{
+				"PATH=" + binDir + ":" + os.Getenv("PATH"),
+				"REGISTRY=ghcr.io/yhanko",
+				"TARGET_SHA=" + sha1,
+				"FAKE_REG_DIR=" + regDir,
+				"FAKE_DOCKER_LOG=" + logFile,
+			}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("expected create on not-found, got err=%v\n%s", err, string(out))
+			}
+			logBytes, _ := os.ReadFile(logFile)
+			if !strings.Contains(string(logBytes), "imagetools create") {
+				t.Fatalf("expected imagetools create on not-found, log:\n%s", string(logBytes))
+			}
+		})
+
+		for _, mode := range []string{"network", "unauthorized"} {
+			mode := mode
+			t.Run(mode+" error on staging-ok stops without creating", func(t *testing.T) {
+				binDir, regDir, logFile := setupEnv(t)
+				seedBaseImages(regDir)
+				cmd := exec.Command("bash", script)
+				cmd.Env = []string{
+					"PATH=" + binDir + ":" + os.Getenv("PATH"),
+					"REGISTRY=ghcr.io/yhanko",
+					"TARGET_SHA=" + sha1,
+					"FAKE_REG_DIR=" + regDir,
+					"FAKE_DOCKER_LOG=" + logFile,
+					"FAKE_INSPECT_ERR_MODE=" + mode,
+					"FAKE_INSPECT_ERR_MATCH=staging-ok-",
+				}
+				out, err := cmd.CombinedOutput()
+				if err == nil {
+					t.Fatalf("expected failure on %s error inspecting staging-ok, output:\n%s", mode, string(out))
+				}
+				logBytes, _ := os.ReadFile(logFile)
+				if strings.Contains(string(logBytes), "imagetools create") {
+					t.Fatalf("%s error MUST NOT trigger imagetools create, log:\n%s", mode, string(logBytes))
+				}
+			})
+		}
+	})
+
+	t.Run("promote-images.sh", func(t *testing.T) {
+		script := filepath.Join(ciDir, "promote-images.sh")
+
+		t.Run("not found on prod tag promotes by digest", func(t *testing.T) {
+			binDir, regDir, logFile := setupEnv(t)
+			seedBaseImages(regDir)
+			seedStagingMarks(regDir)
+			cmd := exec.Command("bash", script)
+			cmd.Env = []string{
+				"PATH=" + binDir + ":" + os.Getenv("PATH"),
+				"REGISTRY=ghcr.io/yhanko",
+				"TARGET_SHA=" + sha1,
+				"FAKE_REG_DIR=" + regDir,
+				"FAKE_DOCKER_LOG=" + logFile,
+			}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("expected promote on not-found, got err=%v\n%s", err, string(out))
+			}
+			logBytes, _ := os.ReadFile(logFile)
+			if !strings.Contains(string(logBytes), "imagetools create") {
+				t.Fatalf("expected imagetools create on not-found, log:\n%s", string(logBytes))
+			}
+		})
+
+		for _, mode := range []string{"network", "unauthorized"} {
+			mode := mode
+			t.Run(mode+" error on prod tag stops without creating", func(t *testing.T) {
+				binDir, regDir, logFile := setupEnv(t)
+				seedBaseImages(regDir)
+				seedStagingMarks(regDir)
+				cmd := exec.Command("bash", script)
+				cmd.Env = []string{
+					"PATH=" + binDir + ":" + os.Getenv("PATH"),
+					"REGISTRY=ghcr.io/yhanko",
+					"TARGET_SHA=" + sha1,
+					"FAKE_REG_DIR=" + regDir,
+					"FAKE_DOCKER_LOG=" + logFile,
+					"FAKE_INSPECT_ERR_MODE=" + mode,
+					"FAKE_INSPECT_ERR_MATCH=prod-",
+				}
+				out, err := cmd.CombinedOutput()
+				if err == nil {
+					t.Fatalf("expected failure on %s error inspecting prod tag, output:\n%s", mode, string(out))
+				}
+				logBytes, _ := os.ReadFile(logFile)
+				if strings.Contains(string(logBytes), "imagetools create") {
+					t.Fatalf("%s error MUST NOT trigger imagetools create, log:\n%s", mode, string(logBytes))
+				}
+			})
+		}
+	})
+}
+
 func writeFakeRegistryDocker(t *testing.T, path string) {
 	t.Helper()
 	script := `#!/usr/bin/env bash
@@ -257,9 +451,23 @@ key_for_ref() {
 
 if [ "${1:-}" = "buildx" ] && [ "${2:-}" = "imagetools" ] && [ "${3:-}" = "inspect" ]; then
   ref="$4"
+  if [ -n "${FAKE_INSPECT_ERR_MODE:-}" ]; then
+    if [ -z "${FAKE_INSPECT_ERR_MATCH:-}" ] || [[ "$ref" == *"${FAKE_INSPECT_ERR_MATCH}"* ]]; then
+      case "${FAKE_INSPECT_ERR_MODE}" in
+        network)
+          echo "ERROR: failed to do request: Head \"https://${ref}\": dial tcp: lookup ghcr.io: no such host" >&2
+          exit 1
+          ;;
+        unauthorized)
+          echo "ERROR: failed to authorize: failed to fetch oauth token: 401 Unauthorized (denied)" >&2
+          exit 1
+          ;;
+      esac
+    fi
+  fi
   key="$(key_for_ref "$ref")"
   if [ ! -f "${FAKE_REG_DIR}/${key}" ]; then
-    echo "not found: $ref" >&2
+    echo "ERROR: ${ref}: not found" >&2
     exit 1
   fi
   digest="$(cat "${FAKE_REG_DIR}/${key}")"
