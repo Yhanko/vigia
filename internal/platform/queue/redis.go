@@ -18,11 +18,16 @@ func NewRedisClient(ctx context.Context, addr, password string) (*redis.Client, 
 	}
 
 	client := redis.NewClient(&redis.Options{
-		Addr:         addr,
-		Password:     password,
-		DialTimeout:  5 * time.Second,
-		ReadTimeout:  3 * time.Second,
-		WriteTimeout: 3 * time.Second,
+		Addr:        addr,
+		Password:    password,
+		DialTimeout: 2 * time.Second,
+		// One retry is enough for a connection that was closed while idle. With
+		// the defaults each command insists for half a second, so each request
+		// took almost 3 s to be refused while Redis was down.
+		MaxRetries:    1,
+		DialerRetries: 1,
+		ReadTimeout:   3 * time.Second,
+		WriteTimeout:  3 * time.Second,
 	})
 
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
