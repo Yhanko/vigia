@@ -697,6 +697,33 @@ func TestSharedRedactionCases_CTO83(t *testing.T) {
 			forbidden: []string{"dbPass123", "pgPass456", "appSec789"},
 			preserved: []string{"shipping_id=SHIP-1", "mapping=m1", "manifest=v2", "significant=true"},
 		},
+		{
+			name:      "benign @handle in URL path stays intact (CTO #93)",
+			in:        "GET https://app.ao/@joao/posts failed",
+			preserved: []string{"https://app.ao/@joao/posts"},
+		},
+		{
+			name:      "benign npm scoped package URL stays intact (CTO #93)",
+			in:        "fetch https://registry.npmjs.org/@scope/pkg?x=1 failed",
+			preserved: []string{"https://registry.npmjs.org/@scope/pkg?x=1"},
+		},
+		{
+			name:      "benign email query param preserves domain and path (CTO #93)",
+			in:        "GET https://app.ao/perfil?email=a@b.com&id=5 failed",
+			preserved: []string{"https://app.ao/perfil", "id=5"},
+		},
+		{
+			name:      "postgres url with slash in base64 password (CTO #93)",
+			in:        "dial failed: postgres://user:ab/cd@db:5432/x",
+			forbidden: []string{"ab/cd"},
+			preserved: []string{"db:5432/x"},
+		},
+		{
+			name:      "encoded nested postgres url inside query param (CTO #93)",
+			in:        "redirect https://app.ao/go?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx failed",
+			forbidden: []string{"hunter2"},
+			preserved: []string{"https://app.ao/go"},
+		},
 	}
 
 	for _, tc := range textCases {
@@ -717,6 +744,64 @@ func TestSharedRedactionCases_CTO83(t *testing.T) {
 			for _, p := range tc.preserved {
 				if !strings.Contains(ev.Message, p) {
 					t.Errorf("DefaultScrubber lost benign text %q in message=%q", p, ev.Message)
+				}
+			}
+		})
+	}
+
+	// Direct Request.URL checks for CTO #93 (same shared table as server ScrubURL).
+	urlCases := []struct {
+		name      string
+		in        string
+		wantExact string
+		forbidden []string
+		preserved []string
+	}{
+		{
+			name:      "direct Request.URL @handle path intact (CTO #93)",
+			in:        "https://app.ao/@joao/posts",
+			wantExact: "https://app.ao/@joao/posts",
+		},
+		{
+			name:      "direct Request.URL npm scope with query intact (CTO #93)",
+			in:        "https://registry.npmjs.org/@scope/pkg?x=1",
+			wantExact: "https://registry.npmjs.org/@scope/pkg?x=1",
+		},
+		{
+			name:      "direct Request.URL email in query preserves domain and path (CTO #93)",
+			in:        "https://app.ao/perfil?email=a@b.com&id=5",
+			preserved: []string{"https://app.ao/perfil", "id=5"},
+		},
+		{
+			name:      "direct Request.URL postgres password with slash (CTO #93)",
+			in:        "postgres://user:ab/cd@db:5432/x",
+			forbidden: []string{"ab/cd"},
+			preserved: []string{"db:5432/x"},
+		},
+		{
+			name:      "direct Request.URL encoded nested postgres credentials in query (CTO #93)",
+			in:        "https://app.ao/go?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx",
+			forbidden: []string{"hunter2"},
+			preserved: []string{"https://app.ao/go"},
+		},
+	}
+	for _, tc := range urlCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev := &vigia.Event{Request: &vigia.RequestInfo{URL: tc.in}}
+			vigia.DefaultScrubber{}.Scrub(ev)
+			got := ev.Request.URL
+			if tc.wantExact != "" && got != tc.wantExact {
+				t.Errorf("Request.URL(%q) = %q, want %q", tc.in, got, tc.wantExact)
+			}
+			for _, f := range tc.forbidden {
+				if strings.Contains(got, f) {
+					t.Errorf("Request.URL(%q) leaked %q -> %q", tc.in, f, got)
+				}
+			}
+			for _, p := range tc.preserved {
+				if !strings.Contains(got, p) {
+					t.Errorf("Request.URL(%q) lost benign text %q -> %q", tc.in, p, got)
 				}
 			}
 		})
@@ -1174,6 +1259,12 @@ func FuzzScrubText(f *testing.F) {
 		"postgres://user:p#ss@db:5432/x",
 		"postgres://user:pa%ss@db/x",
 		"postgres://user:123#pass@db:5432/x",
+		"postgres://user:ab/cd@db:5432/x",
+		"https://app.ao/@joao/posts",
+		"https://registry.npmjs.org/@scope/pkg?x=1",
+		"https://app.ao/perfil?email=a@b.com&id=5",
+		"https://app.ao/go?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx",
+		"https://app.ao/go?next=https%3A%2F%2Fapp.ao%2Fgo%3Fnext%3Dhttp%253A%252F%252Fx%252F%2525zz%253Fa%253D1",
 		"http://example.com/%zz?x=1",
 		"http://example.com/%zz?token=secret&x=1",
 		"https://u:p@host/%zz?password=abc",

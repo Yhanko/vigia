@@ -20,6 +20,11 @@ const (
 
 	// MaxInputBytes caps any single string scanned by regexes (anti-ReDoS / DoS).
 	MaxInputBytes = 64 << 10 // 64 KiB
+
+	// maxURLScrubDepth bounds nested URL scrubbing (e.g. an encoded DSN inside a
+	// query parameter like ?next=postgres%3A%2F%2F...) so recursion is strictly
+	// finite and can never stack-overflow (CTO #88, #93).
+	maxURLScrubDepth = 2
 )
 
 // Options controls project-level opt-in privacy overrides (ADR-017 §3.9).
@@ -77,8 +82,10 @@ var (
 	vigiaKeyRe = regexp.MustCompile(`\bvg_(?:ing|cli)_[0-9a-f]{12}_[0-9a-f]{64}\b`)
 	// Angolan BI (9 digits + 2 uppercase letters + 3 digits) and US SSN (XXX-XX-XXXX).
 	docIDRe = regexp.MustCompile(`\b(?:\d{9}[A-Z]{2}\d{3}|\d{3}-\d{2}-\d{4})\b`)
-	// Inline URL with embedded credentials (e.g. postgres://user:pass@host/db, redis://:pass@host).
-	urlCredsRe = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/]*:[^\s"'<>@/]+@[^\s"'<>]+`)
+	// Inline URL with embedded credentials (e.g. postgres://user:pass@host/db,
+	// redis://:pass@host, postgres://user:ab/cd@db:5432/x). Requires ':' before
+	// any '/', '?' or '#' so normal paths with '@handle' are never matched (CTO #93).
+	urlCredsRe = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/?#]*:[^\s"'<>@?\s]+@[^\s"'<>]+`)
 	// Inline URL with query string inside free text.
 	urlQueryRe = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
 	// Free-text key=value credentials including prefixed env/config keys
@@ -142,8 +149,12 @@ func splitKeyWords(s string) []string {
 
 // ScrubString redacts credit cards (Luhn-validated), Bearer/Basic credentials,
 // Vigia secret keys, document patterns, URL credentials/queries, and inline
-// key=value secrets in free text (CTO #85, #88, #89).
+// key=value secrets in free text (CTO #85, #88, #89, #93).
 func ScrubString(s string) string {
+	return scrubStringDepth(s, 0)
+}
+
+func scrubStringDepth(s string, depth int) string {
 	if s == "" {
 		return s
 	}
@@ -153,13 +164,18 @@ func ScrubString(s string) string {
 		truncatedSuffix = "…"
 	}
 
-	s = urlCredsRe.ReplaceAllStringFunc(s, ScrubURL)
-	s = urlQueryRe.ReplaceAllStringFunc(s, ScrubURL)
+	if depth < maxURLScrubDepth {
+		s = urlCredsRe.ReplaceAllStringFunc(s, func(m string) string {
+			return scrubURLDepth(m, depth)
+		})
+		s = urlQueryRe.ReplaceAllStringFunc(s, func(m string) string {
+			return scrubURLDepth(m, depth)
+		})
+	}
 	return scrubNonURL(s) + truncatedSuffix
 }
 
-// scrubNonURL applies all non-URL patterns so ScrubURL/ScrubQueryString can
-// never recurse back into URL matching (CTO #88).
+// scrubNonURL applies all non-URL patterns with zero recursion (CTO #88).
 func scrubNonURL(s string) string {
 	if s == "" {
 		return s
@@ -178,42 +194,109 @@ func scrubNonURL(s string) string {
 }
 
 // ScrubURL redacts sensitive query parameters and embedded userinfo in rawURL.
-// If rawURL cannot be parsed cleanly (or contains '#' before '@'), everything
-// between "://" and the last '@' is redacted without recursing (CTO #88, #89).
+// Benign '@' characters in paths (e.g. https://app.ao/@joao/posts) or query
+// parameters (e.g. ?email=a@b.com) are preserved, while malformed URLs with
+// credentials (e.g. '#' or '/' inside passwords) redact only the authority
+// userinfo with bounded depth (CTO #88, #89, #93).
 func ScrubURL(rawURL string) string {
-	schemeIdx := strings.Index(rawURL, "://")
-	lastAt := strings.LastIndex(rawURL, "@")
-	hasCredsWithHash := schemeIdx >= 0 && lastAt > schemeIdx+3 && strings.Contains(rawURL[schemeIdx+3:lastAt], "#")
+	return scrubURLDepth(rawURL, 0)
+}
+
+func scrubURLDepth(rawURL string, depth int) string {
+	_, _, hasCreds := findCredentialAuthority(rawURL)
 
 	u, err := url.Parse(rawURL)
-	if err != nil || hasCredsWithHash || (schemeIdx >= 0 && lastAt > schemeIdx+3 && u.User == nil) {
-		return scrubInvalidURL(rawURL)
+	if err != nil || (hasCreds && u.User == nil) {
+		return scrubInvalidURLDepth(rawURL, depth)
 	}
 	if u.User != nil {
 		u.User = url.User(FilteredValue)
 	}
 	if u.RawQuery != "" {
-		u.RawQuery = ScrubQueryString(u.RawQuery)
+		u.RawQuery = scrubQueryStringDepth(u.RawQuery, depth)
 	}
 	return u.String()
 }
 
-func scrubInvalidURL(rawURL string) string {
-	out := rawURL
-	if schemeIdx := strings.Index(out, "://"); schemeIdx >= 0 {
-		if lastAt := strings.LastIndex(out, "@"); lastAt > schemeIdx+3 {
-			out = out[:schemeIdx+3] + FilteredValue + "@" + out[lastAt+1:]
+// findCredentialAuthority reports whether rawURL contains an '@' that belongs
+// to authority userinfo (between "://" and the host), rather than a path handle
+// (/@joao, /@scope/pkg) or a query parameter (?email=a@b.com) (CTO #93).
+func findCredentialAuthority(rawURL string) (schemeEnd, atIdx int, ok bool) {
+	schemeIdx := strings.Index(rawURL, "://")
+	if schemeIdx < 0 {
+		return 0, 0, false
+	}
+	scheme := strings.ToLower(rawURL[:schemeIdx])
+	schemeEnd = schemeIdx + 3
+	rest := rawURL[schemeEnd:]
+
+	beforeQuery := rest
+	if qIdx := strings.IndexByte(rest, '?'); qIdx >= 0 {
+		beforeQuery = rest[:qIdx]
+	}
+	relAt := strings.LastIndexByte(beforeQuery, '@')
+	if relAt < 0 {
+		return 0, 0, false
+	}
+	beforeAt := beforeQuery[:relAt]
+
+	slashIdx := strings.IndexByte(beforeAt, '/')
+	if slashIdx < 0 {
+		// No '/' before '@': authority userinfo unless '#' starts a fragment before any ':'.
+		if hashIdx := strings.IndexByte(beforeAt, '#'); hashIdx >= 0 {
+			if !strings.Contains(beforeAt[:hashIdx], ":") {
+				return 0, 0, false
+			}
+		}
+		return schemeEnd, schemeEnd + relAt, true
+	}
+
+	// There is a '/' before '@' (either host/path/@handle or user:pa/ss@host).
+	firstSeg := beforeAt[:slashIdx]
+	if strings.HasPrefix(firstSeg, "[") {
+		return 0, 0, false // IPv6 host literal
+	}
+	_, afterColon, hasColon := strings.Cut(firstSeg, ":")
+	if !hasColon {
+		return 0, 0, false // plain host followed by path containing '@'
+	}
+	if (scheme == "http" || scheme == "https") && isAllASCIIDigits(afterColon) {
+		return 0, 0, false // http(s)://host:port/@handle
+	}
+	return schemeEnd, schemeEnd + relAt, true
+}
+
+func isAllASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
 		}
 	}
+	return true
+}
+
+func scrubInvalidURLDepth(rawURL string, depth int) string {
+	out := rawURL
+	if schemeEnd, atIdx, ok := findCredentialAuthority(out); ok {
+		out = out[:schemeEnd] + FilteredValue + "@" + out[atIdx+1:]
+	}
 	if qIdx := strings.IndexByte(out, '?'); qIdx >= 0 {
-		out = out[:qIdx+1] + ScrubQueryString(out[qIdx+1:])
+		out = out[:qIdx+1] + scrubQueryStringDepth(out[qIdx+1:], depth+1)
 	}
 	return scrubNonURL(out)
 }
 
 // ScrubQueryString redacts values of sensitive query parameters while preserving
-// non-sensitive parameter names and values.
+// non-sensitive parameter names and values, and scrubs nested/encoded URLs
+// inside parameter values up to maxURLScrubDepth (CTO #93).
 func ScrubQueryString(rawQuery string) string {
+	return scrubQueryStringDepth(rawQuery, 0)
+}
+
+func scrubQueryStringDepth(rawQuery string, depth int) string {
 	if rawQuery == "" {
 		return ""
 	}
@@ -230,7 +313,11 @@ func ScrubQueryString(rawQuery string) string {
 			continue
 		}
 		for i, v := range vals {
-			vals[i] = scrubNonURL(v)
+			if depth < maxURLScrubDepth {
+				vals[i] = scrubStringDepth(v, depth+1)
+			} else {
+				vals[i] = scrubNonURL(v)
+			}
 		}
 		q[k] = vals
 	}

@@ -15,6 +15,7 @@ const (
 	redactedPlaceholder = "[Filtered]"
 	maxScrubInputBytes  = 64 * 1024
 	maxScrubDepth       = 12
+	maxURLScrubDepth    = 2
 )
 
 // Scrubber redacts secrets and PII from an Event locally before transmission.
@@ -32,7 +33,7 @@ var (
 	reAuthScheme   = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}`)
 	reVigiaKey     = regexp.MustCompile(`\bvg_(?:ing|cli)_[A-Za-z0-9_-]{8,}\b`)
 	reCardDigits   = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
-	reURLWithCreds = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/]*:[^\s"'<>@/]+@[^\s"'<>]+`)
+	reURLWithCreds = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>@/?#]*:[^\s"'<>@?\s]+@[^\s"'<>]+`)
 	reURLWithQuery = regexp.MustCompile(`https?://[^\s"'<>]+\?[^\s"'<>]+`)
 	reInlineKV     = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:[A-Za-z0-9_.-]*[_.-])?(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
 
@@ -149,39 +150,101 @@ func isSensitiveHeaderOrKey(k string) bool {
 }
 
 func sanitizeURLString(raw string) string {
-	schemeIdx := strings.Index(raw, "://")
-	lastAt := strings.LastIndex(raw, "@")
-	hasCredsWithHash := schemeIdx >= 0 && lastAt > schemeIdx+3 && strings.Contains(raw[schemeIdx+3:lastAt], "#")
+	return sanitizeURLDepth(raw, 0)
+}
+
+func sanitizeURLDepth(raw string, depth int) string {
+	_, _, hasCreds := findCredentialAuthority(raw)
 
 	u, err := url.Parse(raw)
-	if err != nil || hasCredsWithHash || (schemeIdx >= 0 && lastAt > schemeIdx+3 && u.User == nil) {
-		return sanitizeInvalidURL(raw)
+	if err != nil || (hasCreds && u.User == nil) {
+		return sanitizeInvalidURLDepth(raw, depth)
 	}
 	if u.User != nil {
 		u.User = url.User(redactedPlaceholder)
 	}
 	if u.RawQuery != "" {
-		u.RawQuery = sanitizeQueryString(u.RawQuery)
+		u.RawQuery = sanitizeQueryDepth(u.RawQuery, depth)
 	}
 	return u.String()
 }
 
-// sanitizeInvalidURL scrubs credentials and sensitive query parameters from
-// malformed URLs without ever re-entering scrubText (prevents stack overflow, CTO #88).
-func sanitizeInvalidURL(raw string) string {
-	out := raw
-	if schemeIdx := strings.Index(out, "://"); schemeIdx >= 0 {
-		if lastAt := strings.LastIndex(out, "@"); lastAt > schemeIdx+3 {
-			out = out[:schemeIdx+3] + redactedPlaceholder + "@" + out[lastAt+1:]
+// findCredentialAuthority reports whether raw contains an '@' belonging to URL
+// authority userinfo rather than a path handle (/@joao, /@scope/pkg) or a
+// query parameter (?email=a@b.com) (CTO #93).
+func findCredentialAuthority(raw string) (schemeEnd, atIdx int, ok bool) {
+	schemeIdx := strings.Index(raw, "://")
+	if schemeIdx < 0 {
+		return 0, 0, false
+	}
+	scheme := strings.ToLower(raw[:schemeIdx])
+	schemeEnd = schemeIdx + 3
+	rest := raw[schemeEnd:]
+
+	beforeQuery := rest
+	if qIdx := strings.IndexByte(rest, '?'); qIdx >= 0 {
+		beforeQuery = rest[:qIdx]
+	}
+	relAt := strings.LastIndexByte(beforeQuery, '@')
+	if relAt < 0 {
+		return 0, 0, false
+	}
+	beforeAt := beforeQuery[:relAt]
+
+	slashIdx := strings.IndexByte(beforeAt, '/')
+	if slashIdx < 0 {
+		if hashIdx := strings.IndexByte(beforeAt, '#'); hashIdx >= 0 {
+			if !strings.Contains(beforeAt[:hashIdx], ":") {
+				return 0, 0, false
+			}
+		}
+		return schemeEnd, schemeEnd + relAt, true
+	}
+
+	firstSeg := beforeAt[:slashIdx]
+	if strings.HasPrefix(firstSeg, "[") {
+		return 0, 0, false
+	}
+	_, afterColon, hasColon := strings.Cut(firstSeg, ":")
+	if !hasColon {
+		return 0, 0, false
+	}
+	if (scheme == "http" || scheme == "https") && isAllASCIIDigits(afterColon) {
+		return 0, 0, false
+	}
+	return schemeEnd, schemeEnd + relAt, true
+}
+
+func isAllASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
 		}
 	}
+	return true
+}
+
+// sanitizeInvalidURLDepth scrubs credentials and sensitive query parameters
+// from malformed URLs with strictly bounded depth (prevents stack overflow, CTO #88, #93).
+func sanitizeInvalidURLDepth(raw string, depth int) string {
+	out := raw
+	if schemeEnd, atIdx, ok := findCredentialAuthority(out); ok {
+		out = out[:schemeEnd] + redactedPlaceholder + "@" + out[atIdx+1:]
+	}
 	if qIdx := strings.IndexByte(out, '?'); qIdx >= 0 {
-		out = out[:qIdx+1] + sanitizeQueryString(out[qIdx+1:])
+		out = out[:qIdx+1] + sanitizeQueryDepth(out[qIdx+1:], depth+1)
 	}
 	return scrubTextNoURL(out)
 }
 
 func sanitizeQueryString(raw string) string {
+	return sanitizeQueryDepth(raw, 0)
+}
+
+func sanitizeQueryDepth(raw string, depth int) string {
 	vals, err := url.ParseQuery(raw)
 	if err != nil {
 		return scrubTextNoURL(raw)
@@ -192,7 +255,11 @@ func sanitizeQueryString(raw string) string {
 			continue
 		}
 		for i, v := range vs {
-			vs[i] = scrubTextNoURL(v)
+			if depth < maxURLScrubDepth {
+				vs[i] = scrubTextDepth(v, depth+1)
+			} else {
+				vs[i] = scrubTextNoURL(v)
+			}
 		}
 	}
 	return vals.Encode()
@@ -476,14 +543,24 @@ func splitKeyWords(s string) []string {
 }
 
 func scrubText(s string) string {
+	return scrubTextDepth(s, 0)
+}
+
+func scrubTextDepth(s string, depth int) string {
 	if s == "" {
 		return s
 	}
 	if len(s) > maxScrubInputBytes {
 		s = s[:maxScrubInputBytes]
 	}
-	s = reURLWithCreds.ReplaceAllStringFunc(s, sanitizeURLString)
-	s = reURLWithQuery.ReplaceAllStringFunc(s, sanitizeURLString)
+	if depth < maxURLScrubDepth {
+		s = reURLWithCreds.ReplaceAllStringFunc(s, func(m string) string {
+			return sanitizeURLDepth(m, depth)
+		})
+		s = reURLWithQuery.ReplaceAllStringFunc(s, func(m string) string {
+			return sanitizeURLDepth(m, depth)
+		})
+	}
 	return scrubTextNoURL(s)
 }
 
