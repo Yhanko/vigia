@@ -231,8 +231,8 @@ func (c *Checker) record(ctx context.Context, tx pgx.Tx, probedURL string, args 
 	at := pgtype.Timestamptz{Time: args.ScheduledAt, Valid: true}
 	inserted, err := q.InsertMonitorCheckResult(ctx, sqlcgen.InsertMonitorCheckResultParams{
 		CheckedAt: at, OrganizationID: org, ProjectID: m.ProjectID, MonitorID: id, Status: status,
-		HttpStatus: optional(int32(out.HTTPStatus)), //nolint:gosec // an HTTP status fits
-		LatencyMs:  int32(min(out.Latency.Milliseconds(), 600_000)), //nolint:gosec // G115: limited to ten minutes
+		HttpStatus: optional(int32(out.HTTPStatus)),                        //nolint:gosec // an HTTP status fits
+		LatencyMs:  int32(min(out.Latency.Milliseconds(), 600_000)),        //nolint:gosec // G115: limited to ten minutes
 		ErrorCode:  optional(out.ErrorCode), Attempts: int32(out.Attempts), //nolint:gosec // at most 4
 		Maintenance: maintenance, Manual: args.Manual,
 	})

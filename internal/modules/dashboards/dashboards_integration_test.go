@@ -93,7 +93,9 @@ func TestDashboardsIntegration(t *testing.T) {
 		return w.Code, d
 	}
 	create := func(user, org, body string) (int, api.DashboardResponse) {
-		return call(user, body, func(w http.ResponseWriter, r *http.Request) { h.CreateDashboard(w, r, org, api.CreateDashboardParams{}) })
+		return call(user, body, func(w http.ResponseWriter, r *http.Request) {
+			h.CreateDashboard(w, r, org, api.CreateDashboardParams{})
+		})
 	}
 	config := `{"schemaVersion":1,"timeRange":"24h","widgets":[{"id":"a","title":"Errors","type":"bar","source":"errors","layout":{"x":0,"y":0,"w":6,"h":4}}]}`
 
@@ -106,10 +108,14 @@ func TestDashboardsIntegration(t *testing.T) {
 		return code
 	}
 	put := func(user, org, body string) (int, api.DashboardResponse) {
-		return call(user, body, func(w http.ResponseWriter, r *http.Request) { h.UpdateDashboard(w, r, org, d.Id, api.UpdateDashboardParams{}) })
+		return call(user, body, func(w http.ResponseWriter, r *http.Request) {
+			h.UpdateDashboard(w, r, org, d.Id, api.UpdateDashboardParams{})
+		})
 	}
 	del := func(user, org string) int {
-		code, _ := call(user, "", func(w http.ResponseWriter, r *http.Request) { h.DeleteDashboard(w, r, org, d.Id, api.DeleteDashboardParams{}) })
+		code, _ := call(user, "", func(w http.ResponseWriter, r *http.Request) {
+			h.DeleteDashboard(w, r, org, d.Id, api.DeleteDashboardParams{})
+		})
 		return code
 	}
 	expect := func(what string, got, want int) {

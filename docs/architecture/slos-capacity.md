@@ -52,15 +52,19 @@ Pressupostos iniciais para um servidor VPS dedicado de entrada (ex.: **4 vCPU, 8
 
 `TestIngestionAndIssuesLoadBenchmark_CTO53`: 250 eventos/s com API, worker, PostgreSQL e Redis na mesma máquina de desenvolvimento, partilhada com outros serviços. São valores para comparar versões entre si, não uma garantia para o VPS.
 
-| Medida | Antes: 16 jobs, lotes em paralelo (5 min) | 64 jobs, lotes em paralelo (60 s) | Agora: 64 jobs, um lote de cada vez por organização (60 s) |
+| Medida | Antes: 16 jobs, lotes em paralelo (5 min) | 64 jobs, lotes em paralelo (60 s) | Agora: 64 jobs, um lote de cada vez por organização (5 min) |
 |---|---|---|---|
-| Eventos aceites / erros HTTP | 74 571 / 0 | 14 941 / 0 | 14 976 / 0 |
-| Processados no fim do teste | 50 627 | 4 094 | **14 976 (todos)** |
-| Maior atraso da fila | 33 350 eventos | 13 059 | **125** |
+| Eventos aceites / erros HTTP | 74 571 / 0 | 14 941 / 0 | 74 741 / 0 |
+| Processados no fim do teste | 50 627 | 4 094 | **74 741 (todos)** |
+| Maior atraso da fila | 33 350 eventos | 13 059 | **135** |
 | Ingestão P95 | 90 ms | 90 ms | 78 ms |
 | Login P95 durante a carga | 136 ms | 155 ms | 144 ms |
 
-O limite eram os lotes da mesma organização, à espera dos locks uns dos outros nas linhas de `issues`. **Falta medir:** a mesma versão durante 5 minutos, várias organizações em simultâneo, e o VPS de staging.
+O limite eram os lotes da mesma organização, à espera dos locks uns dos outros nas linhas de `issues`.
+
+**Um só erro repetido a 250 eventos/s (60 s):** todos os 13 066 eventos aceites foram processados, com atraso máximo de 100 e login P95 de 188 ms. A ingestão teve **P95 de 262 ms, acima do alvo de 100 ms**, e o gerador só conseguiu enviar 13 066 dos 15 000 previstos. Um teste de 20 s do mesmo cenário deu 82 ms, por isso falta perceber se é o código ou a máquina partilhada.
+
+**Falta medir:** várias organizações em simultâneo e o VPS de staging.
 
 ---
 
