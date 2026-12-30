@@ -622,6 +622,8 @@ func (s *Service) InvalidateCache(ctx context.Context, kind, prefix string, publ
 // AuthenticateSecret validates a vg_ing_ or vg_cli_ secret key via Redis cache
 // or PostgreSQL lookup_api_credential_by_prefix, verifies HMAC in constant time,
 // queues batched last_used_at update, and checks anomalous IP prefix usage.
+// It returns ErrBackendUnavailable when PostgreSQL fails, so clients retry
+// instead of treating a valid key as revoked.
 func (s *Service) AuthenticateSecret(ctx context.Context, rawKey, clientIP string) (AuthenticatedCredential, error) {
 	parsed, err := ParseSecretKey(rawKey)
 	if err != nil {
@@ -654,8 +656,10 @@ func (s *Service) AuthenticateSecret(ctx context.Context, rawKey, clientIP strin
 			 FROM lookup_api_credential_by_prefix($1, $2)`,
 			parsed.Kind, parsed.Prefix,
 		)
-		if scanErr := row.Scan(&credID, &orgID, &projID, &envID, &kind, &secretHash, &scopes, &expiresAt, &revokedAt); scanErr != nil {
+		if scanErr := row.Scan(&credID, &orgID, &projID, &envID, &kind, &secretHash, &scopes, &expiresAt, &revokedAt); errors.Is(scanErr, pgx.ErrNoRows) {
 			return AuthenticatedCredential{}, ErrInvalidCredential
+		} else if scanErr != nil {
+			return AuthenticatedCredential{}, fmt.Errorf("%w: %w", ErrBackendUnavailable, scanErr)
 		}
 		if revokedAt.Valid {
 			return AuthenticatedCredential{}, ErrInvalidCredential
