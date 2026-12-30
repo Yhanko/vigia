@@ -432,6 +432,133 @@ func TestDeployCIScriptsRegistryErrors_CTO94(t *testing.T) {
 	})
 }
 
+// TestDeployCIScriptsSHAContainingStatusCode_CTO96 proves CTO #96:
+//   - a SHA containing "500" (or 401/403/502/503/504) whose registry lookup
+//     returns a normal "not found" MUST be classified as not_found and proceed
+//     to build / mark / promote;
+//   - a real HTTP 500 Internal Server Error from the registry MUST stop
+//     immediately with ZERO build / create calls.
+func TestDeployCIScriptsSHAContainingStatusCode_CTO96(t *testing.T) {
+	const shaWith500 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaa500bbbbbbbbb" // 40 hex chars containing "500"
+
+	repoRoot, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	ciDir := filepath.Join(repoRoot, "scripts", "ci")
+
+	setupEnv := func(t *testing.T) (binDir, regDir, logFile string) {
+		t.Helper()
+		dir := t.TempDir()
+		binDir = filepath.Join(dir, "bin")
+		regDir = filepath.Join(dir, "registry")
+		logFile = filepath.Join(dir, "docker.log")
+		_ = os.MkdirAll(binDir, 0o755)
+		_ = os.MkdirAll(regDir, 0o755)
+		writeFakeRegistryDocker(t, filepath.Join(binDir, "docker"))
+		return binDir, regDir, logFile
+	}
+
+	seedBaseImages := func(regDir string) {
+		for i, name := range []string{"vigia", "vigia-web", "vigia-backup"} {
+			d := fmt.Sprintf("sha256:%064d", i+1)
+			_ = os.WriteFile(filepath.Join(regDir, name+"_"+shaWith500), []byte(d), 0o600)
+		}
+	}
+
+	seedStagingMarks := func(regDir string) {
+		for i, name := range []string{"vigia", "vigia-web", "vigia-backup"} {
+			d := fmt.Sprintf("sha256:%064d", i+1)
+			_ = os.WriteFile(filepath.Join(regDir, name+"_staging-ok-"+shaWith500), []byte(d), 0o600)
+		}
+	}
+
+	t.Run("not found with SHA containing 500 builds images", func(t *testing.T) {
+		binDir, regDir, logFile := setupEnv(t)
+		cmd := exec.Command("bash", filepath.Join(ciDir, "build-or-reuse-images.sh"))
+		cmd.Env = []string{
+			"PATH=" + binDir + ":" + os.Getenv("PATH"),
+			"REGISTRY=ghcr.io/yhanko",
+			"TARGET_SHA=" + shaWith500,
+			"FAKE_REG_DIR=" + regDir,
+			"FAKE_DOCKER_LOG=" + logFile,
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("expected build on not-found for SHA containing 500, got err=%v\n%s", err, string(out))
+		}
+		logBytes, _ := os.ReadFile(logFile)
+		if !strings.Contains(string(logBytes), "build --push") {
+			t.Fatalf("expected buildx build --push for SHA containing 500, log:\n%s", string(logBytes))
+		}
+	})
+
+	t.Run("not found with SHA containing 500 creates staging-ok and prod tags", func(t *testing.T) {
+		binDir, regDir, logFile := setupEnv(t)
+		seedBaseImages(regDir)
+		baseEnv := []string{
+			"PATH=" + binDir + ":" + os.Getenv("PATH"),
+			"REGISTRY=ghcr.io/yhanko",
+			"TARGET_SHA=" + shaWith500,
+			"FAKE_REG_DIR=" + regDir,
+			"FAKE_DOCKER_LOG=" + logFile,
+		}
+		cmdMark := exec.Command("bash", filepath.Join(ciDir, "mark-staging-verified.sh"))
+		cmdMark.Env = baseEnv
+		if out, err := cmdMark.CombinedOutput(); err != nil {
+			t.Fatalf("mark-staging-verified.sh failed on SHA containing 500: %v\n%s", err, string(out))
+		}
+		cmdPromo := exec.Command("bash", filepath.Join(ciDir, "promote-images.sh"))
+		cmdPromo.Env = baseEnv
+		if out, err := cmdPromo.CombinedOutput(); err != nil {
+			t.Fatalf("promote-images.sh failed on SHA containing 500: %v\n%s", err, string(out))
+		}
+	})
+
+	t.Run("real HTTP 500 stops build, mark and promote without mutating tags", func(t *testing.T) {
+		cases := []struct {
+			script      string
+			match       string
+			seedBase    bool
+			seedStaging bool
+			forbidden   string
+		}{
+			{"build-or-reuse-images.sh", "", false, false, "build --push"},
+			{"mark-staging-verified.sh", "staging-ok-", true, false, "imagetools create"},
+			{"promote-images.sh", "prod-", true, true, "imagetools create"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.script, func(t *testing.T) {
+				binDir, regDir, logFile := setupEnv(t)
+				if tc.seedBase {
+					seedBaseImages(regDir)
+				}
+				if tc.seedStaging {
+					seedStagingMarks(regDir)
+				}
+				cmd := exec.Command("bash", filepath.Join(ciDir, tc.script))
+				cmd.Env = []string{
+					"PATH=" + binDir + ":" + os.Getenv("PATH"),
+					"REGISTRY=ghcr.io/yhanko",
+					"TARGET_SHA=" + shaWith500,
+					"FAKE_REG_DIR=" + regDir,
+					"FAKE_DOCKER_LOG=" + logFile,
+					"FAKE_INSPECT_ERR_MODE=http500",
+					"FAKE_INSPECT_ERR_MATCH=" + tc.match,
+				}
+				out, err := cmd.CombinedOutput()
+				if err == nil {
+					t.Fatalf("expected failure on real HTTP 500 in %s, output:\n%s", tc.script, string(out))
+				}
+				logBytes, _ := os.ReadFile(logFile)
+				if strings.Contains(string(logBytes), tc.forbidden) {
+					t.Fatalf("real HTTP 500 in %s MUST NOT execute %q, log:\n%s", tc.script, tc.forbidden, string(logBytes))
+				}
+			})
+		}
+	})
+}
+
 func writeFakeRegistryDocker(t *testing.T, path string) {
 	t.Helper()
 	script := `#!/usr/bin/env bash
@@ -457,6 +584,10 @@ if [ "${1:-}" = "buildx" ] && [ "${2:-}" = "imagetools" ] && [ "${3:-}" = "inspe
           ;;
         unauthorized)
           echo "ERROR: failed to authorize: failed to fetch oauth token: 401 Unauthorized (denied)" >&2
+          exit 1
+          ;;
+        http500)
+          echo "ERROR: unexpected status from HEAD request to https://${ref}: 500 Internal Server Error" >&2
           exit 1
           ;;
       esac

@@ -40,18 +40,28 @@ inspect_tag_digest() {
     return 0
   fi
 
-  local lower
+  local lower ref_lower tag_lower cleaned
   lower="$(printf '%s' "$out" | tr '[:upper:]' '[:lower:]')"
+  ref_lower="$(printf '%s' "$ref" | tr '[:upper:]' '[:lower:]')"
+  cleaned="${lower//"$ref_lower"/}"
+  if [[ "$ref_lower" == *:* ]]; then
+    tag_lower="${ref_lower##*:}"
+    if [ -n "$tag_lower" ]; then
+      cleaned="${cleaned//"$tag_lower"/}"
+    fi
+  fi
 
-  # Rejeitar primeiro qualquer indicador de erro de autenticação, rede ou servidor.
-  if printf '%s' "$lower" | grep -Eq '(unauthorized|denied|authentication required|401|403|dial tcp|no such host|i/o timeout|connection refused|tls|context deadline exceeded|500|502|503|504)'; then
+  # Rejeitar primeiro qualquer indicador de erro de autenticação, rede ou servidor
+  # (CTO #94, #96: avaliado após remover a referência/tag da mensagem para que
+  # dígitos num SHA como 500/401/403 nunca sejam confundidos com códigos HTTP).
+  if printf '%s' "$cleaned" | grep -Eq '(unauthorized|denied|authentication required|dial tcp|no such host|i/o timeout|connection refused|tls|context deadline exceeded|(^|[^0-9a-f])(401|403|500|502|503|504)([^0-9a-f]|$))'; then
     INSPECT_STATUS="error"
     INSPECT_ERROR="$out"
     return 0
   fi
 
   # Apenas considerar ausente quando o registry responder explicitamente que não existe.
-  if printf '%s' "$lower" | grep -Eq '(not found|manifest unknown|name unknown|404)'; then
+  if printf '%s' "$cleaned" | grep -Eq '(not found|manifest unknown|name unknown|(^|[^0-9a-f])404([^0-9a-f]|$))'; then
     INSPECT_STATUS="not_found"
     INSPECT_ERROR="$out"
     return 0
