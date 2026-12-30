@@ -9,7 +9,7 @@ CREATE TABLE monitors (
     id                    UUID        PRIMARY KEY,
     organization_id       UUID        NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     project_id            UUID        NOT NULL,
-    environment_id        UUID        REFERENCES environments(id) ON DELETE SET NULL,
+    environment_id        UUID,
     name                  TEXT        NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
     url                   TEXT        NOT NULL CHECK (length(url) BETWEEN 1 AND 2048),
     method                TEXT        NOT NULL CHECK (method IN ('GET', 'HEAD')),
@@ -34,7 +34,9 @@ CREATE TABLE monitors (
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id),
-    FOREIGN KEY (organization_id, project_id) REFERENCES projects (organization_id, id) ON DELETE CASCADE
+    FOREIGN KEY (organization_id, project_id) REFERENCES projects (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, environment_id)
+        REFERENCES environments (organization_id, id) ON DELETE SET NULL (environment_id)
 );
 CREATE INDEX idx_monitors_project ON monitors (organization_id, project_id, created_at);
 CREATE INDEX idx_monitors_due ON monitors (next_check_at) WHERE enabled;
