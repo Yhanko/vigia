@@ -74,8 +74,10 @@ var sensitiveHeaderKeys = map[string]struct{}{
 }
 
 var (
-	// Credit card candidate: 13-19 digits with optional spaces or hyphens.
-	ccCandidateRe = regexp.MustCompile(`\b(?:\d[ -]?){13,19}\b`)
+	// Credit card candidate: 13-19 digits with optional spaces or hyphens between
+	// them. It must not take the space after the last digit: the key=value
+	// pattern needs it to recognise a password that comes next.
+	ccCandidateRe = regexp.MustCompile(`\b\d(?:[ -]?\d){12,18}\b`)
 	// Bearer / Basic auth headers embedded in free text.
 	bearerRe = regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}\b`)
 	// Vigia secret keys (vg_ing_ / vg_cli_).
