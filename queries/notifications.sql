@@ -44,12 +44,15 @@ WHERE organization_id = $1
 ORDER BY created_at ASC, id ASC;
 
 -- name: ListUserNotificationDestinations :many
+-- What a user may handle: their own destinations and, for a manager, the
+-- integrations of the organization.
 SELECT id, organization_id, owner_user_id, channel, name,
        config_encrypted, address_hmac, verified_sender, status, disabled_reason,
        soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 FROM notification_destinations
-WHERE organization_id = $1
-  AND owner_user_id = $2
+WHERE organization_id = sqlc.arg(organization_id)
+  AND (owner_user_id = sqlc.arg(owner_user_id)
+       OR (sqlc.arg(manager)::boolean AND (owner_user_id IS NULL OR channel IN ('webhook', 'slack', 'teams'))))
 ORDER BY created_at ASC, id ASC;
 
 -- name: GetNotificationDestinationByID :one
@@ -124,9 +127,10 @@ RETURNING id;
 
 -- name: DeleteUserNotificationDestination :one
 DELETE FROM notification_destinations
-WHERE organization_id = $1
-  AND id = $2
-  AND owner_user_id = $3
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND (owner_user_id = sqlc.arg(owner_user_id)
+       OR (sqlc.arg(manager)::boolean AND (owner_user_id IS NULL OR channel IN ('webhook', 'slack', 'teams'))))
 RETURNING id;
 
 -- name: UpsertNotificationSubscription :one

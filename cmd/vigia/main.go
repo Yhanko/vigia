@@ -649,7 +649,7 @@ func runAPI() error {
 
 		// Phase 5: Outbound Webhooks (SSRF + HMAC + Challenge-Echo) and Web Push (VAPID).
 		if encrypter != nil {
-			mountPhase5, p5Err := initPhase5API(cfg, pool, orgSvc, encrypter, limiter, cfg.TrustedProxies, clk, logger)
+			mountPhase5, p5Err := initPhase5API(cfg, pool, orgSvc, encrypter, limiter, quotaCheckerSvc, cfg.TrustedProxies, clk, logger)
 			if p5Err != nil {
 				return p5Err
 			}
@@ -676,7 +676,7 @@ func runAPI() error {
 					mountPhase6(v1)
 				}
 			}
-			p10, p10Err := initPhase10API(cfg, pool, rdb, orgSvc, encrypter, idSessions, limiter, cfg.TrustedProxies, clk, logger)
+			p10, p10Err := initPhase10API(cfg, pool, rdb, orgSvc, encrypter, idSessions, limiter, quotaCheckerSvc, cfg.TrustedProxies, clk, logger)
 			if p10Err != nil {
 				return p10Err
 			}

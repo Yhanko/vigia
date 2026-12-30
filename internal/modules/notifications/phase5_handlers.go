@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Yhanko/vigia/internal/modules/identity"
@@ -70,6 +71,7 @@ type WebhookOperator interface {
 
 // Phase5HandlerConfig wires Phase 5 Webhook & Web Push HTTP endpoints.
 type Phase5HandlerConfig struct {
+	Targets        TargetLimiter
 	Pool           *pgxpool.Pool
 	Authorizer     Authorizer
 	Cipher         SecretCipher
@@ -84,6 +86,7 @@ type Phase5HandlerConfig struct {
 
 // Phase5Handler serves Phase 5 Webhook and Web Push endpoints inside /api/v1.
 type Phase5Handler struct {
+	targets        TargetLimiter
 	pool           *pgxpool.Pool
 	authz          Authorizer
 	cipher         SecretCipher
@@ -113,6 +116,7 @@ func NewPhase5Handler(cfg Phase5HandlerConfig) (*Phase5Handler, error) {
 		logger = slog.Default()
 	}
 	return &Phase5Handler{
+		targets:        cfg.Targets,
 		pool:           cfg.Pool,
 		authz:          cfg.Authorizer,
 		cipher:         cfg.Cipher,
@@ -237,6 +241,9 @@ func (h *Phase5Handler) handleCreateWebhookDestination(w http.ResponseWriter, r 
 	}
 
 	if err := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		if lErr := checkTargetLimit(r.Context(), h.targets, tx, pgtype.UUID{Bytes: uuid.MustParse(tid.String()), Valid: true}); lErr != nil {
+			return lErr
+		}
 		_, iErr := tx.Exec(r.Context(), `
 			INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, status)
 			VALUES ($1, $2, $3, 'webhook', $4, $5, 'pending_verification')
@@ -246,6 +253,10 @@ func (h *Phase5Handler) handleCreateWebhookDestination(w http.ResponseWriter, r 
 		}
 		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destID.String(), map[string]any{"channel": "webhook", "name": req.Name})
 	}); err != nil {
+		if errors.Is(err, ErrTargetLimit) {
+			writeTargetLimit(w, r)
+			return
+		}
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to persist webhook destination.")
 		return
 	}
@@ -514,6 +525,9 @@ func (h *Phase5Handler) handleCreateWebPushSubscription(w http.ResponseWriter, r
 	ownerUUID, _ := uuid.Parse(actor.UserID)
 
 	if err := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		if lErr := checkTargetLimit(r.Context(), h.targets, tx, pgtype.UUID{Bytes: uuid.MustParse(tid.String()), Valid: true}); lErr != nil {
+			return lErr
+		}
 		_, iErr := tx.Exec(r.Context(), `
 			INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, status)
 			VALUES ($1, $2, $3, 'webpush', $4, $5, 'active')
@@ -523,6 +537,10 @@ func (h *Phase5Handler) handleCreateWebPushSubscription(w http.ResponseWriter, r
 		}
 		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destID.String(), map[string]any{"channel": "webpush", "name": name})
 	}); err != nil {
+		if errors.Is(err, ErrTargetLimit) {
+			writeTargetLimit(w, r)
+			return
+		}
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to store Web Push subscription.")
 		return
 	}

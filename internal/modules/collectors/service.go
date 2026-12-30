@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/database/sqlcgen"
 	"github.com/Yhanko/vigia/internal/platform/redaction"
 	"github.com/Yhanko/vigia/internal/platform/ssrf"
 	"github.com/Yhanko/vigia/internal/platform/textutil"
@@ -287,6 +289,11 @@ func (s *Service) Create(ctx context.Context, tid database.TenantID, actor organ
 	var out Collector
 	err = database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
 		// Enforce Beta quota: max 10 collectors per organization (ADR-012 §3.7).
+		if lErr := sqlcgen.New(tx).LockOrganizationQuota(ctx, sqlcgen.LockOrganizationQuotaParams{
+			Resource: "collectors", OrganizationID: pgtype.UUID{Bytes: orgUUID, Valid: true},
+		}); lErr != nil {
+			return lErr
+		}
 		var count int
 		if qErr := tx.QueryRow(ctx, `SELECT count(*) FROM collectors WHERE organization_id = $1`, orgUUID).Scan(&count); qErr != nil {
 			return qErr

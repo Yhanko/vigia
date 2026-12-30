@@ -70,7 +70,8 @@ func writeTargetLimit(w http.ResponseWriter, r *http.Request) {
 }
 
 // Handler implements the OpenAPI notification endpoints (CTO #66):
-//   - Destinations (list, create email, delete — strictly owner-scoped)
+//   - Destinations (list, create email, delete): each user's own, plus the
+//     integrations of the organization for its managers
 //   - Telegram single-use link (user_chat & group_project)
 //   - WhatsApp user-initiated opt-in (POST code + wa.me link, max 5/day; GET status)
 //   - User notification subscriptions / quiet hours
@@ -152,13 +153,17 @@ func (h *Handler) ListNotificationDestinations(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	_ = actor
+	manager, ok := h.isManager(w, r, tid, actor)
+	if !ok {
+		return
+	}
 	var rows []sqlcgen.ListUserNotificationDestinationsRow
 	err := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
 		var qErr error
 		rows, qErr = h.q.WithTx(tx).ListUserNotificationDestinations(r.Context(), sqlcgen.ListUserNotificationDestinationsParams{
 			OrganizationID: orgUUID,
 			OwnerUserID:    userUUID,
+			Manager:        manager,
 		})
 		return qErr
 	})
@@ -258,11 +263,16 @@ func (h *Handler) DeleteNotificationDestination(w http.ResponseWriter, r *http.R
 		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Notification destination not found.")
 		return
 	}
+	manager, ok := h.isManager(w, r, tid, actor)
+	if !ok {
+		return
+	}
 	err = database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
 		_, dErr := h.q.WithTx(tx).DeleteUserNotificationDestination(r.Context(), sqlcgen.DeleteUserNotificationDestinationParams{
 			OrganizationID: orgUUID,
 			ID:             destUUID,
 			OwnerUserID:    userUUID,
+			Manager:        manager,
 		})
 		if dErr != nil {
 			return dErr
@@ -711,6 +721,17 @@ func (h *Handler) ListOrganizationNotifications(w http.ResponseWriter, r *http.R
 		Items:      items,
 		NextCursor: nextCursor,
 	})
+}
+
+// isManager tells whether the user may handle the integrations of the
+// organization. ok is false when it already answered with an error.
+func (h *Handler) isManager(w http.ResponseWriter, r *http.Request, tid database.TenantID, actor organizations.Actor) (manager, ok bool) {
+	_, err := h.authz.Authorize(r.Context(), tid, actor, organizations.PermProjectUpdate)
+	if err != nil && !errors.Is(err, organizations.ErrForbidden) {
+		organizations.WriteAuthorizeError(w, r, err)
+		return false, false
+	}
+	return err == nil, true
 }
 
 func (h *Handler) authOrg(w http.ResponseWriter, r *http.Request, orgID string, perm organizations.Permission) (organizations.Actor, database.TenantID, pgtype.UUID, pgtype.UUID, bool) {

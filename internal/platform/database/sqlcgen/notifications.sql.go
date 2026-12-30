@@ -442,7 +442,8 @@ const deleteUserNotificationDestination = `-- name: DeleteUserNotificationDestin
 DELETE FROM notification_destinations
 WHERE organization_id = $1
   AND id = $2
-  AND owner_user_id = $3
+  AND (owner_user_id = $3
+       OR ($4::boolean AND (owner_user_id IS NULL OR channel IN ('webhook', 'slack', 'teams'))))
 RETURNING id
 `
 
@@ -450,10 +451,16 @@ type DeleteUserNotificationDestinationParams struct {
 	OrganizationID pgtype.UUID `json:"organization_id"`
 	ID             pgtype.UUID `json:"id"`
 	OwnerUserID    pgtype.UUID `json:"owner_user_id"`
+	Manager        bool        `json:"manager"`
 }
 
 func (q *Queries) DeleteUserNotificationDestination(ctx context.Context, arg DeleteUserNotificationDestinationParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, deleteUserNotificationDestination, arg.OrganizationID, arg.ID, arg.OwnerUserID)
+	row := q.db.QueryRow(ctx, deleteUserNotificationDestination,
+		arg.OrganizationID,
+		arg.ID,
+		arg.OwnerUserID,
+		arg.Manager,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1165,13 +1172,15 @@ SELECT id, organization_id, owner_user_id, channel, name,
        soft_bounce_count, soft_bounce_window_start, created_at, updated_at
 FROM notification_destinations
 WHERE organization_id = $1
-  AND owner_user_id = $2
+  AND (owner_user_id = $2
+       OR ($3::boolean AND (owner_user_id IS NULL OR channel IN ('webhook', 'slack', 'teams'))))
 ORDER BY created_at ASC, id ASC
 `
 
 type ListUserNotificationDestinationsParams struct {
 	OrganizationID pgtype.UUID `json:"organization_id"`
 	OwnerUserID    pgtype.UUID `json:"owner_user_id"`
+	Manager        bool        `json:"manager"`
 }
 
 type ListUserNotificationDestinationsRow struct {
@@ -1191,8 +1200,10 @@ type ListUserNotificationDestinationsRow struct {
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 }
 
+// What a user may handle: their own destinations and, for a manager, the
+// integrations of the organization.
 func (q *Queries) ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error) {
-	rows, err := q.db.Query(ctx, listUserNotificationDestinations, arg.OrganizationID, arg.OwnerUserID)
+	rows, err := q.db.Query(ctx, listUserNotificationDestinations, arg.OrganizationID, arg.OwnerUserID, arg.Manager)
 	if err != nil {
 		return nil, err
 	}

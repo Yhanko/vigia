@@ -633,8 +633,8 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 		t.Fatalf("11th /run in 1 min must return 429, got %d", r11.Code)
 	}
 
-	// Already have 2 collectors in Org A (roCol + httpCol); create 8 more -> 10 total; 11th must fail 429!
-	for i := 0; i < collectors.MaxCollectorsPerOrg-2; i++ {
+	// Already have 2 collectors in Org A (roCol + httpCol); create 7 more, then 12 at the same time: only one fits.
+	for i := 0; i < collectors.MaxCollectorsPerOrg-3; i++ {
 		rec := doReq(http.MethodPost, "/organizations/"+orgA.String()+"/projects/"+projA.String()+"/collectors", map[string]any{
 			"name":        fmt.Sprintf("Quota Col %d", i+3),
 			"kind":        "http_get_json",
@@ -649,18 +649,27 @@ func TestPhase6_PullCollectors_ADR012_Integration(t *testing.T) {
 			t.Fatalf("quota create %d expected 201, got %d %s", i+3, rec.Code, rec.Body.String())
 		}
 	}
-	quotaFail := doReq(http.MethodPost, "/organizations/"+orgA.String()+"/projects/"+projA.String()+"/collectors", map[string]any{
-		"name":        "Quota Overflow 11",
-		"kind":        "http_get_json",
-		"output_kind": "events",
-		"config": map[string]any{
-			"url":              httpSrv.URL + "/feed",
-			"tiebreaker_field": "$.id",
-			"mapping":          map[string]string{"title": "$.title"},
-		},
-	})
-	if quotaFail.Code != http.StatusTooManyRequests {
-		t.Fatalf("11th collector must return 429 QUOTA_EXCEEDED, got %d %s", quotaFail.Code, quotaFail.Body.String())
+	codes := make(chan int, 12)
+	for range cap(codes) {
+		go func() {
+			codes <- doReq(http.MethodPost, "/organizations/"+orgA.String()+"/projects/"+projA.String()+"/collectors", map[string]any{
+				"name":        "Last one",
+				"kind":        "http_get_json",
+				"output_kind": "events",
+				"config": map[string]any{
+					"url":              httpSrv.URL + "/feed",
+					"tiebreaker_field": "$.id",
+					"mapping":          map[string]string{"title": "$.title"},
+				},
+			}).Code
+		}()
+	}
+	got := map[int]int{}
+	for range cap(codes) {
+		got[<-codes]++
+	}
+	if got[http.StatusCreated] != 1 || got[http.StatusTooManyRequests] != cap(codes)-1 {
+		t.Fatalf("one free place and 12 requests: got %v", got)
 	}
 
 	// ── 11. list_due_collectors() SECURITY DEFINER helper ───────────────────

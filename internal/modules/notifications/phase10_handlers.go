@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
@@ -36,6 +37,7 @@ type NativeIntegrationOperator interface {
 
 // Phase10HandlerConfig wires native Slack and Microsoft Teams destination APIs.
 type Phase10HandlerConfig struct {
+	Targets        TargetLimiter
 	Pool           *pgxpool.Pool
 	Authorizer     Authorizer
 	Cipher         SecretCipher
@@ -49,6 +51,7 @@ type Phase10HandlerConfig struct {
 // Phase10Handler serves native Slack & Teams destination creation and test
 // endpoints under /api/v1 (ADR-023 §2.2).
 type Phase10Handler struct {
+	targets        TargetLimiter
 	pool           *pgxpool.Pool
 	authz          Authorizer
 	cipher         SecretCipher
@@ -79,6 +82,7 @@ func NewPhase10Handler(cfg Phase10HandlerConfig) (*Phase10Handler, error) {
 		logger = slog.Default()
 	}
 	return &Phase10Handler{
+		targets:        cfg.Targets,
 		pool:           cfg.Pool,
 		authz:          cfg.Authorizer,
 		cipher:         cfg.Cipher,
@@ -165,6 +169,9 @@ func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Reque
 	}
 
 	err = database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		if lErr := checkTargetLimit(r.Context(), h.targets, tx, pgtype.UUID{Bytes: orgUUID, Valid: true}); lErr != nil {
+			return lErr
+		}
 		_, qErr := tx.Exec(r.Context(), `
 			INSERT INTO notification_destinations (
 				id, organization_id, owner_user_id, channel, name,
@@ -177,6 +184,10 @@ func (h *Phase10Handler) handleCreateNative(w http.ResponseWriter, r *http.Reque
 		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destID.String(), map[string]any{"channel": string(ch), "name": label})
 	})
 	if err != nil {
+		if errors.Is(err, ErrTargetLimit) {
+			writeTargetLimit(w, r)
+			return
+		}
 		h.logger.Error("create native integration destination failed", "channel", string(ch), "error", err)
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create notification destination.")
 		return

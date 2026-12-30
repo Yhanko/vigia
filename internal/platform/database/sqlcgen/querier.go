@@ -200,6 +200,8 @@ type Querier interface {
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
 	ListTraceErrors(ctx context.Context, arg ListTraceErrorsParams) ([]ListTraceErrorsRow, error)
+	// What a user may handle: their own destinations and, for a manager, the
+	// integrations of the organization.
 	ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error)
 	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
 	// Serialises "count, then insert" for one limit of one organization until the
