@@ -331,7 +331,7 @@
 
 ### Branches
 
-- [ ] **87. `staging` e `main` não aceitam fast-forward:** têm 5 e 10 merge commits de pull requests (#1 a #10) que não estão em `development`. Não há código próprio neles: as árvores são iguais à de `906fa6e`. Depois das correcções, fazer um merge de `origin/main` em `development`, sem `--force`. Daí em diante, só fast-forward pela linha de comandos, sem pull requests entre branches.
+- [x] **87. `staging` e `main` não aceitam fast-forward:** têm 5 e 10 merge commits de pull requests (#1 a #10) que não estão em `development`. Não há código próprio neles: as árvores são iguais à de `906fa6e`. Depois das correcções, fazer um merge de `origin/main` em `development`, sem `--force`. Daí em diante, só fast-forward pela linha de comandos, sem pull requests entre branches. *(feito pelo CTO em 2026-12-30; o merge não alterou nenhum ficheiro)*
   - O clone local tem a referência `origin/main` partida (falta o objecto `278159b`). Antes do merge: `git update-ref -d refs/remotes/origin/main` e `git fetch origin`.
 
 ### Decisão do #53 (teste de carga)
