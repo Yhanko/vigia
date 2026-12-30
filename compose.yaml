@@ -88,6 +88,8 @@ services:
     user: "65532:65532"
     environment:
       APP_ENV: development
+      # The web container: the API only accepts sign-ins from this origin.
+      APP_URL: http://127.0.0.1:${WEB_PORT:-3000}
       PORT: "8080"
       ADMIN_PORT: "9090"
       LOG_LEVEL: info
@@ -150,6 +152,7 @@ services:
     user: "65532:65532"
     environment:
       APP_ENV: development
+      APP_URL: http://127.0.0.1:${WEB_PORT:-3000}
       ADMIN_PORT: "9090"
       LOG_LEVEL: info
       GOMEMLIMIT: 200MiB
@@ -205,6 +208,7 @@ services:
     user: "65532:65532"
     environment:
       APP_ENV: development
+      APP_URL: http://127.0.0.1:${WEB_PORT:-3000}
       ADMIN_PORT: "9090"
       LOG_LEVEL: info
       GOMEMLIMIT: 150MiB
@@ -264,6 +268,7 @@ services:
       WORKER_SHUTDOWN_TIMEOUT: 30s
       DATABASE_URL: postgresql://vigia_app@db:5432/vigia?sslmode=disable
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_app_password
+      DATABASE_MAX_CONNS: "10"
       REDIS_ADDR: redis:6379
       REDIS_PASSWORD_FILE: /run/secrets/redis_password
       SESSION_SECRET_FILE: /run/secrets/session_secret
