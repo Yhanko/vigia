@@ -97,13 +97,12 @@ func (h *Handler) handleIngestMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if dup, ok := h.checkIdempotencyKey(w, r, "metrics", cred); !ok {
+	idemKey, used, ok := h.idempotencyKey(w, r, "metrics", cred)
+	if !ok {
 		return
-	} else if dup {
-		httpserver.WriteJSON(w, http.StatusAccepted, map[string]any{
-			"accepted":     0,
-			"deduplicated": true,
-		})
+	}
+	if used {
+		writeDeduplicated(w)
 		return
 	}
 
@@ -119,7 +118,11 @@ func (h *Handler) handleIngestMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accepted, err := h.svc.IngestNormalizedMetrics(r.Context(), cred.OrganizationID, cred.ProjectID, cred.EnvironmentID, SourcePush, points)
+	accepted, err := h.svc.IngestNormalizedMetrics(r.Context(), cred.OrganizationID, cred.ProjectID, cred.EnvironmentID, SourcePush, idemKey, points)
+	if errors.Is(err, ErrDuplicateBatch) {
+		writeDeduplicated(w)
+		return
+	}
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -142,13 +145,12 @@ func (h *Handler) handleIngestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if dup, ok := h.checkIdempotencyKey(w, r, "events", cred); !ok {
+	idemKey, used, ok := h.idempotencyKey(w, r, "events", cred)
+	if !ok {
 		return
-	} else if dup {
-		httpserver.WriteJSON(w, http.StatusAccepted, map[string]any{
-			"accepted":     0,
-			"deduplicated": true,
-		})
+	}
+	if used {
+		writeDeduplicated(w)
 		return
 	}
 
@@ -164,7 +166,11 @@ func (h *Handler) handleIngestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accepted, err := h.svc.IngestNormalizedEvents(r.Context(), cred.OrganizationID, cred.ProjectID, cred.EnvironmentID, SourcePush, events)
+	accepted, err := h.svc.IngestNormalizedEvents(r.Context(), cred.OrganizationID, cred.ProjectID, cred.EnvironmentID, SourcePush, idemKey, events)
+	if errors.Is(err, ErrDuplicateBatch) {
+		writeDeduplicated(w)
+		return
+	}
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -217,26 +223,32 @@ func (h *Handler) checkIngestRateLimits(
 	return true
 }
 
-func (h *Handler) checkIdempotencyKey(w http.ResponseWriter, r *http.Request, stream string, cred credentials.AuthenticatedCredential) (duplicate bool, ok bool) {
+// idempotencyKey reads the optional Idempotency-Key header. It returns the key
+// scoped to the stream, organization and project, and whether a batch with that
+// key was already stored. The answer is only a shortcut: the queue refuses a
+// second batch with the same key by itself (ProcessMetricBatchArgs).
+func (h *Handler) idempotencyKey(w http.ResponseWriter, r *http.Request, stream string, cred credentials.AuthenticatedCredential) (key string, used, ok bool) {
 	idem := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if idem == "" {
-		return false, true
+		return "", false, true
 	}
 	if len(idem) > 128 {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Idempotency-Key exceeds maximum length of 128 characters.")
-		return false, false
-	}
-	if h.svc.guard == nil {
-		return false, true
+		return "", false, false
 	}
 	sum := sha256.Sum256([]byte(idem))
-	key := "idem:ingest:" + stream + ":" + cred.OrganizationID + ":" + cred.ProjectID + ":" + hex.EncodeToString(sum[:16])
-	fresh, err := h.svc.guard.SetDedupNX(r.Context(), key)
-	if err != nil {
-		// Fail open on optional header dedup: per-point durable dedup in PG remains authoritative.
-		return false, true
+	key = "idem:ingest:" + stream + ":" + cred.OrganizationID + ":" + cred.ProjectID + ":" + hex.EncodeToString(sum[:16])
+	if h.svc.guard != nil {
+		used, _ = h.svc.guard.IdempotencyKeyUsed(r.Context(), key) // without Redis the queue still decides
 	}
-	return !fresh, true
+	return key, used, true
+}
+
+func writeDeduplicated(w http.ResponseWriter) {
+	httpserver.WriteJSON(w, http.StatusAccepted, map[string]any{
+		"accepted":     0,
+		"deduplicated": true,
+	})
 }
 
 func (h *Handler) readDecompressedBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {

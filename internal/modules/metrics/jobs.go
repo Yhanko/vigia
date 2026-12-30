@@ -17,10 +17,13 @@ import (
 // push ingestion or pull collectors and consumed by the worker (ADR-004, ADR-007).
 // Tenant, project, and environment come strictly from the verified credential or collector.
 type ProcessMetricBatchArgs struct {
-	OrganizationID string                  `json:"organization_id"`
-	ProjectID      string                  `json:"project_id"`
-	EnvironmentID  string                  `json:"environment_id,omitempty"`
-	Source         string                  `json:"source"`
+	OrganizationID string `json:"organization_id" river:"unique"`
+	ProjectID      string `json:"project_id" river:"unique"`
+	EnvironmentID  string `json:"environment_id,omitempty"`
+	Source         string `json:"source"`
+	// IdempotencyKey, when set, makes the queue refuse a second batch with the
+	// same key in the same project (CTO #104).
+	IdempotencyKey string                  `json:"idempotency_key,omitempty" river:"unique"`
 	Points         []NormalizedMetricPoint `json:"points"`
 }
 
@@ -38,10 +41,13 @@ func (ProcessMetricBatchArgs) InsertOpts() river.InsertOpts {
 // ProcessTelemetryEventBatchArgs is the durable River job payload for generic
 // telemetry events (ADR-016).
 type ProcessTelemetryEventBatchArgs struct {
-	OrganizationID string                     `json:"organization_id"`
-	ProjectID      string                     `json:"project_id"`
-	EnvironmentID  string                     `json:"environment_id,omitempty"`
-	Source         string                     `json:"source"`
+	OrganizationID string `json:"organization_id" river:"unique"`
+	ProjectID      string `json:"project_id" river:"unique"`
+	EnvironmentID  string `json:"environment_id,omitempty"`
+	Source         string `json:"source"`
+	// IdempotencyKey, when set, makes the queue refuse a second batch with the
+	// same key in the same project (CTO #104).
+	IdempotencyKey string                     `json:"idempotency_key,omitempty" river:"unique"`
 	Events         []NormalizedTelemetryEvent `json:"events"`
 }
 
@@ -87,22 +93,35 @@ type RiverEnqueuer struct {
 	Client *river.Client[pgx.Tx]
 }
 
-// EnqueueMetricBatch inserts ProcessMetricBatchArgs into River.
-func (e RiverEnqueuer) EnqueueMetricBatch(ctx context.Context, args ProcessMetricBatchArgs) error {
+// insertBatch stores one batch. With an idempotency key the check and the
+// insertion are one atomic step in PostgreSQL, so a key is used only if its
+// batch is stored, and only one of several simultaneous requests stores it.
+func (e RiverEnqueuer) insertBatch(ctx context.Context, args river.JobArgs, idempotencyKey string) error {
 	if e.Client == nil {
 		return ErrServiceUnavailable
 	}
-	_, err := e.Client.Insert(ctx, args, nil)
-	return err
+	if idempotencyKey == "" {
+		_, err := e.Client.Insert(ctx, args, nil)
+		return err
+	}
+	res, err := e.Client.Insert(ctx, args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}})
+	if err != nil {
+		return err
+	}
+	if res.UniqueSkippedAsDuplicate {
+		return ErrDuplicateBatch
+	}
+	return nil
+}
+
+// EnqueueMetricBatch inserts ProcessMetricBatchArgs into River.
+func (e RiverEnqueuer) EnqueueMetricBatch(ctx context.Context, args ProcessMetricBatchArgs) error {
+	return e.insertBatch(ctx, args, args.IdempotencyKey)
 }
 
 // EnqueueTelemetryEventBatch inserts ProcessTelemetryEventBatchArgs into River.
 func (e RiverEnqueuer) EnqueueTelemetryEventBatch(ctx context.Context, args ProcessTelemetryEventBatchArgs) error {
-	if e.Client == nil {
-		return ErrServiceUnavailable
-	}
-	_, err := e.Client.Insert(ctx, args, nil)
-	return err
+	return e.insertBatch(ctx, args, args.IdempotencyKey)
 }
 
 // EnqueueMetricBatchTx inserts ProcessMetricBatchArgs inside an existing pgx.Tx

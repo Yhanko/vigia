@@ -36,7 +36,11 @@ type Guard interface {
 	AcquireQuerySlot(ctx context.Context, orgID string) (release func(), err error)
 	GetCachedQuery(ctx context.Context, orgID string, cacheKey string) (*QueryResponse, bool)
 	SetCachedQuery(ctx context.Context, orgID string, cacheKey string, resp *QueryResponse)
-	SetDedupNX(ctx context.Context, key string) (bool, error)
+	// ReleaseTelemetryEvents gives back events that were counted but not stored.
+	ReleaseTelemetryEvents(ctx context.Context, orgID string, count int64)
+	IdempotencyKeyUsed(ctx context.Context, key string) (bool, error)
+	// MarkIdempotencyKeyUsed is called only after the batch is stored.
+	MarkIdempotencyKeyUsed(ctx context.Context, key string)
 }
 
 // PlanLimits holds per-organization metric & telemetry event quota ceilings.
@@ -260,7 +264,7 @@ func (s *Service) EffectivePlanLimits(ctx context.Context, orgID string) PlanLim
 // both HTTP push ingestion and Phase 6 pull collectors.
 func (s *Service) IngestNormalizedMetrics(
 	ctx context.Context,
-	orgID, projectID, envID, source string,
+	orgID, projectID, envID, source, idempotencyKey string,
 	points []NormalizedMetricPoint,
 ) (int, error) {
 	if len(points) == 0 {
@@ -289,9 +293,13 @@ func (s *Service) IngestNormalizedMetrics(
 		ProjectID:      projectID,
 		EnvironmentID:  envID,
 		Source:         source,
+		IdempotencyKey: idempotencyKey,
 		Points:         points,
 	}
 	if err := s.enqueuer.EnqueueMetricBatch(ctx, args); err != nil {
+		if errors.Is(err, ErrDuplicateBatch) {
+			return 0, err
+		}
 		s.obs.IncRejected("service_unavailable", int64(len(points)))
 		return 0, &RetryableLimitError{
 			Err:        ErrServiceUnavailable,
@@ -299,6 +307,9 @@ func (s *Service) IngestNormalizedMetrics(
 			Message:    "Failed to enqueue metric batch.",
 			RetryAfter: 5 * time.Second,
 		}
+	}
+	if idempotencyKey != "" {
+		s.guard.MarkIdempotencyKeyUsed(ctx, idempotencyKey)
 	}
 	s.obs.MetricPointsAccepted.Add(int64(len(points)))
 	return len(points), nil
@@ -345,7 +356,7 @@ func (s *Service) IngestNormalizedMetricsTx(
 // quotas (fail-closed), and enqueues the generic event batch into River.
 func (s *Service) IngestNormalizedEvents(
 	ctx context.Context,
-	orgID, projectID, envID, source string,
+	orgID, projectID, envID, source, idempotencyKey string,
 	events []NormalizedTelemetryEvent,
 ) (int, error) {
 	if len(events) == 0 {
@@ -374,9 +385,14 @@ func (s *Service) IngestNormalizedEvents(
 		ProjectID:      projectID,
 		EnvironmentID:  envID,
 		Source:         source,
+		IdempotencyKey: idempotencyKey,
 		Events:         events,
 	}
 	if err := s.enqueuer.EnqueueTelemetryEventBatch(ctx, args); err != nil {
+		s.guard.ReleaseTelemetryEvents(ctx, orgID, int64(len(events)))
+		if errors.Is(err, ErrDuplicateBatch) {
+			return 0, err
+		}
 		s.obs.IncRejected("service_unavailable", int64(len(events)))
 		return 0, &RetryableLimitError{
 			Err:        ErrServiceUnavailable,
@@ -384,6 +400,9 @@ func (s *Service) IngestNormalizedEvents(
 			Message:    "Failed to enqueue telemetry event batch.",
 			RetryAfter: 5 * time.Second,
 		}
+	}
+	if idempotencyKey != "" {
+		s.guard.MarkIdempotencyKeyUsed(ctx, idempotencyKey)
 	}
 	s.obs.TelemetryEventsAccepted.Add(int64(len(events)))
 	return len(events), nil
@@ -420,6 +439,7 @@ func (s *Service) IngestNormalizedEventsTx(
 		Events:         events,
 	}
 	if err := s.enqueuer.EnqueueTelemetryEventBatchTx(ctx, tx, args); err != nil {
+		s.guard.ReleaseTelemetryEvents(ctx, orgID, int64(len(events)))
 		return 0, err
 	}
 	s.obs.TelemetryEventsAccepted.Add(int64(len(events)))

@@ -288,6 +288,34 @@ func TestPhase3MetricsAndTelemetryEvents_Integration(t *testing.T) {
 		}
 	})
 
+	t.Run("quota given back for events that were not stored, and idempotency keys", func(t *testing.T) {
+		guard := NewRedisGuard(rdb, clock.System{})
+		org := uuid.NewString()
+		consume := func(n int64) bool {
+			t.Helper()
+			ok, _, err := guard.ConsumeTelemetryEvents(ctx, org, n, 10, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return ok
+		}
+		guard.ReleaseTelemetryEvents(ctx, org, 5) // nothing used yet: must not go below zero
+		if !consume(10) || consume(1) {
+			t.Fatal("the daily limit of 10 is not respected")
+		}
+		guard.ReleaseTelemetryEvents(ctx, org, 4)
+		if consume(5) || !consume(4) {
+			t.Fatal("exactly 4 events must be available after giving back 4")
+		}
+		if used, err := guard.IdempotencyKeyUsed(ctx, "idem:"+org); err != nil || used {
+			t.Fatalf("new key: used=%v err=%v", used, err)
+		}
+		guard.MarkIdempotencyKeyUsed(ctx, "idem:"+org)
+		if used, err := guard.IdempotencyKeyUsed(ctx, "idem:"+org); err != nil || !used {
+			t.Fatalf("marked key: used=%v err=%v", used, err)
+		}
+	})
+
 	t.Run("2. Full E2E: HTTP POST ingest/metrics & ingest/events -> River worker -> HTTP GET query/history/names/events + redaction + cache isolation", func(t *testing.T) {
 		guard := NewRedisGuard(rdb, clock.System{})
 		limiter, err := ratelimit.NewRedisLimiter(rdb, clock.System{})

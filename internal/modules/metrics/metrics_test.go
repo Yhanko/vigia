@@ -196,14 +196,23 @@ func (g *fakeGuard) SetCachedQuery(_ context.Context, orgID, cacheKey string, re
 	g.cache[orgID+":"+cacheKey] = resp
 }
 
-func (g *fakeGuard) SetDedupNX(_ context.Context, key string) (bool, error) {
+func (g *fakeGuard) ReleaseTelemetryEvents(_ context.Context, orgID string, count int64) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if _, exists := g.dedup[key]; exists {
-		return false, nil
-	}
+	g.eventCount[orgID] -= count
+}
+
+func (g *fakeGuard) IdempotencyKeyUsed(_ context.Context, key string) (bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, used := g.dedup[key]
+	return used, nil
+}
+
+func (g *fakeGuard) MarkIdempotencyKeyUsed(_ context.Context, key string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.dedup[key] = struct{}{}
-	return true, nil
 }
 
 type fakeAuth struct {

@@ -108,7 +108,7 @@ Métricas têm três restrições críticas num SaaS multi-tenant num único VPS
   - `value`: rejeitar `NaN`, `+Inf`, `-Inf` (e em `counter` delta, rejeitar valores negativos `< 0`);
   - `name`: regex estrito `^[a-zA-Z][a-zA-Z0-9_.:-]{0,127}$` (≤ 128 chars);
   - `time` (`occurredAt`): rejeitar se `> now + 5 min` (futuro) ou `< now - 24 h` (passado fora da janela).
-- **Deduplicação:** `eventId` por item (e `Idempotency-Key` por batch) validada na fronteira (Redis `SET NX EX 86400`, prefixo `org:<id>:proj:<id>`) e garantida de forma durável no worker na mesma transacção de escrita de `metrics` + `metrics_1m`, impedindo que retries dupliquem `sum`/`count`.
+- **Deduplicação:** `eventId` por item (e `Idempotency-Key` por batch) validada na fronteira: a chave de um batch só conta como usada depois de o job estar gravado, porque a unicidade é do próprio job no River; o Redis (`EX 86400`) é só um atalho para as repetições e garantida de forma durável no worker na mesma transacção de escrita de `metrics` + `metrics_1m`, impedindo que retries dupliquem `sum`/`count`.
 - **Redacção:** `internal/platform/redaction` aplicada aos valores de `labels` antes de enfileirar.
 - **Escrita no worker:** em lote (`pgx.CopyFrom` / `SendBatch`) na fila `ingest` do River, com backpressure `429`/`503` + `Retry-After`.
 

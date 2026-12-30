@@ -59,6 +59,7 @@ const (
 
 var (
 	ErrInvalidInput             = errors.New("metrics: invalid input")
+	ErrDuplicateBatch           = errors.New("metrics: a batch with this idempotency key is already stored")
 	ErrForbidden                = errors.New("metrics: forbidden")
 	ErrNotFound                 = errors.New("metrics: not found")
 	ErrPayloadTooLarge          = errors.New("metrics: payload too large")

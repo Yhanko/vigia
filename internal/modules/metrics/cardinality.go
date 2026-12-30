@@ -5,8 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strconv"
 	"time"
 
@@ -158,6 +156,25 @@ func (g *RedisGuard) CheckAndTrackActiveSeries(ctx context.Context, orgID string
 	return allowed, count, nil
 }
 
+func telemetryDayKey(orgID string, now time.Time) string {
+	return "quota:tevt:day:" + orgID + ":" + now.Format("2006-01-02")
+}
+
+func telemetryMonthKey(orgID string, now time.Time) string {
+	return "quota:tevt:month:" + orgID + ":" + now.Format("2006-01")
+}
+
+// telemetryEventsReleaseScript subtracts from counters that still exist and
+// never goes below zero.
+var telemetryEventsReleaseScript = redis.NewScript(`
+	for _, key in ipairs(KEYS) do
+		local used = tonumber(redis.call('GET', key) or '0')
+		local back = math.min(used, tonumber(ARGV[1]))
+		if back > 0 then redis.call('DECRBY', key, back) end
+	end
+	return 1
+`)
+
 // ConsumeTelemetryEvents enforces daily (20,000) and monthly (100,000) quotas
 // for generic telemetry events (ADR-016 §3.3). Fail-closed without Redis.
 func (g *RedisGuard) ConsumeTelemetryEvents(ctx context.Context, orgID string, count, dayLimit, monthLimit int64) (bool, time.Duration, error) {
@@ -174,10 +191,8 @@ func (g *RedisGuard) ConsumeTelemetryEvents(ctx context.Context, orgID string, c
 		monthLimit = DefaultTelemetryEventsPerMonth
 	}
 	now := g.clk.Now().UTC()
-	dayKey := fmt.Sprintf("quota:tevt:day:%s:%s", orgID, now.Format("2006-01-02"))
-	monthKey := fmt.Sprintf("quota:tevt:month:%s:%s", orgID, now.Format("2006-01"))
 	raw, err := telemetryEventsQuotaScript.Run(ctx, g.rdb,
-		[]string{dayKey, monthKey},
+		[]string{telemetryDayKey(orgID, now), telemetryMonthKey(orgID, now)},
 		count, dayLimit, monthLimit,
 		48*3600, 35*24*3600,
 	).Slice()
@@ -282,19 +297,36 @@ func QueryCacheHash(req QueryRequest, step time.Duration, agg string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// SetDedupNX atomically marks a key in Redis for 24h deduplication.
-func (g *RedisGuard) SetDedupNX(ctx context.Context, key string) (bool, error) {
+// ReleaseTelemetryEvents gives back quota taken by events that were not stored.
+// Best effort: at worst the organization is charged for events it can resend.
+func (g *RedisGuard) ReleaseTelemetryEvents(ctx context.Context, orgID string, count int64) {
+	if g == nil || g.rdb == nil || count <= 0 {
+		return
+	}
+	relCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	now := g.clk.Now().UTC()
+	_ = telemetryEventsReleaseScript.Run(relCtx, g.rdb, []string{telemetryDayKey(orgID, now), telemetryMonthKey(orgID, now)}, count).Err()
+}
+
+// IdempotencyKeyUsed reports whether a batch with this key was stored in the
+// last 24 hours.
+func (g *RedisGuard) IdempotencyKeyUsed(ctx context.Context, key string) (bool, error) {
 	if g == nil || g.rdb == nil {
-		return true, nil
+		return false, nil
 	}
-	ok, err := g.rdb.SetNX(ctx, key, "1", DefaultDedupTTL).Result()
-	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			return false, nil
-		}
-		return true, err
+	n, err := g.rdb.Exists(ctx, key).Result()
+	return n > 0, err
+}
+
+// MarkIdempotencyKeyUsed remembers the key of a stored batch for 24 hours. If
+// it fails, the queue still refuses the key while it keeps the job, and each
+// point is deduplicated by its event_id.
+func (g *RedisGuard) MarkIdempotencyKeyUsed(ctx context.Context, key string) {
+	if g == nil || g.rdb == nil {
+		return
 	}
-	return ok, nil
+	_ = g.rdb.Set(ctx, key, "1", DefaultDedupTTL).Err()
 }
 
 func toInt64(v any) int64 {
