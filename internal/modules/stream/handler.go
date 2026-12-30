@@ -48,8 +48,8 @@ func NewPostgresRevalidator(pool *pgxpool.Pool) *PostgresRevalidator {
 	return &PostgresRevalidator{pool: pool}
 }
 
-// ValidateSessionMembership verifies that the session is unrevoked & unexpired
-// AND the user still holds an active membership in orgID.
+// ValidateSessionMembership verifies that the session could still make requests
+// and that the user has an active membership in orgID, which is active too.
 func (r *PostgresRevalidator) ValidateSessionMembership(ctx context.Context, sessionID, userID, orgID string) bool {
 	if r == nil || r.pool == nil {
 		return false
@@ -66,20 +66,25 @@ func (r *PostgresRevalidator) ValidateSessionMembership(ctx context.Context, ses
 				FROM memberships m
 				JOIN users u ON u.id = m.user_id
 				JOIN sessions s ON s.user_id = m.user_id
+				JOIN organizations o ON o.id = m.organization_id
 				WHERE m.organization_id = $1
 				  AND m.user_id = $2
 				  AND m.status = 'active'
 				  AND u.status = 'active'
 				  AND s.id = $3
 				  AND s.revoked_at IS NULL
+				  AND NOT s.mfa_pending
 				  AND s.expires_at > now()
+				  AND s.absolute_expires_at > now()
+				  AND o.status = 'active'
 			)
 		`, orgID, userID, sessionID).Scan(&ok)
 	})
 	return err == nil && ok
 }
 
-// ValidateCredential verifies that the vg_cli_ credential is not revoked or expired.
+// ValidateCredential verifies that the vg_cli_ credential is not revoked or
+// expired, and that its organization and project are active.
 func (r *PostgresRevalidator) ValidateCredential(ctx context.Context, credID, orgID string) bool {
 	if r == nil || r.pool == nil {
 		return false
@@ -94,11 +99,15 @@ func (r *PostgresRevalidator) ValidateCredential(ctx context.Context, credID, or
 			SELECT EXISTS (
 				SELECT 1
 				FROM api_credentials c
+				JOIN organizations o ON o.id = c.organization_id
+				JOIN projects p ON p.organization_id = c.organization_id AND p.id = c.project_id
 				WHERE c.organization_id = $1
 				  AND c.id = $2
 				  AND c.kind = 'client'
 				  AND c.revoked_at IS NULL
 				  AND (c.expires_at IS NULL OR c.expires_at > now())
+				  AND o.status = 'active'
+				  AND p.status = 'active'
 			)
 		`, orgID, credID).Scan(&ok)
 	})
@@ -235,19 +244,9 @@ func (h *Handler) handleIssueTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.authz != nil {
-		ipStr := httpserver.ClientIP(r, h.trustedProxies)
-		uaStr := r.UserAgent()
-		actor := organizations.Actor{
-			UserID:     active.UserID,
-			Email:      active.UserEmail,
-			MFAEnabled: active.UserMFAEnabled,
-			LastAuthAt: active.LastAuthAt,
-			RequestID:  httpserver.RequestIDFromContext(r.Context()),
-			IPPrefix:   &ipStr,
-			UserAgent:  &uaStr,
-		}
+		actor, _ := organizations.ActorFromRequest(r, h.trustedProxies)
 		if _, err := h.authz.Authorize(r.Context(), tid, actor, organizations.PermProjectRead); err != nil {
-			httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "Insufficient permissions.")
+			organizations.WriteAuthorizeError(w, r, err)
 			return
 		}
 	}
@@ -502,13 +501,9 @@ func (p streamPrincipal) allowsEvent(ev Event) bool {
 		if ev.Type == "notification.created" || ev.TargetUserID != "" {
 			return false
 		}
-		if p.projectID != "" && ev.ProjectID != "" && ev.ProjectID != p.projectID {
-			return false
-		}
-		if p.environmentID != "" && ev.EnvironmentID != "" && ev.EnvironmentID != p.environmentID {
-			return false
-		}
-		return true
+		// What has no project, or no environment, is not theirs either.
+		return (p.projectID == "" || ev.ProjectID == p.projectID) &&
+			(p.environmentID == "" || ev.EnvironmentID == p.environmentID)
 	}
 	// Human session: if event targets a specific user, deliver ONLY to that user.
 	if ev.TargetUserID != "" && ev.TargetUserID != p.userID {
@@ -711,19 +706,9 @@ func (h *Handler) notificationSessionAndTenant(w http.ResponseWriter, r *http.Re
 		return identity.ActiveSession{}, database.TenantID{}, false
 	}
 	if h.authz != nil {
-		ipStr := httpserver.ClientIP(r, h.trustedProxies)
-		uaStr := r.UserAgent()
-		actor := organizations.Actor{
-			UserID:     active.UserID,
-			Email:      active.UserEmail,
-			MFAEnabled: active.UserMFAEnabled,
-			LastAuthAt: active.LastAuthAt,
-			RequestID:  httpserver.RequestIDFromContext(r.Context()),
-			IPPrefix:   &ipStr,
-			UserAgent:  &uaStr,
-		}
+		actor, _ := organizations.ActorFromRequest(r, h.trustedProxies)
 		if _, err := h.authz.Authorize(r.Context(), tid, actor, organizations.PermProjectRead); err != nil {
-			httpserver.WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "Insufficient permissions.")
+			organizations.WriteAuthorizeError(w, r, err)
 			return identity.ActiveSession{}, database.TenantID{}, false
 		}
 	}
