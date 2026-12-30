@@ -198,7 +198,7 @@ func TestPhase4_AlertsIncidentsSilencesAndSSE_E2E(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alertSvc, err := NewService(ServiceConfig{Pool: appPool, Clock: fakeClk})
+	alertSvc, err := NewService(ServiceConfig{Pool: appPool, Clock: fakeClk, Authorizer: fakeAuthorizer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,6 +22,7 @@ type Querier interface {
 	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
+	// Error rules and metric rules share the limit.
 	CountAlertRulesByProject(ctx context.Context, arg CountAlertRulesByProjectParams) (int32, error)
 	CountDashboardsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
 	// Occurrences of one issue per time bucket, for the issue chart (CTO #74).

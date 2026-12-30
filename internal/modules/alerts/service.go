@@ -1260,11 +1260,21 @@ func insertAlertAuditLog(
 	ruleID string,
 	changes map[string]any,
 ) error {
+	return insertAuditLog(ctx, qtx, orgUUID, actor, action, "alert_rule", ruleID, changes)
+}
+
+func insertAuditLog(
+	ctx context.Context,
+	qtx *sqlcgen.Queries,
+	orgUUID pgtype.UUID,
+	actor organizations.Actor,
+	action, resourceType, resourceID string,
+	changes map[string]any,
+) error {
 	actorUUID, err := parseUUID(actor.UserID)
 	if err != nil {
 		return ErrInvalidInput
 	}
-	resID := ruleID
 	changesJSON, _ := json.Marshal(changes)
 	reqID := strings.TrimSpace(actor.RequestID)
 	if reqID == "" {
@@ -1276,8 +1286,8 @@ func insertAlertAuditLog(
 		ActorType:      "user",
 		ActorID:        actorUUID,
 		Action:         action,
-		ResourceType:   "alert_rule",
-		ResourceID:     &resID,
+		ResourceType:   resourceType,
+		ResourceID:     &resourceID,
 		Result:         "success",
 		IpPrefix:       actor.IPPrefix,
 		UserAgent:      actor.UserAgent,

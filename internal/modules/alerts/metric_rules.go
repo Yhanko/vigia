@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -128,8 +129,17 @@ type MetricRule struct {
 	NoDataBehavior            string                `json:"no_data_behavior"`
 	RepeatIntervalMinutes     int                   `json:"repeat_interval_minutes"`
 	Enabled                   bool                  `json:"enabled"`
+	Status                    MetricRuleStatus      `json:"status"`
 	CreatedAt                 time.Time             `json:"created_at"`
 	UpdatedAt                 time.Time             `json:"updated_at"`
+}
+
+// MetricRuleStatus is the result of the last evaluations of a rule.
+type MetricRuleStatus struct {
+	State           string     `json:"state"` // the worst of its groups: firing, pending or normal
+	FiringGroups    int        `json:"firing_groups"`
+	LastEvaluatedAt *time.Time `json:"last_evaluated_at,omitempty"`
+	LastError       string     `json:"last_error,omitempty"`
 }
 
 // CreateMetricRuleInput defines validated inputs for creating a metric alert rule.
@@ -331,106 +341,11 @@ type DryRunScopeResult struct {
 	WouldAlert bool              `json:"would_alert"`
 }
 
-// CreateMetricRule validates and persists a versioned metric alert rule.
-func (s *Service) CreateMetricRule(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, in CreateMetricRuleInput) (MetricRule, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectUpdate); err != nil {
-			return MetricRule{}, ErrForbidden
-		}
-	}
-	if err := validateCreateMetricRule(&in); err != nil {
-		return MetricRule{}, err
-	}
-	orgUUID, err := uuid.Parse(tenantID.String())
-	if err != nil {
-		return MetricRule{}, ErrInvalidInput
-	}
-	projUUID, err := uuid.Parse(in.ProjectID)
-	if err != nil {
-		return MetricRule{}, ErrInvalidInput
-	}
-	var envUUID *uuid.UUID
-	if in.EnvironmentID != nil && strings.TrimSpace(*in.EnvironmentID) != "" {
-		u, pErr := uuid.Parse(strings.TrimSpace(*in.EnvironmentID))
-		if pErr != nil {
-			return MetricRule{}, ErrInvalidInput
-		}
-		envUUID = &u
-	}
-	qBytes, err := json.Marshal(in.Query)
-	if err != nil {
-		return MetricRule{}, ErrInvalidInput
-	}
-	enabled := true
-	if in.Enabled != nil {
-		enabled = *in.Enabled
-	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return MetricRule{}, err
-	}
-	actorUUID, _ := uuid.Parse(actor.UserID)
-	var actorPtr *uuid.UUID
-	if actorUUID != uuid.Nil {
-		actorPtr = &actorUUID
-	}
-
-	var out MetricRule
-	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		var createdAt, updatedAt time.Time
-		if qErr := tx.QueryRow(ctx, `
-			INSERT INTO metric_alert_rules (
-				id, organization_id, project_id, environment_id,
-				name, version, query_definition,
-				operator, threshold_value, for_seconds,
-				evaluation_interval_seconds, severity, no_data_behavior,
-				repeat_interval_minutes, enabled, created_by
-			) VALUES (
-				$1, $2, $3, $4,
-				$5, 1, $6,
-				$7, $8, $9,
-				$10, $11, $12,
-				$13, $14, $15
-			)
-			RETURNING created_at, updated_at
-		`, id, orgUUID, projUUID, envUUID,
-			in.Name, qBytes,
-			in.Operator, in.Threshold, in.ForSeconds,
-			in.EvaluationIntervalSeconds, in.Severity, in.NoDataBehavior,
-			in.RepeatIntervalMinutes, enabled, actorPtr).Scan(&createdAt, &updatedAt); qErr != nil {
-			return qErr
-		}
-		out = MetricRule{
-			ID:                        id.String(),
-			OrganizationID:            orgUUID.String(),
-			ProjectID:                 projUUID.String(),
-			EnvironmentID:             in.EnvironmentID,
-			Version:                   1,
-			Name:                      in.Name,
-			Query:                     in.Query,
-			Operator:                  in.Operator,
-			Threshold:                 in.Threshold,
-			ForSeconds:                in.ForSeconds,
-			EvaluationIntervalSeconds: in.EvaluationIntervalSeconds,
-			Severity:                  in.Severity,
-			NoDataBehavior:            in.NoDataBehavior,
-			RepeatIntervalMinutes:     in.RepeatIntervalMinutes,
-			Enabled:                   enabled,
-			CreatedAt:                 createdAt.UTC(),
-			UpdatedAt:                 updatedAt.UTC(),
-		}
-		return nil
-	})
-	return out, err
-}
-
 // DryRunMetricRule evaluates a candidate metric rule query against metrics_1m
 // without mutating state or sending notifications (README §7.5).
 func (s *Service) DryRunMetricRule(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, in CreateMetricRuleInput) ([]DryRunScopeResult, error) {
-	if s.authz != nil {
-		if _, err := s.authz.Authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
-			return nil, ErrForbidden
-		}
+	if err := s.authorize(ctx, tenantID, actor, organizations.PermProjectRead); err != nil {
+		return nil, err
 	}
 	if err := validateCreateMetricRule(&in); err != nil {
 		return nil, err
@@ -492,7 +407,7 @@ func (s *Service) DryRunMetricRule(ctx context.Context, tenantID database.Tenant
 
 func validateCreateMetricRule(in *CreateMetricRuleInput) error {
 	in.Name = strings.TrimSpace(redaction.ScrubString(in.Name))
-	if in.Name == "" || len(in.Name) > 160 {
+	if in.Name == "" || utf8.RuneCountInString(in.Name) > 160 {
 		return fmt.Errorf("%w: name must be 1..160 characters", ErrInvalidInput)
 	}
 	if _, err := in.Query.Validate(); err != nil {

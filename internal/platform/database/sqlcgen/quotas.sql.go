@@ -25,9 +25,8 @@ func (q *Queries) CountActiveProjectsByOrg(ctx context.Context, organizationID p
 }
 
 const countAlertRulesByProject = `-- name: CountAlertRulesByProject :one
-SELECT count(*)::int AS alert_rules
-FROM alert_rules
-WHERE organization_id = $1 AND project_id = $2
+SELECT ((SELECT count(*) FROM alert_rules e WHERE e.organization_id = $1 AND e.project_id = $2)
+      + (SELECT count(*) FROM metric_alert_rules m WHERE m.organization_id = $1 AND m.project_id = $2))::int AS alert_rules
 `
 
 type CountAlertRulesByProjectParams struct {
@@ -35,6 +34,7 @@ type CountAlertRulesByProjectParams struct {
 	ProjectID      pgtype.UUID `json:"project_id"`
 }
 
+// Error rules and metric rules share the limit.
 func (q *Queries) CountAlertRulesByProject(ctx context.Context, arg CountAlertRulesByProjectParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countAlertRulesByProject, arg.OrganizationID, arg.ProjectID)
 	var alert_rules int32

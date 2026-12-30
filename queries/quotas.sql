@@ -67,9 +67,9 @@ WHERE ctid IN (
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(resource)::text || ':' || (sqlc.arg(organization_id)::uuid)::text, 0));
 
 -- name: CountAlertRulesByProject :one
-SELECT count(*)::int AS alert_rules
-FROM alert_rules
-WHERE organization_id = $1 AND project_id = $2;
+-- Error rules and metric rules share the limit.
+SELECT ((SELECT count(*) FROM alert_rules e WHERE e.organization_id = $1 AND e.project_id = $2)
+      + (SELECT count(*) FROM metric_alert_rules m WHERE m.organization_id = $1 AND m.project_id = $2))::int AS alert_rules;
 
 -- name: CountNotificationTargetsByOrg :one
 -- Disabled destinations and abandoned opt-ins do not use up the limit.

@@ -159,7 +159,7 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 			`, in.OrganizationID, resolvedID, sev, occurredAt); uErr != nil {
 				return uuid.Nil, false, fmt.Errorf("reopen incident: %w", uErr)
 			}
-			if eErr := s.appendEventTx(ctx, tx, in.OrganizationID, resolvedID, EventReopened, nil, "Incident reopened on recurring condition.", map[string]any{"source_type": in.SourceType}); eErr != nil {
+			if eErr := appendEventTx(ctx, tx, in.OrganizationID, resolvedID, EventReopened, nil, "Incident reopened on recurring condition.", map[string]any{"source_type": in.SourceType}); eErr != nil {
 				return uuid.Nil, false, eErr
 			}
 			return resolvedID, false, nil
@@ -191,7 +191,7 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 		policy, in.LinkedIssueID, occurredAt); err != nil {
 		return uuid.Nil, false, fmt.Errorf("insert incident: %w", err)
 	}
-	if err := s.appendEventTx(ctx, tx, in.OrganizationID, newID, EventOpened, nil, title, map[string]any{
+	if err := appendEventTx(ctx, tx, in.OrganizationID, newID, EventOpened, nil, title, map[string]any{
 		"source_type": in.SourceType,
 		"severity":    sev,
 	}); err != nil {
@@ -231,7 +231,30 @@ func (s *Service) Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UU
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("recover incident: %w", err)
 	}
-	return incID, s.appendEventTx(ctx, tx, organizationID, incID, EventResolved, nil, "Automatically resolved on condition recovery.", map[string]any{"auto_recovered": true})
+	return incID, appendEventTx(ctx, tx, organizationID, incID, EventResolved, nil, "Automatically resolved on condition recovery.", map[string]any{"auto_recovered": true})
+}
+
+// ResolveBySourceTx resolves every active incident of a source that was
+// disabled, changed or deleted, and returns them.
+func ResolveBySourceTx(ctx context.Context, tx pgx.Tx, organizationID, sourceID uuid.UUID, reason string, at time.Time) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `
+		UPDATE incidents SET status = 'resolved', resolved_at = $3, updated_at = now()
+		WHERE organization_id = $1 AND source_id = $2 AND status IN ('open', 'acknowledged')
+		RETURNING id
+	`, organizationID, sourceID, at.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("resolve incidents of source: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("resolve incidents of source: %w", err)
+	}
+	for _, id := range ids {
+		if err := appendEventTx(ctx, tx, organizationID, id, EventResolved, nil, reason, nil); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
 }
 
 // InMaintenance reports whether scope falls inside an active, non-cancelled
@@ -325,12 +348,12 @@ func (s *Service) RecordNotificationEvent(ctx context.Context, tx pgx.Tx, organi
 	default:
 		return fmt.Errorf("%w: invalid notification event type %q", ErrInvalidInput, eventType)
 	}
-	return s.appendEventTx(ctx, tx, organizationID, incidentID, eventType, nil, redaction.ScrubString(detail), map[string]any{
+	return appendEventTx(ctx, tx, organizationID, incidentID, eventType, nil, redaction.ScrubString(detail), map[string]any{
 		"channel": channel,
 	})
 }
 
-func (s *Service) appendEventTx(
+func appendEventTx(
 	ctx context.Context,
 	tx pgx.Tx,
 	orgID, incID uuid.UUID,
@@ -601,7 +624,7 @@ func (s *Service) transitionStatus(ctx context.Context, tenantID database.Tenant
 		if sErr != nil {
 			return sErr
 		}
-		if eErr := s.appendEventTx(ctx, tx, orgUUID, incUUID, evType, actorPtr, "", map[string]any{"from_status": curStatus, "to_status": targetStatus}); eErr != nil {
+		if eErr := appendEventTx(ctx, tx, orgUUID, incUUID, evType, actorPtr, "", map[string]any{"from_status": curStatus, "to_status": targetStatus}); eErr != nil {
 			return eErr
 		}
 		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, auditAction, incUUID.String(), map[string]any{"from_status": curStatus, "to_status": targetStatus}); aErr != nil {
@@ -668,7 +691,7 @@ func (s *Service) Assign(ctx context.Context, tenantID database.TenantID, actor 
 		if sErr != nil {
 			return sErr
 		}
-		if eErr := s.appendEventTx(ctx, tx, orgUUID, incUUID, EventAssigned, actorPtr, "", map[string]any{"assigned_to": assigneeID}); eErr != nil {
+		if eErr := appendEventTx(ctx, tx, orgUUID, incUUID, EventAssigned, actorPtr, "", map[string]any{"assigned_to": assigneeID}); eErr != nil {
 			return eErr
 		}
 		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, "incident.assigned", incUUID.String(), map[string]any{"assigned_to": assigneeID}); aErr != nil {
@@ -792,7 +815,7 @@ func (s *Service) LinkIssue(ctx context.Context, tenantID database.TenantID, act
 		if sErr != nil {
 			return sErr
 		}
-		if eErr := s.appendEventTx(ctx, tx, orgUUID, incUUID, EventIssueLinked, actorPtr, "", map[string]any{"issue_id": issUUID.String()}); eErr != nil {
+		if eErr := appendEventTx(ctx, tx, orgUUID, incUUID, EventIssueLinked, actorPtr, "", map[string]any{"issue_id": issUUID.String()}); eErr != nil {
 			return eErr
 		}
 		if aErr := s.writeAuditTx(ctx, tx, orgUUID, actor, "incident.issue_linked", incUUID.String(), map[string]any{"issue_id": issUUID.String()}); aErr != nil {

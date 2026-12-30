@@ -416,6 +416,7 @@ type MetricAlertRule struct {
 	CreatedBy                 pgtype.UUID        `json:"created_by"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	NextEvaluationAt          pgtype.Timestamptz `json:"next_evaluation_at"`
 }
 
 type MetricAlertState struct {
@@ -432,6 +433,7 @@ type MetricAlertState struct {
 	LastEvaluationError string             `json:"last_evaluation_error"`
 	ConsecutiveErrors   int32              `json:"consecutive_errors"`
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	Labels              []byte             `json:"labels"`
 }
 
 type MetricEventID struct {
