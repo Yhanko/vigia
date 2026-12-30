@@ -574,20 +574,20 @@
 ## Fase 6 — Pull Collectors (`http_get_json` e `db_readonly`)
 
 - [x] ADR-012 aprovado antes de começar *(2026-12-30)*
-- [ ] Migration: `collectors` (§8.2)
-- [ ] `collectors`: `http_get_json` (mapping JSONPath) e `db_readonly` (query gerada pelo Vigia a partir de view, colunas e cursor registados, sem SQL do cliente — ADR-012 §3.4; read-only, `LIMIT`, `statement_timeout`, cursor incremental) (§7.2)
-- [ ] Motores suportados em `db_readonly` na V1 (ex.: só PostgreSQL) documentados
-- [ ] Execução no processo `vigia fetcher` (ADR-012 §3.1) com concorrência e janela por tenant; mesmo pipeline de validação/redacção/dedup/quotas (§7.2)
-- [ ] Endpoints `GET|POST /projects/:id/collectors`, `GET|PATCH|DELETE /collectors/:id`, `/test`, `/run` (§9.2)
-- [ ] Métrica e alerta interno `collector_failures` + atraso do cursor (§7.2, §14.1)
-- [ ] E2E: collector pull com cursor incremental (§15.2 #14)
+- [x] Migration: `collectors` (§8.2) *(`migrations/00025_collectors.sql` com RLS `ENABLE+FORCE`, FK composta `ON DELETE SET NULL (environment_id)` e `list_due_collectors()` `SECURITY DEFINER`, validada em `TestDatabaseIntegration` Up/Down/Up)*
+- [x] `collectors`: `http_get_json` (mapping JSONPath) e `db_readonly` (query gerada pelo Vigia a partir de view, colunas e cursor registados, sem SQL do cliente — ADR-012 §3.4; read-only, `LIMIT`, `statement_timeout`, cursor incremental) (§7.2) *(`internal/modules/collectors/`)*
+- [x] Motores suportados em `db_readonly` na V1 (ex.: só PostgreSQL) documentados *(`docs/public/pull-collectors.md`: V1 exclusivamente PostgreSQL 13+, guia de view e role `SELECT`-only)*
+- [x] Execução no processo `vigia fetcher` (ADR-012 §3.1) com concorrência e janela por tenant; mesmo pipeline de validação/redacção/dedup/quotas (§7.2) *(`cmd/vigia/fetcher.go`, fila `collectors`, semáforo Redis 2/org, enqueue atómico em `ingest`)*
+- [x] Endpoints `GET|POST /projects/:id/collectors`, `GET|PATCH|DELETE /collectors/:id`, `/test`, `/run` (§9.2) *(`internal/modules/collectors/handler.go`, montado em `cmd/vigia/phase6.go` com RBAC `collector:manage` owner/admin, reauth recente e rate limit 10/min/org em `/test`+`/run`)*
+- [x] Métrica e alerta interno `collector_failures` + atraso do cursor (§7.2, §14.1) *(`vigia_collector_failures_total{code}`, `vigia_collector_runs_succeeded_total`, `vigia_collector_auto_disabled_total`, `vigia_collector_cursor_lag_seconds` + auto-disable às 20 falhas consecutivas com abertura de incidente `platform`)*
+- [x] E2E: collector pull com cursor incremental (§15.2 #14) *(`TestPhase6_PullCollectors_ADR012_Integration`: `db_readonly` com empates de `updated_at` em fronteira de página + crash entre leitura e commit com 0 perdas/duplicados, e `http_get_json` incremental)*
 - **🔒 Blindagem de Segurança (Fase 6 — Alto Risco):**
   - [x] Suite SSRF completa: loopback, RFC1918, link-local, `169.254.169.254`, IPv4-mapped IPv6, octal/hex/decimal, DNS rebinding, redirects *(implementada em `internal/platform/ssrf/ssrf_test.go` + `FuzzValidateURL`, PASSO 0, ADR-012 §6.1)*
-  - [ ] `db_readonly`: nunca SQL arbitrário; transacção `READ ONLY`, views dedicadas; host da BD externa validado contra SSRF
-  - [ ] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers
-  - [ ] Redacção e política de dados proibidos aplicadas aos dados importados **antes** de entrarem no pipeline (§7.2, §17.3)
-  - [ ] Limites de concorrência, tamanho de resposta e timeout por tenant (§7.2)
-  - [ ] **Revisão de segurança dedicada** (critério de saída)
+  - [x] `db_readonly`: nunca SQL arbitrário; transacção `READ ONLY`, views dedicadas; host da BD externa validado contra SSRF *(verificado em `TestValidatePGIdentifierAndBuildSafeReadOnlyQuery` e `TestPhase6_PullCollectors_ADR012_Integration`: rejeição de superuser/`BYPASSRLS`/write, neutralização de `PG*`, `statement_timeout`, `MaxReadBytes` e `ssrf.NewPGXDialer`)*
+  - [x] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers *(envelope AES-256-GCM vinculada a `org+collector`, `has_credentials` apenas na API, re-entry obrigatório ao alterar host/porta, `worker` sem `egress`, `fetcher` em `egress` sem portas + `infrastructure/host/firewall-docker-user.sh`)*
+  - [x] Redacção e política de dados proibidos aplicadas aos dados importados **antes** de entrarem no pipeline (§7.2, §17.3) *(validado em `TestPullHTTPGetJSON_SSRFRedactionLimitsAndOverlap` e `TestPhase6_PullCollectors_ADR012_Integration`)*
+  - [x] Limites de concorrência, tamanho de resposta e timeout por tenant (§7.2) *(max 10 collectors/org, 2 concorrentes/org, 5 MiB HTTP descomprimido, 10 MiB wire PG, profundidade JSON 16, timeout 1–30s)*
+  - [ ] **Revisão de segurança dedicada** (critério de saída) *(🧭 pendente revisão dedicada do CTO, `docs/plans/fases-3-a-10.md` §6.2 / ADR-012 §6.6)*
 
 ---
 
