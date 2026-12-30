@@ -29,7 +29,9 @@ const (
 	QueueCollectors    = "collectors"
 	QueueChecks        = "checks"
 
-	ConcurrencyIngest        = 16
+	// Ingest jobs mostly wait for their batch: this is how many events can be
+	// in one, not how many connections are used.
+	ConcurrencyIngest        = 64
 	ConcurrencyAlerts        = 4
 	ConcurrencyNotifications = 8
 	ConcurrencyMaintenance   = 2
