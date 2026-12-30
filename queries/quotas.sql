@@ -60,3 +60,20 @@ WHERE ctid IN (
     WHERE ua.period_start < $1
     LIMIT $2
 );
+
+-- name: LockOrganizationQuota :exec
+-- Serialises "count, then insert" for one limit of one organization until the
+-- transaction ends, so concurrent requests cannot pass the same count.
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(resource)::text || ':' || (sqlc.arg(organization_id)::uuid)::text, 0));
+
+-- name: CountAlertRulesByProject :one
+SELECT count(*)::int AS alert_rules
+FROM alert_rules
+WHERE organization_id = $1 AND project_id = $2;
+
+-- name: CountNotificationTargetsByOrg :one
+-- Disabled destinations and abandoned opt-ins do not use up the limit.
+SELECT count(*)::int AS targets
+FROM notification_destinations
+WHERE organization_id = $1
+  AND (status = 'active' OR (status = 'pending_verification' AND created_at > sqlc.arg(pending_since)::timestamptz));

@@ -51,6 +51,7 @@ type InboundHTTPHandler struct {
 	senders        map[port.Channel]port.Sender
 	verifiedSender string // Optional platform sender number for WhatsApp verified_sender binding
 	limiter        ratelimit.Limiter
+	targets        TargetLimiter
 	trustedProxies []netip.Prefix
 	clk            clock.Clock
 	logger         *slog.Logger
@@ -66,6 +67,7 @@ type InboundHTTPConfig struct {
 	Senders        []port.Sender
 	VerifiedSender string
 	Limiter        ratelimit.Limiter
+	Targets        TargetLimiter // plan limit on destinations
 	TrustedProxies []netip.Prefix
 	Clock          clock.Clock
 	Logger         *slog.Logger
@@ -108,6 +110,7 @@ func NewInboundHTTPHandler(cfg InboundHTTPConfig) (*InboundHTTPHandler, error) {
 		senders:        senderMap,
 		verifiedSender: strings.TrimSpace(cfg.VerifiedSender),
 		limiter:        cfg.Limiter,
+		targets:        cfg.Targets,
 		trustedProxies: cfg.TrustedProxies,
 		clk:            clk,
 		logger:         logger,
@@ -222,8 +225,11 @@ func (h *InboundHTTPHandler) handleLinkAccount(ctx context.Context, ev port.Inbo
 	addrHMAC := ComputeAddressHMAC(h.addressPepper, ev.Channel, ev.Address)
 	now := h.clk.Now().UTC()
 
-	_ = database.WithTenantTx(ctx, h.pool, tid, func(tx pgx.Tx) error {
+	err = database.WithTenantTx(ctx, h.pool, tid, func(tx pgx.Tx) error {
 		qtx := h.q.WithTx(tx)
+		if lErr := checkTargetLimit(ctx, h.targets, tx, tokRow.OrganizationID); lErr != nil {
+			return lErr
+		}
 		// Single-use atomic token consumption (prevents replay!).
 		if _, cErr := qtx.ConsumeTelegramLinkToken(ctx, sqlcgen.ConsumeTelegramLinkTokenParams{
 			OrganizationID: tokRow.OrganizationID,
@@ -245,6 +251,10 @@ func (h *InboundHTTPHandler) handleLinkAccount(ctx context.Context, ev port.Inbo
 		})
 		return dErr
 	})
+	if err != nil {
+		h.logger.WarnContext(ctx, "telegram destination not linked",
+			"organization_id", tokRow.OrganizationID.String(), "limit_reached", errors.Is(err, ErrTargetLimit))
+	}
 }
 
 // handleOptOut disables matching destinations across ALL organizations for this

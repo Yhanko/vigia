@@ -42,6 +42,33 @@ type Authorizer interface {
 	Authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) (string, error)
 }
 
+// TargetLimiter tells, inside the transaction that inserts a destination,
+// whether the organization already has every destination its plan allows.
+type TargetLimiter interface {
+	NotificationTargetLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) (bool, error)
+}
+
+// ErrTargetLimit means the plan allows no more notification destinations.
+var ErrTargetLimit = errors.New("notifications: plan destination limit exceeded")
+
+func checkTargetLimit(ctx context.Context, limiter TargetLimiter, tx pgx.Tx, orgUUID pgtype.UUID) error {
+	if limiter == nil {
+		return nil
+	}
+	reached, err := limiter.NotificationTargetLimitReachedTx(ctx, tx, orgUUID)
+	if err != nil {
+		return err
+	}
+	if reached {
+		return ErrTargetLimit
+	}
+	return nil
+}
+
+func writeTargetLimit(w http.ResponseWriter, r *http.Request) {
+	httpserver.WriteError(w, r, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Organization notification destination limit reached for your plan.")
+}
+
 // Handler implements the OpenAPI notification endpoints (CTO #66):
 //   - Destinations (list, create email, delete — strictly owner-scoped)
 //   - Telegram single-use link (user_chat & group_project)
@@ -52,6 +79,7 @@ type Handler struct {
 	pool                 *pgxpool.Pool
 	q                    *sqlcgen.Queries
 	authz                Authorizer
+	limiter              TargetLimiter
 	cipher               SecretCipher
 	addressPepper        []byte
 	deliveryReceipts     map[port.Channel]bool
@@ -66,6 +94,7 @@ type Handler struct {
 type HandlerConfig struct {
 	Pool                 *pgxpool.Pool
 	Authorizer           Authorizer
+	Limiter              TargetLimiter
 	Cipher               SecretCipher
 	AddressPepper        []byte
 	DeliveryReceipts     map[port.Channel]bool
@@ -105,6 +134,7 @@ func NewHandler(cfg HandlerConfig) (*Handler, error) {
 		pool:                 cfg.Pool,
 		q:                    sqlcgen.New(cfg.Pool),
 		authz:                cfg.Authorizer,
+		limiter:              cfg.Limiter,
 		cipher:               cfg.Cipher,
 		addressPepper:        pepper,
 		deliveryReceipts:     receipts,
@@ -186,6 +216,9 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 
 	var created sqlcgen.CreateNotificationDestinationRow
 	err = database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		if lErr := checkTargetLimit(r.Context(), h.limiter, tx, orgUUID); lErr != nil {
+			return lErr
+		}
 		var cErr error
 		created, cErr = h.q.WithTx(tx).CreateNotificationDestination(r.Context(), sqlcgen.CreateNotificationDestinationParams{
 			ID:              destUUID,
@@ -200,6 +233,10 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 		})
 		return cErr
 	})
+	if errors.Is(err, ErrTargetLimit) {
+		writeTargetLimit(w, r)
+		return
+	}
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create destination.")
 		return
@@ -249,8 +286,21 @@ func (h *Handler) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.
 		// Group linking requires management permission (TASKS 2.7, CTO #66).
 		perm = organizations.PermProjectUpdate
 	}
-	actor, tid, _, _, ok := h.authOrg(w, r, orgId, perm)
+	actor, tid, orgUUID, _, ok := h.authOrg(w, r, orgId, perm)
 	if !ok {
+		return
+	}
+	// The webhook checks the limit again when it creates the destination, but
+	// only here can the user be told about it.
+	limitErr := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		return checkTargetLimit(r.Context(), h.limiter, tx, orgUUID)
+	})
+	if errors.Is(limitErr, ErrTargetLimit) {
+		writeTargetLimit(w, r)
+		return
+	}
+	if limitErr != nil {
+		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create the Telegram link.")
 		return
 	}
 	projID := ""
@@ -332,6 +382,9 @@ func (h *Handler) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, org
 			rateLimited = true
 			return nil
 		}
+		if lErr := checkTargetLimit(r.Context(), h.limiter, tx, orgUUID); lErr != nil {
+			return lErr
+		}
 		if _, dErr := qtx.CreateNotificationDestination(r.Context(), sqlcgen.CreateNotificationDestinationParams{
 			ID:              destUUID,
 			OrganizationID:  orgUUID,
@@ -357,6 +410,10 @@ func (h *Handler) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, org
 		})
 		return chErr
 	})
+	if errors.Is(err, ErrTargetLimit) {
+		writeTargetLimit(w, r)
+		return
+	}
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to start WhatsApp opt-in.")
 		return

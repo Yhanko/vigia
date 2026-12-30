@@ -539,6 +539,51 @@ func (s *Service) CheckMemberLimitTx(ctx context.Context, tx pgx.Tx, orgUUID pgt
 	return nil
 }
 
+// pendingTargetWindow is how long an unverified destination counts towards the
+// limit. It is longer than any opt-in challenge (ADR-018 §3.4).
+const pendingTargetWindow = time.Hour
+
+// AlertRuleLimitReachedTx reports whether the project already has every alert
+// rule its plan allows (ADR-009 §3.1). It must run in the transaction that
+// inserts the rule: it holds a lock until that transaction ends.
+func (s *Service) AlertRuleLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID, projectUUID pgtype.UUID) (bool, error) {
+	plan, err := s.lockedPlanTx(ctx, tx, orgUUID, "alert_rules")
+	if err != nil {
+		return false, err
+	}
+	n, err := s.q.WithTx(tx).CountAlertRulesByProject(ctx, sqlcgen.CountAlertRulesByProjectParams{
+		OrganizationID: orgUUID, ProjectID: projectUUID,
+	})
+	return n >= plan.MaxAlertRulesPerProject, err
+}
+
+// NotificationTargetLimitReachedTx reports whether the organization already has
+// every notification destination its plan allows. Same transaction rule as
+// AlertRuleLimitReachedTx.
+func (s *Service) NotificationTargetLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) (bool, error) {
+	plan, err := s.lockedPlanTx(ctx, tx, orgUUID, "notification_targets")
+	if err != nil {
+		return false, err
+	}
+	n, err := s.q.WithTx(tx).CountNotificationTargetsByOrg(ctx, sqlcgen.CountNotificationTargetsByOrgParams{
+		OrganizationID: orgUUID,
+		PendingSince:   pgtype.Timestamptz{Time: s.clk.Now().UTC().Add(-pendingTargetWindow), Valid: true},
+	})
+	return n >= plan.MaxNotificationTargets, err
+}
+
+func (s *Service) lockedPlanTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID, resource string) (sqlcgen.GetOrganizationPlanRow, error) {
+	qtx := s.q.WithTx(tx)
+	if err := qtx.LockOrganizationQuota(ctx, sqlcgen.LockOrganizationQuotaParams{Resource: resource, OrganizationID: orgUUID}); err != nil {
+		return sqlcgen.GetOrganizationPlanRow{}, err
+	}
+	plan, err := qtx.GetOrganizationPlan(ctx, orgUUID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return plan, ErrNotFound
+	}
+	return plan, err
+}
+
 // GetQuotas returns the organization's plan limits after RBAC authorization.
 func (s *Service) GetQuotas(ctx context.Context, tenantID database.TenantID, actor organizations.Actor) (Plan, error) {
 	if err := s.authorize(ctx, tenantID, actor, organizations.PermOrgRead); err != nil {

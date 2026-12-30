@@ -24,6 +24,24 @@ func (q *Queries) CountActiveProjectsByOrg(ctx context.Context, organizationID p
 	return active_projects, err
 }
 
+const countAlertRulesByProject = `-- name: CountAlertRulesByProject :one
+SELECT count(*)::int AS alert_rules
+FROM alert_rules
+WHERE organization_id = $1 AND project_id = $2
+`
+
+type CountAlertRulesByProjectParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ProjectID      pgtype.UUID `json:"project_id"`
+}
+
+func (q *Queries) CountAlertRulesByProject(ctx context.Context, arg CountAlertRulesByProjectParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAlertRulesByProject, arg.OrganizationID, arg.ProjectID)
+	var alert_rules int32
+	err := row.Scan(&alert_rules)
+	return alert_rules, err
+}
+
 const countMembersAndPendingInvitesByOrg = `-- name: CountMembersAndPendingInvitesByOrg :one
 SELECT (
     (SELECT count(*) FROM memberships m WHERE m.organization_id = $1 AND m.status = 'active') +
@@ -41,6 +59,26 @@ func (q *Queries) CountMembersAndPendingInvitesByOrg(ctx context.Context, arg Co
 	var total_members int32
 	err := row.Scan(&total_members)
 	return total_members, err
+}
+
+const countNotificationTargetsByOrg = `-- name: CountNotificationTargetsByOrg :one
+SELECT count(*)::int AS targets
+FROM notification_destinations
+WHERE organization_id = $1
+  AND (status = 'active' OR (status = 'pending_verification' AND created_at > $2::timestamptz))
+`
+
+type CountNotificationTargetsByOrgParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	PendingSince   pgtype.Timestamptz `json:"pending_since"`
+}
+
+// Disabled destinations and abandoned opt-ins do not use up the limit.
+func (q *Queries) CountNotificationTargetsByOrg(ctx context.Context, arg CountNotificationTargetsByOrgParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countNotificationTargetsByOrg, arg.OrganizationID, arg.PendingSince)
+	var targets int32
+	err := row.Scan(&targets)
+	return targets, err
 }
 
 const deleteOldUsageAggregates = `-- name: DeleteOldUsageAggregates :execrows
@@ -170,6 +208,22 @@ func (q *Queries) ListOrgOwnerAndAdminEmails(ctx context.Context, organizationID
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOrganizationQuota = `-- name: LockOrganizationQuota :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || ($2::uuid)::text, 0))
+`
+
+type LockOrganizationQuotaParams struct {
+	Resource       string      `json:"resource"`
+	OrganizationID pgtype.UUID `json:"organization_id"`
+}
+
+// Serialises "count, then insert" for one limit of one organization until the
+// transaction ends, so concurrent requests cannot pass the same count.
+func (q *Queries) LockOrganizationQuota(ctx context.Context, arg LockOrganizationQuotaParams) error {
+	_, err := q.db.Exec(ctx, lockOrganizationQuota, arg.Resource, arg.OrganizationID)
+	return err
 }
 
 const recordQuotaNotification = `-- name: RecordQuotaNotification :one

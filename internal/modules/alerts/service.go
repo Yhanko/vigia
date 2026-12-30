@@ -61,6 +61,12 @@ type Authorizer interface {
 	Authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) (string, error)
 }
 
+// RuleLimiter tells, inside the transaction that inserts a rule, whether the
+// project already has every alert rule its plan allows.
+type RuleLimiter interface {
+	AlertRuleLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID, projectUUID pgtype.UUID) (bool, error)
+}
+
 // AlertRule is the domain representation of an error alert rule.
 type AlertRule struct {
 	ID                   string
@@ -150,6 +156,7 @@ type Service struct {
 	pool     *pgxpool.Pool
 	q        *sqlcgen.Queries
 	authz    Authorizer
+	limiter  RuleLimiter
 	enqueuer TxEnqueuer
 	clk      clock.Clock
 	logger   *slog.Logger
@@ -159,9 +166,11 @@ type Service struct {
 type ServiceConfig struct {
 	Pool       *pgxpool.Pool
 	Authorizer Authorizer
-	Enqueuer   TxEnqueuer
-	Clock      clock.Clock
-	Logger     *slog.Logger
+	// Limiter enforces the plan limit; required wherever rules can be created.
+	Limiter  RuleLimiter
+	Enqueuer TxEnqueuer
+	Clock    clock.Clock
+	Logger   *slog.Logger
 }
 
 // NewService constructs an alerts Service.
@@ -181,6 +190,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		pool:     cfg.Pool,
 		q:        sqlcgen.New(cfg.Pool),
 		authz:    cfg.Authorizer,
+		limiter:  cfg.Limiter,
 		enqueuer: cfg.Enqueuer,
 		clk:      clk,
 		logger:   logger,
@@ -832,6 +842,15 @@ func (s *Service) CreateRule(ctx context.Context, tenantID database.TenantID, ac
 				return ErrNotFound
 			}
 			return pErr
+		}
+		if s.limiter != nil {
+			reached, lErr := s.limiter.AlertRuleLimitReachedTx(ctx, tx, orgUUID, projUUID)
+			if lErr != nil {
+				return lErr
+			}
+			if reached {
+				return ErrQuotaExceeded
+			}
 		}
 		var cErr error
 		row, cErr = qtx.CreateAlertRule(ctx, sqlcgen.CreateAlertRuleParams{

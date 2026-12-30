@@ -438,6 +438,7 @@ func runAPI() error {
 		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
 			Pool:       pool,
 			Authorizer: orgSvc,
+			Limiter:    quotaCheckerSvc,
 			Enqueuer:   alerts.RiverTxEnqueuer{Client: riverInsertClient},
 			Clock:      clk,
 			Logger:     logger,
@@ -466,6 +467,7 @@ func runAPI() error {
 		notifHandler, err = notifications.NewHandler(notifications.HandlerConfig{
 			Pool:                 pool,
 			Authorizer:           orgSvc,
+			Limiter:              quotaCheckerSvc,
 			Cipher:               notifHandlerCipher,
 			AddressPepper:        notifAddrPepper,
 			DeliveryReceipts:     receiptsByChannel,
@@ -605,6 +607,7 @@ func runAPI() error {
 					AddressPepper:  addrPepper,
 					Senders:        inboundSenders,
 					Limiter:        limiter,
+					Targets:        quotaCheckerSvc,
 					TrustedProxies: cfg.TrustedProxies,
 					Clock:          clk,
 					Logger:         logger,

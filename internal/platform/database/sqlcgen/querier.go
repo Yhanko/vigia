@@ -21,11 +21,14 @@ type Querier interface {
 	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
+	CountAlertRulesByProject(ctx context.Context, arg CountAlertRulesByProjectParams) (int32, error)
 	// Occurrences of one issue per time bucket, for the issue chart (CTO #74).
 	// time_bucket is Apache-licensed TimescaleDB; uses the (organization_id,
 	// issue_id, received_at) index.
 	CountIssueEventsByBucket(ctx context.Context, arg CountIssueEventsByBucketParams) ([]CountIssueEventsByBucketRow, error)
 	CountMembersAndPendingInvitesByOrg(ctx context.Context, arg CountMembersAndPendingInvitesByOrgParams) (int32, error)
+	// Disabled destinations and abandoned opt-ins do not use up the limit.
+	CountNotificationTargetsByOrg(ctx context.Context, arg CountNotificationTargetsByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)
 	CountTestDispatchesForRuleSince(ctx context.Context, arg CountTestDispatchesForRuleSinceParams) (int64, error)
@@ -160,6 +163,9 @@ type Querier interface {
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
 	ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error)
 	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
+	// Serialises "count, then insert" for one limit of one organization until the
+	// transaction ends, so concurrent requests cannot pass the same count.
+	LockOrganizationQuota(ctx context.Context, arg LockOrganizationQuotaParams) error
 	LookupDSNKey(ctx context.Context, publicKey string) (LookupDSNKeyRow, error)
 	LookupDestinationsByAddressHMAC(ctx context.Context, arg LookupDestinationsByAddressHMACParams) ([]LookupDestinationsByAddressHMACRow, error)
 	LookupTelegramLinkToken(ctx context.Context, tokenHash []byte) (LookupTelegramLinkTokenRow, error)
