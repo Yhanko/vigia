@@ -133,24 +133,14 @@ func TestFullProductionDeployRehearsal_CTO92(t *testing.T) {
 
 	projectName := fmt.Sprintf("vigia-rehearsal-%d", time.Now().UnixNano())
 	t.Cleanup(func() {
-		// Clean up all containers, networks and volumes created by the rehearsal.
-		downCmd := exec.Command(dockerPath, "compose",
-			"-p", projectName,
-			"--project-directory", deployDir,
-			"-f", filepath.Join(deployDir, "compose.yaml"),
-			"-f", filepath.Join(deployDir, "compose.prod.yaml"),
-			"down", "-v", "--remove-orphans",
-		)
-		_ = downCmd.Run()
-		// Fallback cleanup if compose.yaml was never activated (e.g. failure on scenario 1).
-		downRel := exec.Command(dockerPath, "compose",
-			"-p", projectName,
-			"--project-directory", deployDir,
-			"-f", filepath.Join(stateDir, "releases", sha1, "compose.yaml"),
-			"-f", filepath.Join(stateDir, "releases", sha1, "compose.prod.yaml"),
-			"down", "-v", "--remove-orphans",
-		)
-		_ = downRel.Run()
+		// Tear down every container, network and volume created by the rehearsal.
+		// Using `-p <projectName> down` without `-f` queries the Docker daemon by
+		// compose project label, avoiding any missing-variable interpolation error
+		// (e.g. VIGIA_IMAGE_TAG) even if Scenario 1 failed before activating compose.yaml.
+		downCmd := exec.Command(dockerPath, "compose", "-p", projectName, "down", "-v", "--remove-orphans")
+		if out, err := downCmd.CombinedOutput(); err != nil {
+			t.Logf("cleanup compose down (%s) failed: %v\n%s", projectName, err, string(out))
+		}
 	})
 
 	// Write test secrets/ in deployDir/secrets (never synced by release-files.sh).
