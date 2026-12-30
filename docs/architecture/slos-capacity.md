@@ -48,6 +48,20 @@ Pressupostos iniciais para um servidor VPS dedicado de entrada (ex.: **4 vCPU, 8
 | **MVP (50 orgs — topo)** | 5 000 000 | 16 KB | ~80 GB (~2,7 GB/dia) | **16–20 GB** | ~15–20 GB | **~35–40 GB** *(cabe com folga em 160–250 GB NVMe)* |
 | **V1 (250 orgs)** | 25 000 000 | 16 KB | ~400 GB (~13,3 GB/dia) | **80–100 GB** | ~50–60 GB | **~140–160 GB** *(exige volume ≥ 300–500 GB NVMe)* |
 
+### 2.2 Baseline medido da ingestão de erros (2026-12-30)
+
+`TestIngestionAndIssuesLoadBenchmark_CTO53`: 250 eventos/s com API, worker, PostgreSQL e Redis na mesma máquina de desenvolvimento, partilhada com outros serviços. São valores para comparar versões entre si, não uma garantia para o VPS.
+
+| Medida | Antes: 16 jobs, lotes em paralelo (5 min) | 64 jobs, lotes em paralelo (60 s) | Agora: 64 jobs, um lote de cada vez por organização (60 s) |
+|---|---|---|---|
+| Eventos aceites / erros HTTP | 74 571 / 0 | 14 941 / 0 | 14 976 / 0 |
+| Processados no fim do teste | 50 627 | 4 094 | **14 976 (todos)** |
+| Maior atraso da fila | 33 350 eventos | 13 059 | **125** |
+| Ingestão P95 | 90 ms | 90 ms | 78 ms |
+| Login P95 durante a carga | 136 ms | 155 ms | 144 ms |
+
+O limite eram os lotes da mesma organização, à espera dos locks uns dos outros nas linhas de `issues`. **Falta medir:** a mesma versão durante 5 minutos, várias organizações em simultâneo, e o VPS de staging.
+
 ---
 
 ## 3. RPO e RTO por classe de dado (§16.6)

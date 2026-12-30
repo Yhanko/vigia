@@ -439,7 +439,7 @@ O servidor faz pedidos a URLs configuradas pelos utilizadores: é um vector de r
 - Parâmetros: `interval`, `timeout`, `retries`, `expectedStatuses`, `expectedContent` (opcional).
 - Confirmação de downtime: N falhas consecutivas antes de declarar falha.
 - Critério de recuperação: M sucessos consecutivos.
-- Regiões de execução explícitas: uma única região de probe **não** garante disponibilidade global; documentar essa limitação.
+- Regiões de execução explícitas: uma única região de probe **não** garante disponibilidade global. Na V1 todos os checks partem do servidor do Vigia: "em falha" quer dizer que **esse servidor** não chegou ao destino, e uma falha de rede do próprio Vigia aparece como falha dos monitores.
 - Janelas de manutenção/silences excluem checks do cálculo de uptime.
 - Cálculo de uptime com definição explícita de timezone e limites do período.
 
@@ -726,8 +726,8 @@ As regras de isolamento entre tenants estão na secção 11.1.
 | `environments` | id, organization_id, project_id, name, is_protected; único `(project_id, name)` |
 | `api_credentials` | id, organization_id, project_id, environment_id?, kind (`dsn`/`ingest`/`client`), name, prefix, secret_hash, scopes, allowed_origins?, expires_at, last_used_at, revoked_at, created_by |
 | `collectors` | id, organization_id, project_id, type, config_encrypted, mapping, cursor, interval_seconds, enabled, last_run_at, last_status |
-| `monitors` | id, organization_id, project_id, environment_id, target, method, interval_seconds, timeout_ms, expected_statuses, enabled |
-| `monitor_check_results` | id, monitor_id, organization_id, checked_at, status, http_status, latency_ms, error_code |
+| `monitors` | id, organization_id, project_id, environment_id?, name, url, method, interval_seconds, timeout_ms, retries, expected_statuses, expected_content?, follow_redirects, failure_threshold, recovery_threshold, severity, enabled, state |
+| `monitor_check_results` | monitor_id, checked_at, organization_id, project_id, status, http_status, latency_ms, error_code, attempts, maintenance, manual (hypertable com RLS; 31 dias) |
 | `alert_rules` | id, organization_id, project_id, query_definition (JSONB versionado), operator, threshold, for_seconds, evaluation_interval_seconds, severity, no_data_behavior, notification_policy_id, enabled, version |
 | `alert_state` | id, organization_id, alert_rule_id, scope_key, state, pending_since, firing_since, last_evaluated_at, last_value, last_evaluation_error, consecutive_errors, dedup_key; único `(alert_rule_id, scope_key)` |
 | `incidents` | id, organization_id, project_id, environment_id, alert_rule_id?, title, severity, status, dedup_key, started_at, acknowledged_at/by, resolved_at/by, assigned_to |
@@ -740,7 +740,7 @@ As regras de isolamento entre tenants estão na secção 11.1.
 | `silences` / `maintenance_windows` | id, organization_id, scope, starts_at, ends_at, created_by |
 | `issues` / `issue_events` | id, organization_id, project_id, environment_id, fingerprint, title, level, status, first/last_seen, occurrence_count, release; único `(project_id, fingerprint)`; `issue_events` em hypertable com chunks em schema privado e RLS (ADR-003) |
 | `telemetry_events` | id, organization_id, project_id, environment_id?, event_id, schema_version, source, event_type, severity, title, occurred_at, received_at, attributes (hypertable com RLS, ADR-016) |
-| `dashboards` | id, organization_id, project_id?, name, config (JSONB versionada de widgets), created_by (Fase 7) |
+| `dashboards` | id, organization_id, project_id?, name, config (JSONB com `schemaVersion`), revision (edição concorrente responde `409`), created_by |
 | `audit_logs` | id, organization_id, actor, action, resource, result, ip, user_agent, request_id, changes |
 | `quotas` / `usage_aggregates` | id, organization_id, recurso, limite / consumo, período |
 
@@ -1737,7 +1737,7 @@ DATABASE_URL=postgresql://vigia_app@db:5432/vigia?sslmode=disable
 DATABASE_PASSWORD_FILE=/run/secrets/postgres_app_password
 # Apenas no job vigia migrate (usa superuser vigia + postgres_password):
 DATABASE_APP_PASSWORD_FILE=/run/secrets/postgres_app_password
-DATABASE_MAX_CONNS=20
+DATABASE_MAX_CONNS=20                           # por processo; a soma tem de caber em max_connections
 DATABASE_STATEMENT_TIMEOUT=10s
 REDIS_ADDR=redis:6379
 REDIS_PASSWORD_FILE=/run/secrets/redis_password
@@ -1780,6 +1780,11 @@ ELECTROSOFTWARE_BASE_URL=
 ELECTROSOFTWARE_INSTANCE=
 ELECTROSOFTWARE_API_KEY_FILE=/run/secrets/electrosoftware_api_key         # api e dispatcher
 ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE=/run/secrets/electrosoftware_webhook_token # apenas api
+
+# Observabilidade do próprio Vigia (§14.3); tudo opcional e desligado por defeito
+VIGIA_SELF_DSN_FILE=                            # ficheiro com o DSN do projecto que recebe os erros do Vigia
+OTEL_EXPORTER_OTLP_ENDPOINT=                    # traces OpenTelemetry
+VIGIA_PPROF=                                    # liga o pprof, só em loopback
 
 # Web Push (Fase 5)
 VAPID_PUBLIC_KEY=

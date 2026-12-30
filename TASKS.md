@@ -593,16 +593,16 @@
 
 ## Fase 7 — Uptime Checks e Dashboards
 
-- [ ] Migrations: `monitors`, `monitor_check_results` (retenção própria) (§8.2)
-- [ ] `monitors`: HTTP/HTTPS (`GET`/`HEAD`) via cliente `ssrf`, `expectedStatuses`/`expectedContent`, retries, N falhas / M sucessos, uptime com timezone e exclusão de manutenção (§7.3)
-- [ ] Monitor em falha gera incidente e notificação (§7.6)
-- [ ] Limitação de região única de probe documentada (§7.3)
-- [ ] Endpoints `/projects/:id/monitors`, `GET|PATCH|DELETE /monitors/:id`, `/test`, `/results` (§9.2)
-- [ ] Persistência de dashboards/widgets (tabela `dashboards` com config JSONB versionada; actualizar §8.2)
-- [ ] UI: overview (§18.2), vista de projecto (§18.3), os 8 dashboards da §7.4 com `uPlot`/`ApexCharts`, monitors, alert rules de métricas, incidents (timeline, ack/resolve), silences
+- [x] Migrations: `monitors`, `monitor_check_results` (retenção própria) (§8.2)
+- [~] `monitors`: HTTP/HTTPS (`GET`/`HEAD`) via cliente `ssrf`, `expectedStatuses`/`expectedContent`, retries, N falhas / M sucessos, uptime com timezone e exclusão de manutenção (§7.3) *(tudo feito e testado; as janelas de manutenção reais chegam com a Fase 4, até lá nenhum check é excluído)*
+- [~] Monitor em falha gera incidente e notificação (§7.6) *(interface e testes com um duplo prontos; falta ligar ao módulo de incidentes da Fase 4)*
+- [x] Limitação de região única de probe documentada (§7.3)
+- [x] Endpoints `/projects/:id/monitors`, `GET|PATCH|DELETE /monitors/:id`, `/test`, `/results` (§9.2)
+- [x] Persistência de dashboards/widgets (tabela `dashboards` com config JSONB versionada; actualizar §8.2)
+- [~] UI: overview (§18.2), vista de projecto (§18.3), os 8 dashboards da §7.4 com `uPlot`/`ApexCharts`, monitors, alert rules de métricas, incidents (timeline, ack/resolve), silences *(feito: resumo, monitores e dashboards com painéis de erros e disponibilidade; o resto depende das APIs das Fases 3 e 4)*
 - [ ] E2E de UI (Playwright) para os fluxos críticos
 - **🔒 Blindagem de Segurança (Fase 7):**
-  - [ ] Uptime checks obrigatoriamente pelo cliente `ssrf`
+  - [x] Uptime checks obrigatoriamente pelo cliente `ssrf`
   - [ ] Sanitização de Markdown de alertas (DOMPurify/allowlist)
 
 ---
