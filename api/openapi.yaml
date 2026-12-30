@@ -2216,6 +2216,317 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /metrics/query:
+    get:
+      operationId: queryMetrics
+      summary: Query aggregated time-series metrics (ADR-007)
+      tags:
+        - metrics
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          description: Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth.
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: query
+          required: false
+          description: Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth.
+          schema:
+            type: string
+            format: uuid
+        - name: environment_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: step
+          in: query
+          required: false
+          description: Bucket interval (minimum 1m <= 24h, 10m <= 7d, 1h <= 31d).
+          schema:
+            type: string
+        - name: aggregation
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [avg, sum, min, max, count]
+        - name: label
+          in: query
+          required: false
+          description: Label filter in key:value format (repeatable).
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        "200":
+          description: Aggregated metric series
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricQueryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /metrics/history:
+    get:
+      operationId: getMetricHistory
+      summary: Query raw metric points over at most 24 hours (ADR-007)
+      tags:
+        - metrics
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: environment_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1500
+        - name: label
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        "200":
+          description: Raw metric history points
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /metrics/names:
+    get:
+      operationId: listMetricNames
+      summary: List discovered metric names in a project
+      tags:
+        - metrics
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: environment_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: prefix
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Metric name catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricNamesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /events:
+    get:
+      operationId: listTelemetryEvents
+      summary: List generic telemetry events (ADR-016)
+      tags:
+        - metrics
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: environment_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: event_type
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [debug, info, warning, error, critical]
+        - name: service_name
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Cursor-paginated generic telemetry events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelemetryEventListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
 components:
   parameters:
     CSRFTokenHeader:
@@ -4008,5 +4319,193 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NotificationHistoryItemResponse"
+        nextCursor:
+          type: string
+
+    MetricDataPoint:
+      type: object
+      required:
+        - timestamp
+        - value
+        - count
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        value:
+          type: number
+          format: double
+        count:
+          type: integer
+          format: int64
+
+    MetricSeriesResponse:
+      type: object
+      required:
+        - name
+        - type
+        - labels
+        - points
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricDataPoint"
+
+    MetricQueryResponse:
+      type: object
+      required:
+        - name
+        - aggregation
+        - step_seconds
+        - from
+        - to
+        - series
+      properties:
+        name:
+          type: string
+        aggregation:
+          type: string
+        step_seconds:
+          type: integer
+          format: int64
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricSeriesResponse"
+
+    MetricHistoryPoint:
+      type: object
+      required:
+        - time
+        - value
+        - type
+        - unit
+        - labels
+      properties:
+        time:
+          type: string
+          format: date-time
+        value:
+          type: number
+          format: double
+        type:
+          type: string
+        unit:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+
+    MetricHistoryResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricHistoryPoint"
+
+    MetricNameItem:
+      type: object
+      required:
+        - name
+        - type
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+
+    MetricNamesResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricNameItem"
+
+    TelemetryEventItem:
+      type: object
+      required:
+        - id
+        - project_id
+        - event_id
+        - schema_version
+        - source
+        - event_type
+        - severity
+        - title
+        - service_name
+        - host_name
+        - trace_id
+        - span_id
+        - occurred_at
+        - received_at
+        - attributes
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        environment_id:
+          type: string
+        event_id:
+          type: string
+        schema_version:
+          type: integer
+        source:
+          type: string
+        event_type:
+          type: string
+        severity:
+          type: string
+        title:
+          type: string
+        service_name:
+          type: string
+        host_name:
+          type: string
+        trace_id:
+          type: string
+        span_id:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
+        attributes:
+          type: object
+          additionalProperties: true
+
+    TelemetryEventListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TelemetryEventItem"
         nextCursor:
           type: string

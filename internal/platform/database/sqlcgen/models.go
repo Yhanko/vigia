@@ -245,6 +245,42 @@ type Membership struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type Metric struct {
+	Time           pgtype.Timestamptz `json:"time"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EnvironmentID  pgtype.UUID        `json:"environment_id"`
+	Name           string             `json:"name"`
+	Value          float64            `json:"value"`
+	Type           string             `json:"type"`
+	Unit           string             `json:"unit"`
+	Labels         []byte             `json:"labels"`
+	SeriesHash     []byte             `json:"series_hash"`
+}
+
+type MetricEventID struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EventID        string             `json:"event_id"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+}
+
+type Metrics1m struct {
+	Bucket         pgtype.Timestamptz `json:"bucket"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EnvironmentID  pgtype.UUID        `json:"environment_id"`
+	Name           string             `json:"name"`
+	Type           string             `json:"type"`
+	Labels         []byte             `json:"labels"`
+	SeriesHash     []byte             `json:"series_hash"`
+	Sum            float64            `json:"sum"`
+	Count          int64              `json:"count"`
+	Min            float64            `json:"min"`
+	Max            float64            `json:"max"`
+}
+
 type Notification struct {
 	ID                pgtype.UUID        `json:"id"`
 	OrganizationID    pgtype.UUID        `json:"organization_id"`
@@ -321,21 +357,28 @@ type Organization struct {
 }
 
 type Plan struct {
-	ID                      string             `json:"id"`
-	Name                    string             `json:"name"`
-	MaxEventsPerMonth       int64              `json:"max_events_per_month"`
-	MaxEventsPerDay         int64              `json:"max_events_per_day"`
-	RateLimitOrgPerMin      int32              `json:"rate_limit_org_per_min"`
-	RateLimitKeyPerMin      int32              `json:"rate_limit_key_per_min"`
-	MaxWhatsappPerMonth     int32              `json:"max_whatsapp_per_month"`
-	MaxProjects             int32              `json:"max_projects"`
-	MaxMembers              int32              `json:"max_members"`
-	MaxAlertRulesPerProject int32              `json:"max_alert_rules_per_project"`
-	MaxNotificationTargets  int32              `json:"max_notification_targets"`
-	MaxArtifactBytes        int64              `json:"max_artifact_bytes"`
-	EventRetentionDays      int32              `json:"event_retention_days"`
-	CreatedAt               pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	ID                         string             `json:"id"`
+	Name                       string             `json:"name"`
+	MaxEventsPerMonth          int64              `json:"max_events_per_month"`
+	MaxEventsPerDay            int64              `json:"max_events_per_day"`
+	RateLimitOrgPerMin         int32              `json:"rate_limit_org_per_min"`
+	RateLimitKeyPerMin         int32              `json:"rate_limit_key_per_min"`
+	MaxWhatsappPerMonth        int32              `json:"max_whatsapp_per_month"`
+	MaxProjects                int32              `json:"max_projects"`
+	MaxMembers                 int32              `json:"max_members"`
+	MaxAlertRulesPerProject    int32              `json:"max_alert_rules_per_project"`
+	MaxNotificationTargets     int32              `json:"max_notification_targets"`
+	MaxArtifactBytes           int64              `json:"max_artifact_bytes"`
+	EventRetentionDays         int32              `json:"event_retention_days"`
+	CreatedAt                  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                  pgtype.Timestamptz `json:"updated_at"`
+	MaxActiveSeries            int32              `json:"max_active_series"`
+	RateLimitMetricsOrgPerMin  int32              `json:"rate_limit_metrics_org_per_min"`
+	RateLimitMetricsKeyPerMin  int32              `json:"rate_limit_metrics_key_per_min"`
+	MaxTelemetryEventsPerMonth int64              `json:"max_telemetry_events_per_month"`
+	MaxTelemetryEventsPerDay   int64              `json:"max_telemetry_events_per_day"`
+	MetricRawRetentionDays     int32              `json:"metric_raw_retention_days"`
+	MetricAggRetentionDays     int32              `json:"metric_agg_retention_days"`
 }
 
 type Project struct {
@@ -477,6 +520,33 @@ type TelegramLinkToken struct {
 	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
 	UsedAt         pgtype.Timestamptz `json:"used_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type TelemetryEvent struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EnvironmentID  pgtype.UUID        `json:"environment_id"`
+	EventID        string             `json:"event_id"`
+	SchemaVersion  int16              `json:"schema_version"`
+	Source         string             `json:"source"`
+	EventType      string             `json:"event_type"`
+	Severity       string             `json:"severity"`
+	Title          string             `json:"title"`
+	ServiceName    string             `json:"service_name"`
+	HostName       string             `json:"host_name"`
+	TraceID        string             `json:"trace_id"`
+	SpanID         string             `json:"span_id"`
+	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
+	Attributes     []byte             `json:"attributes"`
+}
+
+type TelemetryEventID struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	EventID        string             `json:"event_id"`
+	ReceivedAt     pgtype.Timestamptz `json:"received_at"`
 }
 
 type UsageAggregate struct {

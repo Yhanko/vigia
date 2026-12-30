@@ -28,6 +28,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
+	modmetrics "github.com/Yhanko/vigia/internal/modules/metrics"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
@@ -236,6 +237,7 @@ func runAPI() error {
 		issueHandler      *issues.Handler
 		alertHandler      *alerts.Handler
 		notifHandler      *notifications.Handler
+		metricsHandler    *modmetrics.Handler
 		mountIngestion    func(r chi.Router)
 		mountIntegrations func(r chi.Router)
 		apiAuthMW         func(http.Handler) http.Handler
@@ -565,6 +567,23 @@ func runAPI() error {
 			}
 		}
 
+		// Phase 3: Metrics & generic telemetry events (ADR-007, ADR-016).
+		var mountMetricsIngest func(chi.Router)
+		metricsHandler, mountMetricsIngest, err = initMetricsAPI(pool, rdb, riverInsertClient, orgSvc, credSvc, limiter, cfg.TrustedProxies, reg, clk, logger)
+		if err != nil {
+			return err
+		}
+		if mountMetricsIngest != nil {
+			prevMount := mountIngestion
+			mountIngestion = func(r chi.Router) {
+				if prevMount != nil {
+					prevMount(r)
+				}
+				mountMetricsIngest(r)
+			}
+		}
+		apiAuthMW = wrapReadCredentialAuth(apiAuthMW, credSvc, cfg.TrustedProxies)
+
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
 		if err != nil {
 			return err
@@ -619,6 +638,7 @@ func runAPI() error {
 		issues:        issueHandler,
 		alerts:        alertHandler,
 		notifications: notifHandler,
+		metrics:       metricsHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -702,6 +722,7 @@ type compositeAPIServer struct {
 	issues        *issues.Handler
 	alerts        *alerts.Handler
 	notifications *notifications.Handler
+	metrics       *modmetrics.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -1555,6 +1576,9 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			},
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))
+		if err := registerMetricsWorkers(workers, &periodicJobs, pool, logger); err != nil {
+			return err
+		}
 
 		if cfg.RedisAddr != "" {
 			rdb, err = queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
