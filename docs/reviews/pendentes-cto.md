@@ -410,9 +410,9 @@
 
 > O push de `development` foi feito com autorização do CEO. #95, #96 e #87 estão fechados. O CI passou em 7 dos 8 jobs, incluindo `integration`; falhou o `docker`, no scan de imagens. **A promoção para `staging` e `main` espera por #97 e #98.** O Trivy não tinha sido corrido nas últimas revisões, nem pelo Gemini nem pelo CTO.
 
-- [ ] **97. A imagem `vigia-backup` falha o Trivy:** reproduzido com o comando do CI. As falhas estão nos pacotes Alpine da imagem base (22), no `age` (17: Go 1.27.4 e `golang.org/x/crypto` 0.24.0) e em binários que o backup não usa: `gosu` (30), `timescaledb-tune` (5) e `timescaledb-parallel-copy` (5).
+- [x] **97. A imagem `vigia-backup` falha o Trivy:** reproduzido com o comando do CI. As falhas estão nos pacotes Alpine da imagem base (22), no `age` (17: Go 1.27.4 e `golang.org/x/crypto` 0.24.0) e em binários que o backup não usa: `gosu` (30), `timescaledb-tune` (5) e `timescaledb-parallel-copy` (5).
   - Correcção testada pelo CTO, com 0 falhas: Go 1.27.5 com o digest usado no `Dockerfile` principal; compilar o `age` 1.2.1 com `golang.org/x/crypto` 0.55.0; `apk upgrade --no-cache`; e apagar os três binários.
-  - Não usar o `.trivyignore`: há correcção para todas.
-- [ ] **98. A imagem `vigia-web` nunca é analisada e tem 78 falhas HIGH/CRITICAL com correcção, 3 delas críticas:** a base `nginxinc/nginx-unprivileged:1.27-alpine` é antiga. As duas imagens base do `web/Dockerfile` também não estão fixadas por digest.
+  - Não usar o `.trivyignore`: há correcção para todas. *(corrigido em `2e6ebf8`; Trivy `vigia-backup`: `79 → 0` HIGH/CRITICAL sem alterar `.trivyignore`; `TestAutomaticEncryptedBackup` verde)*
+- [x] **98. A imagem `vigia-web` nunca é analisada e tem 78 falhas HIGH/CRITICAL com correcção, 3 delas críticas:** a base `nginxinc/nginx-unprivileged:1.27-alpine` é antiga. As duas imagens base do `web/Dockerfile` também não estão fixadas por digest.
   - Passar para uma versão suportada do nginx, fixar as duas imagens por digest e actualizar os pacotes Alpine.
-  - Acrescentar `vigia-web` ao scan e ao SBOM do CI.
+  - Acrescentar `vigia-web` ao scan e ao SBOM do CI. *(corrigido em `1f7a7b6`; `node:24-alpine` e `nginxinc/nginx-unprivileged:1.31-alpine-slim` fixadas por digest + `apk upgrade --no-cache` + `USER 101:101`, e `vigia-web:ci` incluída no scan Trivy e SBOM em `.github/workflows/ci.yml`; Trivy `vigia-web`: `78 → 0` HIGH/CRITICAL sem alterar `.trivyignore`)*
