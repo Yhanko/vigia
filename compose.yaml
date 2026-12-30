@@ -72,6 +72,42 @@ services:
           cpus: "0.5"
           memory: 128M
 
+  # ─── Encryption key rotation (docs/runbooks/compromisso-de-credencial.md) ─────
+  # Only by hand: docker compose --profile maintenance run --rm rewrap-keys
+  rewrap-keys:
+    <<: *hardening
+    image: vigia-api:${VIGIA_VERSION:-dev}
+    command: ["db", "rewrap-keys"]
+    profiles: ["maintenance"]
+    restart: "no"
+    read_only: true
+    user: "65532:65532"
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: info
+      GOMEMLIMIT: 200MiB
+      DATABASE_URL: postgresql://vigia@db:5432/vigia?sslmode=disable
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+    secrets:
+      - postgres_password
+      - encryption_key
+    volumes:
+      - artifacts:/var/lib/vigia/artifacts
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          pids: 64
+          cpus: "0.5"
+          memory: 256M
+
   # ─── API (backend Go) ──────────────────────────────────────────────────────────
   api:
     <<: *hardening

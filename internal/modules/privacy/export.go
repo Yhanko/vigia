@@ -183,11 +183,12 @@ func (w *partWriter) flush() error {
 	if err := w.gz.Close(); err != nil {
 		return err
 	}
-	enc, err := w.svc.cipher.Encrypt(partScope(w.tenant, w.id, w.parts), w.buf.Bytes())
+	key, scope := ExportPart(w.tenant.String(), w.id.String(), w.parts)
+	enc, err := w.svc.cipher.Encrypt(scope, w.buf.Bytes())
 	if err != nil {
 		return fmt.Errorf("encrypt part: %w", err)
 	}
-	if err := w.svc.store.Put(w.ctx, partKey(w.tenant, w.id, w.parts), enc); err != nil {
+	if err := w.svc.store.Put(w.ctx, key, enc); err != nil {
 		return fmt.Errorf("store part: %w", err)
 	}
 	w.parts++

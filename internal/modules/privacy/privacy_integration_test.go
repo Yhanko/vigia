@@ -333,7 +333,8 @@ func testExport(t *testing.T, e *env, a, b tenantFixture) {
 			t.Errorf("%s records = %d, want %d", kind, got[kind], want)
 		}
 	}
-	raw, err := e.store.Get(e.ctx, partKey(a.tenant, dl.id, 0))
+	key, _ := ExportPart(a.tenant.String(), dl.id.String(), 0)
+	raw, err := e.store.Get(e.ctx, key)
 	if err != nil || bytes.HasPrefix(raw, []byte{0x1f, 0x8b}) {
 		t.Errorf("the stored part must be encrypted (%v)", err)
 	}

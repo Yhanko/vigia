@@ -185,13 +185,7 @@ func (s *Service) StoreChunk(ctx context.Context, tenantID database.TenantID, ex
 
 	objKey := fmt.Sprintf("org/%s/chunks/%s", tenantID.String(), actualSHA1)
 	if !alreadyExists {
-		enc, encErr := s.cipher.Encrypt(crypto.Scope{
-			OwnerType: "org",
-			OwnerID:   tenantID.String(),
-			Table:     "artifact_chunks",
-			Column:    "blob",
-			RecordID:  scopeRecordUUID(actualSHA1),
-		}, raw)
+		enc, encErr := s.cipher.Encrypt(ChunkScope(tenantID.String(), actualSHA1), raw)
 		if encErr != nil {
 			return "", fmt.Errorf("encrypt chunk: %w", encErr)
 		}
@@ -396,13 +390,7 @@ func (s *Service) ProcessAssembleBundle(ctx context.Context, args AssembleBundle
 			markStatus("error", "missing chunk blob", 0, 0)
 			return gErr
 		}
-		plain, dErr := s.cipher.Decrypt(crypto.Scope{
-			OwnerType: "org",
-			OwnerID:   tid.String(),
-			Table:     "artifact_chunks",
-			Column:    "blob",
-			RecordID:  scopeRecordUUID(sha1Hex),
-		}, enc)
+		plain, dErr := s.cipher.Decrypt(ChunkScope(tid.String(), sha1Hex), enc)
 		if dErr != nil {
 			markStatus("error", "decrypt chunk failed", 0, 0)
 			return dErr
@@ -482,13 +470,7 @@ func (s *Service) UploadBundleDirect(ctx context.Context, tenantID database.Tena
 		shaHex := hex.EncodeToString(sum256[:])
 		objKey := fmt.Sprintf("org/%s/%s", tenantID.String(), shaHex)
 
-		enc, eErr := s.cipher.Encrypt(crypto.Scope{
-			OwnerType: "org",
-			OwnerID:   tenantID.String(),
-			Table:     "sourcemap_artifacts",
-			Column:    "blob",
-			RecordID:  scopeRecordUUID(shaHex),
-		}, m.Content)
+		enc, eErr := s.cipher.Encrypt(ArtifactScope(tenantID.String(), shaHex), m.Content)
 		if eErr != nil {
 			return 0, 0, fmt.Errorf("encrypt sourcemap: %w", eErr)
 		}
@@ -781,13 +763,7 @@ func (s *Service) loadSourceMap(
 	if err != nil {
 		return nil, false
 	}
-	plain, err := s.cipher.Decrypt(crypto.Scope{
-		OwnerType: "org",
-		OwnerID:   tid.String(),
-		Table:     "sourcemap_artifacts",
-		Column:    "blob",
-		RecordID:  scopeRecordUUID(art.Sha256),
-	}, enc)
+	plain, err := s.cipher.Decrypt(ArtifactScope(tid.String(), art.Sha256), enc)
 	if err != nil {
 		return nil, false
 	}
@@ -853,6 +829,16 @@ func newPgUUID() pgtype.UUID {
 
 // scopeRecordUUID derives a deterministic valid UUIDv5 from a content hash so
 // ADR-015 crypto.Scope.RecordID always satisfies strict UUID validation.
+// ChunkScope is what the encryption of an uploaded chunk is bound to.
+func ChunkScope(orgID, sha1 string) crypto.Scope {
+	return crypto.Scope{OwnerType: crypto.OwnerTypeOrg, OwnerID: orgID, Table: "artifact_chunks", Column: "blob", RecordID: scopeRecordUUID(sha1)}
+}
+
+// ArtifactScope is what the encryption of a source map is bound to.
+func ArtifactScope(orgID, sha256 string) crypto.Scope {
+	return crypto.Scope{OwnerType: crypto.OwnerTypeOrg, OwnerID: orgID, Table: "sourcemap_artifacts", Column: "blob", RecordID: scopeRecordUUID(sha256)}
+}
+
 func scopeRecordUUID(hashHex string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(hashHex)).String()
 }

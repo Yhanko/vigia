@@ -71,6 +71,12 @@ services:
       APP_ENV: ${APP_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
 
+  rewrap-keys:
+    image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
   api:
     image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
     ports: !reset []

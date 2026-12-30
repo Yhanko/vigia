@@ -285,11 +285,12 @@ func (s *Service) OpenExport(ctx context.Context, tenant database.TenantID, acto
 // member and a sequence of members is itself a valid gzip file.
 func (d *Download) WriteTo(ctx context.Context, w io.Writer) error {
 	for n := range d.parts {
-		enc, err := d.svc.store.Get(ctx, partKey(d.tenant, d.id, n))
+		key, scope := ExportPart(d.tenant.String(), d.id.String(), n)
+		enc, err := d.svc.store.Get(ctx, key)
 		if err != nil {
 			return fmt.Errorf("read export part: %w", err)
 		}
-		plain, err := d.svc.cipher.Decrypt(partScope(d.tenant, d.id, n), enc)
+		plain, err := d.svc.cipher.Decrypt(scope, enc)
 		if err != nil {
 			return fmt.Errorf("decrypt export part: %w", err)
 		}
@@ -368,17 +369,15 @@ func subjectScope(t database.TenantID, id pgtype.UUID) crypto.Scope {
 	return crypto.Scope{OwnerType: crypto.OwnerTypeOrg, OwnerID: t.String(), Table: "data_requests", Column: "subject_encrypted", RecordID: id.String()}
 }
 
-// The part number is authenticated too, so parts cannot be swapped.
-func partScope(t database.TenantID, id pgtype.UUID, n int) crypto.Scope {
-	return crypto.Scope{OwnerType: crypto.OwnerTypeOrg, OwnerID: t.String(), Table: "data_requests", Column: fmt.Sprintf("export_part_%d", n), RecordID: id.String()}
+// ExportPart is where a part of an export is stored and what its encryption is
+// bound to. The part number is authenticated too, so parts cannot be swapped.
+func ExportPart(orgID, requestID string, n int) (string, crypto.Scope) {
+	return fmt.Sprintf("org/%s/exports/%s/%06d", orgID, requestID, n),
+		crypto.Scope{OwnerType: crypto.OwnerTypeOrg, OwnerID: orgID, Table: "data_requests", Column: fmt.Sprintf("export_part_%d", n), RecordID: requestID}
 }
 
 func exportPrefix(t database.TenantID, id pgtype.UUID) string {
 	return fmt.Sprintf("org/%s/exports/%s/", t.String(), id.String())
-}
-
-func partKey(t database.TenantID, id pgtype.UUID, n int) string {
-	return fmt.Sprintf("%s%06d", exportPrefix(t, id), n)
 }
 
 func parseUUID(s string) (pgtype.UUID, error) {

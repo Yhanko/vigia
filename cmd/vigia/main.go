@@ -71,6 +71,7 @@ Commands:
   evaluator                      Start the metric alert rule evaluator (ADR-011 / Phase 4)
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
+  db rewrap-keys                 Move all encrypted data to the first key of ENCRYPTION_KEY_FILE
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
   version                        Print binary version`
 
@@ -101,9 +102,12 @@ func main() {
 		}
 		err = runMigrate(action)
 	case "db":
-		if len(os.Args) >= 3 && os.Args[2] == "ensure-roles" {
+		switch {
+		case len(os.Args) >= 3 && os.Args[2] == "ensure-roles":
 			err = runEnsureRoles()
-		} else {
+		case len(os.Args) >= 3 && os.Args[2] == "rewrap-keys":
+			err = runRewrapKeys()
+		default:
 			fmt.Fprintln(os.Stderr, usage)
 			os.Exit(2)
 		}
