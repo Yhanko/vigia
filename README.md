@@ -888,7 +888,9 @@ Prefixo `/api/v1`. JSON, timestamps UTC ISO-8601, IDs opacos, OpenAPI gerado e v
 
 **Credentials:** `GET|POST /projects/:id/credentials` · `POST /credentials/:id/rotate` · `POST /credentials/:id/revoke`
 
-**Ingestão:** `POST /ingest/metrics` · `/ingest/events` (fase 3) · `/ingest/logs` e `/ingest/otel` (fase 9)
+**Ingestão:** `POST /ingest/metrics` · `/ingest/events` (fase 3) · `/ingest/logs`, `/ingest/otel/v1/logs` e `/ingest/otel/v1/traces` (fase 9, ADR-006)
+
+**Logs e traces (leitura, fase 9, ADR-022):** `GET /organizations/:id/projects/:projectId/logs` · `…/traces` · `…/service-map` · `GET /organizations/:id/traces/:traceId`
 
 **Ingestão compatível com SDKs Sentry (fora de `/api/v1`, contrato dos SDKs; fase 2, ADR-017):** `POST`/`OPTIONS /api/{public_id}/envelope/` · `POST`/`OPTIONS /api/{public_id}/store/` (com e sem barra final; auth `X-Sentry-Auth`, `Authorization: Sentry`, `?sentry_key=` ou `dsn` do envelope; `429` + `X-Sentry-Rate-Limits` + `Retry-After`) · Source maps (`sentry-cli`): `GET`/`POST /api/0/organizations/{orgId}/chunk-upload/` e `POST /api/0/organizations/{orgId}/artifactbundle/assemble/`
 
@@ -1751,6 +1753,7 @@ TRUSTED_PROXIES=                                # CIDRs do reverse proxy em stag
 API_MAX_BODY_BYTES=262144
 INGEST_MAX_PAYLOAD_BYTES=1048576
 INGEST_MAX_BATCH_ITEMS=500
+OTLP_MAX_BATCH_ITEMS=2000                       # logs ou spans por pedido OTLP (ADR-006)
 QUERY_MAX_RANGE_DAYS=31
 
 # Selecção de adaptadores (ADR-020; cada adaptador valida a sua própria config via LoadConfig).

@@ -35,6 +35,7 @@ ORDER BY pg_total_relation_size(oid) DESC LIMIT 15;
 
 | Causa | Acção |
 |---|---|
+| `logs` ou `spans` com chunks além de 8 dias | o job `telemetry.retention` não corre: ver o `worker` e [timescale-degradado.md](timescale-degradado.md) |
 | `issue_events` com chunks além de 30 dias | a retenção não corre: [timescale-degradado.md](timescale-degradado.md) |
 | uma organização domina o volume | [abuso-de-ingestao.md](abuso-de-ingestao.md) |
 | `river_job` enorme | [backlog-da-fila.md](backlog-da-fila.md) |

@@ -24,7 +24,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 }
 ```
 
-*(Excepção contratual: os endpoints compatíveis Sentry `/api/{public_id}/envelope/` e `/store/` usam `{"detail": "..."}` conforme contrato dos SDKs Sentry — ADR-017.)*
+*(Excepção contratual: os endpoints compatíveis Sentry `/api/{public_id}/envelope/` e `/store/` usam `{"detail": "..."}` conforme contrato dos SDKs Sentry — ADR-017; as rotas `/api/v1/ingest/otel/*` respondem com um `google.rpc.Status` em protobuf ou JSON, como manda o OTLP — ADR-006.)*
 
 ---
 
@@ -72,6 +72,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `RATE_LIMIT_EXCEEDED` | `429` | Rate limit atingido; inclui headers `RateLimit-*` e `Retry-After` |
 | `QUOTA_EXCEEDED` | `429` | Quota do plano atingida (eventos/dia, projectos, membros, regras de alerta por projecto, destinos de notificação, mensagens WhatsApp/mês) |
 | `SSRF_BLOCKED` | `400` | URL de destino bloqueada pelas defesas SSRF (IP privado, loopback, metadata, esquema inválido) |
+| `QUERY_TOO_EXPENSIVE` | `422` | Pesquisa de logs ou traces interrompida ao fim de 3 s (ADR-022 §3.4): reduzir o intervalo ou acrescentar filtros |
 | `WEBHOOK_VERIFICATION_FAILED` | `422` | Destino falhou o desafio Challenge-Echo |
 
 ### 2.5 Erros de Servidor e Disponibilidade (`500`, `502`, `503`)

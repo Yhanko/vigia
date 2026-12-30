@@ -40,7 +40,8 @@ O Vigia **não foi concebido** para armazenar dados financeiros, de saúde ou cr
 ### 2.3 Documentos de identificação e PII sensível
 - Números de Bilhete de Identidade (BI de Angola: padrão `^\d{9}[A-Z]{2}\d{3}$`), NIF, passaporte, número de carta de condução ou segurança social em campos correspondentes (`bi`, `nif`, `passport`, `ssn`, `tax_id`, `national_id`, `document_number`).
 - **Request bodies (`request.data`) e cookies:** descartados **por defeito** na ingestão Sentry e de telemetria (§7.8, §17.3), salvo opt-in explícito e auditado ao nível do projecto.
-- **Endereços IP de utilizadores finais:** descartados por defeito nos `issue_events`, salvo opt-in explícito do projecto.
+- **Endereços IP de utilizadores finais:** descartados por defeito nos `issue_events`, salvo opt-in explícito do projecto. Nos atributos de logs e spans (`client.address`, `http.client_ip`, …) ficam reduzidos ao prefixo de rede.
+- **Logs e spans (Fase 9):** classe **Confidencial**, guardados 7 dias. O texto livre passa pela mesma redacção, que não reconhece tudo: a documentação pública avisa o cliente.
 - **Query strings em URLs:** valores de parâmetros sensíveis substituídos por `[Filtered]`.
 
 ---
