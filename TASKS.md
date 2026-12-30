@@ -511,26 +511,26 @@
 
 > ⚠ §17: retenção, privacidade e quotas de métricas definidas **antes** de abrir esta ingestão (ADR-007, ADR-009). Reutiliza fila, worker, redaction e quotas da Fase 2.
 
-- [ ] Hypertables `metrics` (partição por `time`, tipos V1 `gauge` e `counter` delta) e `metrics_1m` (hypertable normal com RLS, chunks privados em `vigia_metric_chunks`, sem continuous aggregate nem columnstore — ADR-007, CTO #86), actualizada pelo worker via `INSERT ... ON CONFLICT DO UPDATE` (`sum`, `count`, `min`, `max`; `avg` calculada na leitura) na mesma transacção e deduplicação dos pontos brutos + retenção (`drop_chunks` 30 d / 90 d) + TOAST `lz4` (§8.3)
-- [ ] Armazenamento de `events` conforme ADR-016 (§7.1)
-- [ ] Camada de acesso à telemetria abstraída (interface `TelemetryStore`) para permitir ClickHouse no futuro (§8.5)
-- [ ] Quotas de métricas: séries activas, eventos/minuto, payload/batch/profundidade/descomprimido, política de cardinalidade (ponto com label proibido **rejeitado** com erro claro, CTO #86) (§7.1, §17.1)
-- [ ] Rate limit por key, por tenant e por IP na ingestão de telemetria (§7.1)
-- [ ] `ingestion`: `POST /api/v1/ingest/metrics` e `/events` com `vg_ing_` key, envelope comum (`event_id`, `schema_version`, `received_at`, `source`) (§8.4), dedup, `202 Accepted`, backpressure `429`/`503` + `Retry-After` (§7.1)
-- [ ] Escrita em lote (`COPY` / multi-row + upsert pré-agregado em `metrics_1m`) no worker (§13.4)
-- [ ] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo (`≤ 31 d`), `step` mínimo (`1m` ≤ 24 h, `10m` ≤ 7 d, `1h` ≤ 31 d), máximo 50 séries e 1 500 pontos/série, `statement_timeout` 3 s (§9.2, ADR-007)
-- [ ] Cache de leitura Redis com prefixo de tenant e TTL curto (§13.7)
-- [ ] Métricas de host/aplicação/BD/infra da §7.4: exemplos de envio (script/exporter) (§7.4, §24.2 #7)
-- [ ] Load test base + comportamento sob sobrecarga + validação da retenção (§15.4, §20.1)
-- [ ] E2E: ingerir métricas (§15.2 #5)
+- [x] Hypertables `metrics` (partição por `time`, tipos V1 `gauge` e `counter` delta) e `metrics_1m` (hypertable normal com RLS, chunks privados em `vigia_metric_chunks`, sem continuous aggregate nem columnstore — ADR-007, CTO #86), actualizada pelo worker via `INSERT ... ON CONFLICT DO UPDATE` (`sum`, `count`, `min`, `max`; `avg` calculada na leitura) na mesma transacção e deduplicação dos pontos brutos + retenção (`drop_chunks` 30 d / 90 d) + TOAST `lz4` (§8.3)
+- [x] Armazenamento de `events` conforme ADR-016 (§7.1)
+- [x] Camada de acesso à telemetria abstraída (interface `TelemetryStore`) para permitir ClickHouse no futuro (§8.5)
+- [x] Quotas de métricas: séries activas, eventos/minuto, payload/batch/profundidade/descomprimido, política de cardinalidade (ponto com label proibido **rejeitado** com erro claro, CTO #86) (§7.1, §17.1)
+- [x] Rate limit por key, por tenant e por IP na ingestão de telemetria (§7.1)
+- [x] `ingestion`: `POST /api/v1/ingest/metrics` e `/events` com `vg_ing_` key, envelope comum (`event_id`, `schema_version`, `received_at`, `source`) (§8.4), dedup, `202 Accepted`, backpressure `429`/`503` + `Retry-After` (§7.1)
+- [x] Escrita em lote (`COPY` / multi-row + upsert pré-agregado em `metrics_1m`) no worker (§13.4)
+- [x] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo (`≤ 31 d`), `step` mínimo (`1m` ≤ 24 h, `10m` ≤ 7 d, `1h` ≤ 31 d), máximo 50 séries e 1 500 pontos/série, `statement_timeout` 3 s (§9.2, ADR-007)
+- [x] Cache de leitura Redis com prefixo de tenant e TTL curto (§13.7)
+- [x] Métricas de host/aplicação/BD/infra da §7.4: exemplos de envio (script/exporter) (§7.4, §24.2 #7)
+- [x] Load test base + comportamento sob sobrecarga + validação da retenção (§15.4, §20.1)
+- [x] E2E: ingerir métricas (§15.2 #5)
 - **🔒 Blindagem de Segurança (Fase 3):**
-  - [ ] Gzip-bomb, profundidade de JSON e itens por batch + testes negativos
-  - [ ] Anti-explosão de cardinalidade (rejeitar `user_id`, `email`, `request_id`, UUIDs arbitrários; limite de séries activas por tenant)
-  - [ ] Validação de `occurredAt` (futuro > 5 min ou fora da janela → rejeitar) + `received_at`
-  - [ ] Redacção antes de enfileirar/persistir + testes de regressão com segredos/PII sintéticos; tenant derivado só da `vg_ing_` key
-  - [ ] Anti-DoS nas queries de leitura (intervalo máximo, `step` mínimo, limites, `statement_timeout`, nomes validados)
-  - [ ] Defesa contra *queue poisoning* e fuzzing dos parsers (`go test -fuzz`)
-  - [ ] Isolamento de *noisy neighbors*: quotas e limites por tenant, nenhum tenant consegue degradar a ingestão dos outros (§11.3)
+  - [x] Gzip-bomb, profundidade de JSON e itens por batch + testes negativos
+  - [x] Anti-explosão de cardinalidade (rejeitar `user_id`, `email`, `request_id`, UUIDs arbitrários; limite de séries activas por tenant)
+  - [x] Validação de `occurredAt` (futuro > 5 min ou fora da janela → rejeitar) + `received_at`
+  - [x] Redacção antes de enfileirar/persistir + testes de regressão com segredos/PII sintéticos; tenant derivado só da `vg_ing_` key
+  - [x] Anti-DoS nas queries de leitura (intervalo máximo, `step` mínimo, limites, `statement_timeout`, nomes validados)
+  - [x] Defesa contra *queue poisoning* e fuzzing dos parsers (`go test -fuzz`)
+  - [x] Isolamento de *noisy neighbors*: quotas e limites por tenant, nenhum tenant consegue degradar a ingestão dos outros (§11.3)
 
 ---
 
