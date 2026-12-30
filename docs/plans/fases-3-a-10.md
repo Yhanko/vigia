@@ -1,20 +1,20 @@
 # Plano de execução das Fases 3 a 10 em paralelo
 
-> Decisão do CEO (2026-12-30): o Gemini faz as Fases 3, 4, 5 e 6 de seguida; outro Claude (Dev B) faz as Fases 7, 8, 9 e 10 ao mesmo tempo. No fim, o CTO e o Dev B revêem tudo e corrigem o que não estiver bem feito.
+> Decisão do CEO (2026-12-30): o Gemini faz as Fases 3, 4, 5 e 6 de seguida; outro Claude (Dev B) faz as Fases 7, 8 e 9 e o CTO faz a Fase 10, ao mesmo tempo. No fim, o CTO e o Dev B revêem tudo e corrigem o que não estiver bem feito.
 > As tarefas são as do [TASKS.md](../../TASKS.md). Este ficheiro diz quem faz o quê, por que ordem e como não chocar. O go-live e o acesso de clientes continuam bloqueados.
 
 ## 1. Quem trabalha onde
 
-| | Gemini | Dev B (outro Claude) |
-|---|---|---|
-| Fases | 3 → 4 → 5 → 6 | 7, 8, 9, 10 (ordem na §4) |
-| Pasta | `vigia/` | `../vigia-dev-b/` (git worktree) |
-| Branch local | `development` | `dev-b` (criada a partir de `development`, **nunca publicada**) |
-| Migrations | `00022` a `00099` | `00100` em diante |
-| ADRs novos | `023` a `029` | `006`, `022` e `030` em diante |
-| Portas do Compose | as normais | `API_PORT=18080 WEB_PORT=13000 MAILPIT_UI_PORT=18025` e `COMPOSE_PROJECT_NAME=vigia-dev-b` |
+| | Gemini | Dev B (outro Claude) | CTO (Claude) |
+|---|---|---|---|
+| Fases | 3 → 4 → 5 → 6 | 7, 8, 9 (ordem na §4) | 10 |
+| Pasta | `vigia/` | `../vigia-dev-b/` (git worktree) | `../vigia-fase-10/` (git worktree) |
+| Branch local | `development` | `dev-b` (criada a partir de `development`, **nunca publicada**) | `phase-10` (local) |
+| Migrations | `00022` a `00099` | `00100` a `00199` | `00200` em diante |
+| ADRs novos | `023` a `029` | `006`, `022` e `030` a `039` | `040` em diante |
+| Portas do Compose | as normais | `API_PORT=18080 WEB_PORT=13000 MAILPIT_UI_PORT=18025` e `COMPOSE_PROJECT_NAME=vigia-dev-b` | `API_PORT=28080 WEB_PORT=23000 MAILPIT_UI_PORT=28025` e `COMPOSE_PROJECT_NAME=vigia-fase-10` |
 
-Ninguém faz `git push`. A publicação, a junção de `dev-b` em `development` e a renumeração das migrations são do CTO.
+Ninguém faz `git push`. A publicação, a junção de `dev-b` e `phase-10` em `development` e a renumeração das migrations são do CTO.
 
 ## 2. Regras para não chocar
 
@@ -56,10 +56,9 @@ InMaintenance(ctx context.Context, tx pgx.Tx, scope Scope, at time.Time) (bool, 
 3. **Fase 7, backend**, assim que o PASSO 0 estiver em `development`: monitores só pelo `ssrf`, na fila `checks` do `fetcher`. O módulo `monitors` define do seu lado a interface do contrato da §3 e usa um duplo nos testes até a Fase 4 chegar. Dashboards: persistência com configuração versionada.
 4. **Fase 9**, depois de os ADR-006 e ADR-022 estarem aceites.
 5. **Fase 7, UI:** o que já tiver API primeiro. Métricas, alertas de métricas, incidentes e silences depois de juntar as Fases 3 e 4 do Gemini.
-6. **Fase 10:**
-   - fazer: SSO com OIDC e SAML (ADR próprio primeiro, com bibliotecas mantidas, nunca validação de assinaturas XML escrita à mão), integrações nativas Slack e Teams pelo modelo de adaptadores do ADR-020, host agent em Go sobre a API de métricas;
-   - **não implementar, só documentar o critério de decisão:** ClickHouse, SDK Node, session replay e profiling, push FCM/APNs. O TASKS.md condiciona-os a medições, a procura ou a apps nativas que não existem.
-7. **Fase 8, parte final**, só com as Fases 3 a 7 juntas: revisão integral do isolamento de tenants, quotas dos recursos novos, DAST local, load test e checklist §22.
+6. **Fase 8, parte final**, só com as Fases 3 a 7 juntas: revisão integral do isolamento de tenants, quotas dos recursos novos, DAST local, load test e checklist §22.
+
+**A Fase 10 é do CTO:** SSO (ADR-040), Slack e Teams (ADR-041), agente de host (ADR-042) e critérios dos itens condicionais (ADR-043).
 
 O que depender de VPS, de contas externas ou de parecer jurídico fica `[~]` com nota do que falta. Nunca `[x]`.
 
@@ -74,7 +73,8 @@ O que depender de VPS, de contas externas ou de parecer jurídico fica `[~]` com
 
 ## 6. Fim: junção e revisão
 
-1. O CTO junta `dev-b` em `development`, renumera as migrations do Dev B para seguirem as do Gemini e corre tudo de novo.
-2. **Revisão cruzada:** o Dev B revê as Fases 3 a 6; o CTO revê as Fases 7 a 10 e faz a revisão de segurança dedicada da Fase 6. Ninguém aprova o próprio trabalho.
+1. Só depois de o Gemini e o Dev B terminarem, o CTO junta `dev-b` e `phase-10` em `development`, renumera as migrations para uma sequência única e corre tudo de novo.
+2. **Revisão cruzada:** o Dev B revê as Fases 3 a 6 e a 10; o CTO revê as Fases 7 a 9 e faz a revisão de segurança dedicada da Fase 6. Ninguém aprova o próprio trabalho.
 3. As falhas entram em `docs/reviews/pendentes-cto.md`. Cada revisor corrige as que encontrou, com teste de regressão, e o outro confirma.
 4. CI verde em `development`, depois `staging` e `main`, por fast-forward e só pelo CTO.
+5. **Limpeza, só com as três branches verdes:** cada um confirma que a sua pasta não tem trabalho por gravar e que a branch está contida em `development`, e só então a apaga com `git worktree remove` e `git branch -d` (nunca `-D` nem `--force`). O Dev B apaga `dev-b`, o CTO apaga `phase-10`. O Gemini trabalha directamente em `development`, que **não se apaga**.

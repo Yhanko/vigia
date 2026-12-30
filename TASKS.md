@@ -18,7 +18,7 @@
 
 ## 🚦 Fase activa e porta de fase
 
-> **FASES ACTIVAS (só em `development`, desde 2026-12-30): 3, 4, 5 e 6 — Gemini, por esta ordem · 7, 8, 9 e 10 — Dev B (outro Claude), em paralelo.** Ordem, divisão e regras em [docs/plans/fases-3-a-10.md](./docs/plans/fases-3-a-10.md).
+> **FASES ACTIVAS (só em `development`, desde 2026-12-30): 3, 4, 5 e 6 — Gemini, por esta ordem · 7, 8 e 9 — Dev B (outro Claude) · 10 — CTO, em paralelo.** Ordem, divisão e regras em [docs/plans/fases-3-a-10.md](./docs/plans/fases-3-a-10.md).
 > A Fase 2 continua por fechar: **go-live e acesso de clientes bloqueados** até fecharem as tarefas abertas da 2.9.
 > *(só o CTO, com autorização do CEO, muda esta linha)*
 
@@ -117,7 +117,7 @@
 | 2026-11-27 | **Fase 1 fecha sem branch protection em `staging`/`main`**, por decisão do CEO (risco aceite). Até ser activada: só o CTO promove para `staging`/`main`, sempre por fast-forward de um commit com os 5 jobs verdes em `development`, nunca com force-push; o Gemini nunca faz push para esses branches. **Prazo: activar antes do go-live (2.9)**, que passa a ser condição do go-live | Decisão do CEO; o risco (push acidental ou reescrita de histórico em `main`) é mitigado pelo processo enquanto não há clientes em produção |
 | 2026-11-27 | **ADRs da Fase 2 aceites:** ADR-003 (TimescaleDB no PostgreSQL existente; `issue_events` em hypertable com RLS; ClickHouse só pelos sinais de revisão), ADR-004 (**River** em vez de Asynq: fila em PostgreSQL com jobs na mesma transacção, que substituem a `notification_outbox` e o `vigia scheduler`), ADR-009 (limites do plano único do beta, contagem e retenções) e ADR-017 (subconjunto do protocolo Sentry, limites, agrupamento `v1` e matriz de SDKs) | Redis com 256 MB e `noeviction` não serve de fila durável; atomicidade entre issue e notificação; um só sistema durável para backup e restore |
 | 2026-12-30 | **O CEO autorizou a publicação e a abertura antecipada da Fase 3.** (1) Depois de o CTO confirmar #95 e #96: push de `development`, #87 e promoção para `staging` e `main` com o workflow `ci` verde; a promoção continua a ser feita só pelo CTO. (2) Depois dessa promoção, a Fase 3 abre **só em `development`**, com a Fase 2 ainda por fechar. **O go-live e o acesso de clientes continuam bloqueados** até fecharem as tarefas abertas da 2.9, incluindo o VPS, o #53 e o parecer jurídico | Excepção à regra da porta de fase, decidida pelo CEO: o go-live depende de terceiros e o desenvolvimento ficaria parado |
-| 2026-12-30 | **Fases 3 a 10 em paralelo, por ordem do CEO:** Gemini nas Fases 3, 4, 5 e 6; outro Claude (Dev B) nas 7, 8, 9 e 10; revisão e correcção no fim, pelo CTO e pelo Dev B. O CTO fixou a divisão no plano `docs/plans/fases-3-a-10.md`: worktree e branch local próprios, `ssrf` e `vigia fetcher` antes de tudo, e itens condicionais da Fase 10 (ClickHouse, SDK Node, replay, FCM/APNs) só com critério documentado | Acelerar o desenvolvimento enquanto o go-live depende de terceiros |
+| 2026-12-30 | **Fases 3 a 10 em paralelo, por ordem do CEO:** Gemini nas Fases 3, 4, 5 e 6; outro Claude (Dev B) nas 7, 8 e 9; CTO na 10 (alterado pelo CEO no mesmo dia); revisão e correcção no fim, pelo CTO e pelo Dev B. O CTO fixou a divisão no plano `docs/plans/fases-3-a-10.md`: worktree e branch local próprios, `ssrf` e `vigia fetcher` antes de tudo, e itens condicionais da Fase 10 (ClickHouse, SDK Node, replay, FCM/APNs) só com critério documentado | Acelerar o desenvolvimento enquanto o go-live depende de terceiros |
 | 2026-12-30 | **ADR-011 e ADR-012 aceites:** SSE com ticket de uso único e retoma por Redis Streams; pedidos a destinos de clientes só pelo `ssrf`, num processo próprio (`vigia fetcher`), porque o `worker` não tem saída para a internet em produção; `db_readonly` sem SQL escrito pelo cliente | Desbloquear as Fases 4 a 7 sem abrir o `worker` à internet |
 
 ---
@@ -136,7 +136,7 @@
 | 7 | Uptime e dashboards | `[~]` aberta — Dev B | Falha/recuperação provadas; SSRF coberto |
 | 8 | Hardening e escala | `[~]` aberta — Dev B | Checklist de produção (§22) aprovado; riscos residuais aceites por escrito |
 | 9 | Logs e traces (pós-V1) | `[~]` aberta — Dev B | Só se houver necessidade real |
-| 10 | Expansão (pós-V1) | `[~]` aberta — Dev B | Orientada por uso |
+| 10 | Expansão (pós-V1) | `[~]` aberta — CTO | Orientada por uso |
 
 **A V1 = fases 0–8 (§3).** As fases executam-se pela ordem da tabela; não implementar módulos em paralelo (§20.1), salvo a excepção do CEO de 2026-12-30 para as Fases 3 a 10.
 
