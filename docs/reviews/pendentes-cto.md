@@ -351,11 +351,11 @@
 > **Verificação do CTO:** tudo verde. Raiz e `sdks/go` com `-race` (SDK também em Go 1.24), testes com a tag `integration` (sem `-race`), `golangci-lint`, `govulncheck`, `gitleaks` nos 12 commits, `web/` (formato, lint, type-check, testes, audit) e build da imagem `vigia-web`. Não corridos: `docker compose up` completo e o `deploy.yml` no GitHub.
 
 - [x] **88. O SDK termina a aplicação do cliente (grave):** em `sdks/go/redact.go`, `sanitizeURLString` chama `scrubText` quando `url.Parse` falha, e `scrubText` volta a chamar `sanitizeURLString` com o mesmo texto. A recursão não acaba: `fatal error: stack overflow`, que o `recover` não apanha. Reproduzido com `postgres://user:p#ss@db:5432/x` e com `http://example.com/%zz?x=1`. Se uma mensagem capturada incluir um URL enviado por um utilizador, qualquer pessoa pode derrubar a aplicação. O caso `http` já existia antes destes commits e escapou à primeira revisão do CTO; o #83 alargou-o aos URLs de BD. Quando o URL não é válido, substituir sem voltar a chamar `scrubText`. Acrescentar um teste de fuzzing (`FuzzScrubText`) no SDK e no servidor. *(corrigido em `sdks/go/redact.go` e `ci.yml`; provado em `TestInvalidURLNoStackOverflow_CTO88` e `FuzzScrubText` no SDK e no servidor)*
-- [x] **89. Passwords que ainda passam, no servidor e no SDK:**
+- [~] **89. Passwords que ainda passam, no servidor e no SDK:**
   - no servidor, `ScrubURL` devolve o texto original quando o URL não é válido: `postgres://user:p#ss@db:5432/x` e `postgres://user:pa%ss@db/x` ficam guardados com a password. Se o URL não é válido, redigir tudo entre `://` e o último `@`;
   - `DB_PASSWORD=...` e `POSTGRES_PASSWORD=...` não são redigidos em nenhum dos lados, porque a expressão não aceita prefixo antes de `password`.
   - Juntar estes casos à tabela partilhada. *(corrigido em `internal/platform/redaction/redaction.go` e `sdks/go/redact.go`; provado na tabela partilhada em `TestSharedRedactionCases_CTO85` e `TestSharedRedactionCases_CTO83` preservando `shipping_id`, `mapping`, `manifest`, `significant`)*
-- [x] **90. O deploy não aplica o `Caddyfile` novo e o rollback não repõe a configuração:**
+- [~] **90. O deploy não aplica o `Caddyfile` novo e o rollback não repõe a configuração:**
   - o `tar` substitui o ficheiro, mas o contentor continua ligado ao antigo, e o `up -d` não o recria porque a definição do serviço não mudou. Reproduzido: ficheiro `v2` no host, `v1` servido. Uma correcção de segurança no Caddy não chegaria a produção, sem aviso;
   - os ficheiros são substituídos antes do `deploy.sh`, por isso o rollback usa as imagens antigas com o `compose` e o `Caddyfile` novos (por leitura do código);
   - guardar os ficheiros de configuração por SHA, repô-los no rollback e recriar o `caddy` quando o `Caddyfile` mudar. Testar com o Caddy real que a versão nova é servida e que o rollback repõe a anterior. *(corrigido em `compose.prod.yaml`, `scripts/deploy.sh` e `deploy.yml`; provado contra o Caddy real em `TestCaddyRealDeployAndRollback_CTO90` e em `TestDeployScriptBehavior`)*
@@ -364,3 +364,26 @@
   - se a publicação falhar a meio (por exemplo, `vigia` publicada e `vigia-web` não), repetir é impossível, porque a tag já existe. Se a tag existir, reutilizar essa imagem e construir só as que faltam;
   - `promote-images` só confirma que a imagem existe, não que passou em `staging`: uma imagem que falhou o smoke test pode ir para produção. Marcar o SHA depois de um deploy de `staging` com sucesso e exigir essa marca na promoção. Um deploy ignorado por falta de servidor não conta como sucesso;
   - o teste actual só procura texto no ficheiro. Passar esta lógica para scripts e testá-la com `docker` e `curl` falsos. *(extraído para `scripts/ci/{wait-ci-green,build-or-reuse-images,mark-staging-verified,promote-images}.sh`, `timeout-minutes: 40` em `prepare`, ADR-010 e ADR-021 actualizados em `Proposto`; provado em `TestDeployCIScriptsBehavior` e `TestDeployWorkflowInvariants`)*
+
+## Revisão de #88–#91 — 2026-12-30 (CTO)
+
+> Commits `14d4526..8bff471` (6, locais) revistos.
+>
+> **Veredicto:**
+> - **Fechados:** #88 e #91.
+> - **Fechados em parte:** #89 (continua em #93) e #90 (continua em #92).
+> - ADR-010 e ADR-021 ficam por aprovar até #92–#94 fecharem.
+> - **Push, promoção e tag `sdks/go/v0.1.0`: não autorizados. A Fase 3 não abre.**
+>
+> **Verificação do CTO:** verdes a raiz e `sdks/go` com `-race`, `tests/deploy` com a tag `integration`, `golangci-lint`, `gitleaks` nos 6 commits e 20 s de `FuzzScrubText` em cada lado. Não corridos nesta ronda: os outros testes de integração, `govulncheck`, `web/`, `docker compose up` completo e o `deploy.yml` no GitHub.
+
+- [ ] **92. Nenhum deploy funciona (grave; introduzido no #90):** o `pull` e a migração usam `-f ${STATE_DIR}/releases/<sha>/compose.yaml`, e o Docker Compose passa a procurar o `.env` e os `./secrets/` nessa pasta, onde não existem. Reproduzido com o `deploy.sh` real: `bind source path does not exist: .../releases/<sha>/secrets/pw.txt` e `DEPLOY ABORTADO`. Com os ficheiros reais, falta também `VIGIA_DOMAIN`, que está no `.env` do servidor.
+  - Usar `--project-directory` com a pasta de deploy (testado: resolve os secrets).
+  - O `compose.yaml` monta `infrastructure/docker/redis/redis.conf`, que o `deploy.yml` não envia para o servidor. Enviar e guardar por SHA todos os ficheiros que o compose monta, menos os secrets.
+  - Os testes não apanharam o erro porque usam um `docker` falso ou `VIGIA_RUN_MIGRATIONS=0`. **Ensaio obrigatório:** numa pasta vazia, preparada só com os ficheiros que o `deploy.yml` envia, mais `.env` e `secrets/` de teste, correr o `deploy.sh` real com os `compose` reais, um registry local e a migração ligada: primeiro deploy, segundo deploy, deploy falhado com rollback automático, e rollback manual.
+- [ ] **93. Redacção de URLs, no servidor e no SDK:**
+  - **apaga URLs normais (introduzido no #89):** qualquer `@` no caminho ou na query é tratado como credencial. `https://app.ao/@joao/posts` fica `https://[Filtered]@joao/posts`, e `https://app.ao/perfil?email=a@b.com&id=5` fica `https://[Filtered]@b.com&id=5`. Perdem-se o domínio e o caminho do pedido que falhou. Só redigir assim quando o `@` faz parte das credenciais;
+  - **password com `/` ainda passa:** `postgres://user:ab/cd@db:5432/x`. É comum em passwords geradas em base64;
+  - **URL codificado dentro de um parâmetro passa a ser guardado com a password (introduzido no #88):** `?next=postgres%3A%2F%2Fu%3Ahunter2%40db%2Fx`. Tratar os valores da query com um limite de profundidade, sem recursão livre.
+  - Juntar todos os casos à tabela partilhada, incluindo os URLs normais que têm de ficar intactos.
+- [ ] **94. `build-or-reuse-images.sh` pode substituir uma tag (por leitura do código):** qualquer erro do `imagetools inspect`, incluindo uma falha de rede ou de autenticação, conta como "a tag não existe", e o script reconstrói e publica por cima. Só construir quando o registry responde que a tag não existe; noutro erro, parar. O mesmo em `mark-staging-verified.sh` e `promote-images.sh`.
