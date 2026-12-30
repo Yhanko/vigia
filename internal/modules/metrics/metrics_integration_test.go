@@ -438,6 +438,12 @@ func TestPhase3MetricsAndTelemetryEvents_Integration(t *testing.T) {
 		toStr := url.QueryEscape(time.Now().UTC().Add(2 * time.Minute).Format(time.RFC3339))
 		var qResp api.MetricQueryResponse
 		deadline := time.Now().Add(10 * time.Second)
+		// Only query once the point is stored: an empty answer stays in the cache.
+		for stored := 0; stored == 0 && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+			if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM metrics WHERE organization_id = $1 AND name = 'app.latency_ms'`, orgA).Scan(&stored); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for time.Now().Before(deadline) {
 			qReq := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/metrics/query?name=app.latency_ms&from=%s&to=%s&step=1m&aggregation=avg", fromStr, toStr), nil)
 			qReq.Header.Set("Authorization", "Bearer "+cliKeyA)

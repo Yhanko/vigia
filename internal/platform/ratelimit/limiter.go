@@ -166,6 +166,86 @@ func (l *RedisLimiter) eval(ctx context.Context, mode, key string, limit int, wi
 	}, nil
 }
 
+// Budget is how much a key may spend in one window.
+type Budget struct {
+	Key   string
+	Limit int
+}
+
+// spendScript keeps, per key, what was spent in the current and in the previous
+// window. The previous one counts for the part of it that a sliding window
+// would still cover. It takes the cost from every key, or from none.
+//
+// KEYS = one hash per budget
+// ARGV = now (ms), window (ms), cost, limit of each budget
+// Returns: {index of the budget that has no room or 0, remaining, retry_after_ms}
+var spendScript = redis.NewScript(`
+local now, window, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local bucket, elapsed = math.floor(now / window), now % window
+local need, left = math.max(cost, 1), nil
+local cur, prev = {}, {}
+for i, key in ipairs(KEYS) do
+	local limit = tonumber(ARGV[3 + i])
+	local h = redis.call('HMGET', key, 'b', 'c', 'p')
+	local b = tonumber(h[1] or '-9')
+	cur[i], prev[i] = 0, 0
+	if b == bucket then
+		cur[i], prev[i] = tonumber(h[2]), tonumber(h[3])
+	elseif b == bucket - 1 then
+		prev[i] = tonumber(h[2])
+	end
+	local room = limit - cur[i] - prev[i] * (1 - elapsed / window)
+	if room < need then
+		local wait = window
+		if cur[i] + need <= limit then
+			wait = (1 - (limit - cur[i] - need) / prev[i]) * window - elapsed
+		elseif need <= limit then
+			wait = window - elapsed + (1 - (limit - need) / cur[i]) * window
+		end
+		return {i, 0, math.max(1, math.ceil(wait))}
+	end
+	room = math.floor(room - cost)
+	if left == nil or room < left then left = room end
+end
+if cost > 0 then
+	for i, key in ipairs(KEYS) do
+		redis.call('HSET', key, 'b', bucket, 'c', cur[i] + cost, 'p', prev[i])
+		redis.call('PEXPIRE', key, 2 * window)
+	end
+end
+return {0, left, 0}
+`)
+
+// Spend takes cost from every budget, or from none when one has no room for
+// it. A cost of 0 takes nothing and only tells whether there is any room.
+func (l *RedisLimiter) Spend(ctx context.Context, cost int, window time.Duration, budgets ...Budget) (Result, error) {
+	windowMs := window.Milliseconds()
+	if cost < 0 || windowMs <= 0 || len(budgets) == 0 {
+		return Result{}, errors.New("ratelimit: a cost, a positive window and a budget are required")
+	}
+	keys := make([]string, len(budgets))
+	args := []any{l.clk.Now().UnixMilli(), windowMs, cost}
+	limit := budgets[0].Limit
+	for i, b := range budgets {
+		if b.Key == "" || b.Limit <= 0 {
+			return Result{}, errors.New("ratelimit: a budget needs a key and a positive limit")
+		}
+		keys[i], args, limit = keyPrefix+"spend:"+b.Key, append(args, b.Limit), min(limit, b.Limit)
+	}
+	raw, err := spendScript.Run(ctx, l.client, keys, args...).Int64Slice()
+	if err != nil {
+		return Result{}, fmt.Errorf("ratelimit: spend lua: %w", err)
+	}
+	if len(raw) != 3 || raw[0] < 0 || int(raw[0]) > len(budgets) {
+		return Result{}, errors.New("ratelimit: unexpected lua result")
+	}
+	res := Result{Allowed: raw[0] == 0, Limit: limit, Remaining: int(raw[1]), ResetAfter: window, RetryAfter: time.Duration(raw[2]) * time.Millisecond}
+	if !res.Allowed {
+		res.Limit, res.ResetAfter = budgets[raw[0]-1].Limit, res.RetryAfter
+	}
+	return res, nil
+}
+
 // HashIdentifier derives a non-reversible, PII-free Redis key component from
 // an identifier (such as a normalized email) using HMAC-SHA256.
 func HashIdentifier(secret []byte, identifier string) string {

@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -18,7 +19,6 @@ import (
 
 	"github.com/Yhanko/vigia/internal/api"
 	"github.com/Yhanko/vigia/internal/modules/credentials"
-	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/clock"
@@ -27,11 +27,18 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 )
 
+// Limiter limits requests and what they carry: the limits of ADR-007 and
+// ADR-016 are on points and events per minute.
+type Limiter interface {
+	Allow(ctx context.Context, key string, limit int, window time.Duration) (ratelimit.Result, error)
+	Spend(ctx context.Context, cost int, window time.Duration, budgets ...ratelimit.Budget) (ratelimit.Result, error)
+}
+
 // HandlerConfig configures the metrics & telemetry events HTTP handler.
 type HandlerConfig struct {
 	Service        *Service
 	Auth           credentials.Authenticator
-	Limiter        ratelimit.Limiter
+	Limiter        Limiter
 	TrustedProxies []netip.Prefix
 	Clock          clock.Clock
 	Logger         *slog.Logger
@@ -44,7 +51,7 @@ type HandlerConfig struct {
 type Handler struct {
 	svc            *Service
 	auth           credentials.Authenticator
-	limiter        ratelimit.Limiter
+	limiter        Limiter
 	trustedProxies []netip.Prefix
 	clk            clock.Clock
 	logger         *slog.Logger
@@ -93,7 +100,8 @@ func (h *Handler) handleIngestMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	lim := h.svc.EffectivePlanLimits(r.Context(), cred.OrganizationID)
-	if !h.checkIngestRateLimits(w, r, "metrics", cred, lim.RateLimitMetricsOrgPerMin, lim.RateLimitMetricsKeyPerMin, DefaultMetricsIPRatePerMin) {
+	budgets := ingestBudgets("metrics", cred, lim.RateLimitMetricsKeyPerMin, lim.RateLimitMetricsOrgPerMin)
+	if !h.admit(w, r, "metrics", DefaultMetricsIPRatePerMin, budgets) {
 		return
 	}
 
@@ -118,6 +126,9 @@ func (h *Handler) handleIngestMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.spend(w, r, len(points), budgets) {
+		return
+	}
 	accepted, err := h.svc.IngestNormalizedMetrics(r.Context(), cred.OrganizationID, cred.ProjectID, cred.EnvironmentID, SourcePush, idemKey, points)
 	if errors.Is(err, ErrDuplicateBatch) {
 		writeDeduplicated(w)
@@ -141,7 +152,8 @@ func (h *Handler) handleIngestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.checkIngestRateLimits(w, r, "events", cred, DefaultEventsOrgRatePerMin, DefaultEventsKeyRatePerMin, DefaultEventsIPRatePerMin) {
+	budgets := ingestBudgets("events", cred, DefaultEventsKeyRatePerMin, DefaultEventsOrgRatePerMin)
+	if !h.admit(w, r, "events", DefaultEventsIPRatePerMin, budgets) {
 		return
 	}
 
@@ -166,6 +178,9 @@ func (h *Handler) handleIngestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.spend(w, r, len(events), budgets) {
+		return
+	}
 	accepted, err := h.svc.IngestNormalizedEvents(r.Context(), cred.OrganizationID, cred.ProjectID, cred.EnvironmentID, SourcePush, idemKey, events)
 	if errors.Is(err, ErrDuplicateBatch) {
 		writeDeduplicated(w)
@@ -182,43 +197,45 @@ func (h *Handler) handleIngestEvents(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) checkIngestRateLimits(
-	w http.ResponseWriter,
-	r *http.Request,
-	stream string,
-	cred credentials.AuthenticatedCredential,
-	orgLimit, keyLimit, ipLimit int,
-) bool {
+// ingestBudgets are the points or events that a key and its organization may
+// send in one minute.
+func ingestBudgets(stream string, cred credentials.AuthenticatedCredential, keyLimit, orgLimit int) []ratelimit.Budget {
+	return []ratelimit.Budget{
+		{Key: "ingest:" + stream + ":key:" + cred.ID, Limit: keyLimit},
+		{Key: "ingest:" + stream + ":org:" + cred.OrganizationID, Limit: orgLimit},
+	}
+}
+
+// admit limits requests per address and refuses them before reading the body
+// when nothing is left for the key or the organization.
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, stream string, ipLimit int, budgets []ratelimit.Budget) bool {
 	if h.limiter == nil {
 		return true
 	}
-	clientIP := httpserver.ClientIP(r, h.trustedProxies)
-	checks := []struct {
-		key   string
-		limit int
-	}{
-		{"ingest:" + stream + ":ip:" + clientIP, ipLimit},
-		{"ingest:" + stream + ":key:" + cred.ID, keyLimit},
-		{"ingest:" + stream + ":org:" + cred.OrganizationID, orgLimit},
+	res, err := h.limiter.Allow(r.Context(), "ingest:"+stream+":ip:"+httpserver.ClientIP(r, h.trustedProxies), ipLimit, time.Minute)
+	return h.withinLimit(w, r, res, err) && h.spend(w, r, 0, budgets)
+}
+
+func (h *Handler) spend(w http.ResponseWriter, r *http.Request, count int, budgets []ratelimit.Budget) bool {
+	if h.limiter == nil {
+		return true
 	}
-	for _, c := range checks {
-		if c.limit <= 0 {
-			continue
-		}
-		res, err := h.limiter.Allow(r.Context(), c.key, c.limit, time.Minute)
-		if err != nil {
-			h.svc.obs.IncRejected("service_unavailable", 1)
-			w.Header().Set("Retry-After", "5")
-			httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Rate limiter temporarily unavailable.")
-			return false
-		}
-		if !res.Allowed {
-			h.svc.obs.IncRejected("rate_limited", 1)
-			retrySec := max(1, int(math.Ceil(res.RetryAfter.Seconds())))
-			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
-			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Ingestion rate limit exceeded.")
-			return false
-		}
+	res, err := h.limiter.Spend(r.Context(), count, time.Minute, budgets...)
+	return h.withinLimit(w, r, res, err)
+}
+
+func (h *Handler) withinLimit(w http.ResponseWriter, r *http.Request, res ratelimit.Result, err error) bool {
+	if err != nil {
+		h.svc.obs.IncRejected("service_unavailable", 1)
+		w.Header().Set("Retry-After", "5")
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Rate limiter temporarily unavailable.")
+		return false
+	}
+	if !res.Allowed {
+		h.svc.obs.IncRejected("rate_limited", 1)
+		ratelimit.WriteHeaders(w, res)
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Ingestion rate limit exceeded.")
+		return false
 	}
 	return true
 }
@@ -566,7 +583,7 @@ func (h *Handler) resolveReadContext(w http.ResponseWriter, r *http.Request, org
 		}, cred.ProjectID, true
 	}
 
-	active, ok := identity.ActiveSessionFromContext(r.Context())
+	actor, ok := organizations.ActorFromRequest(r, h.trustedProxies)
 	if !ok {
 		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
 		return database.TenantID{}, ReadPrincipal{}, "", false
@@ -587,17 +604,6 @@ func (h *Handler) resolveReadContext(w http.ResponseWriter, r *http.Request, org
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", "Invalid organization_id.")
 		return database.TenantID{}, ReadPrincipal{}, "", false
-	}
-	ipStr := httpserver.ClientIP(r, h.trustedProxies)
-	uaStr := r.UserAgent()
-	actor := organizations.Actor{
-		UserID:     active.UserID,
-		Email:      active.UserEmail,
-		MFAEnabled: active.UserMFAEnabled,
-		LastAuthAt: active.LastAuthAt,
-		RequestID:  httpserver.RequestIDFromContext(r.Context()),
-		IPPrefix:   &ipStr,
-		UserAgent:  &uaStr,
 	}
 	return tid, ReadPrincipal{Actor: &actor}, projID, true
 }

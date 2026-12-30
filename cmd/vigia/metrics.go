@@ -20,7 +20,6 @@ import (
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	platmetrics "github.com/Yhanko/vigia/internal/platform/metrics"
-	"github.com/Yhanko/vigia/internal/platform/ratelimit"
 )
 
 var (
@@ -66,7 +65,7 @@ func initMetricsAPI(
 	riverInsertClient *river.Client[pgx.Tx],
 	authorizer modmetrics.Authorizer,
 	credSvc *credentials.Service,
-	limiter ratelimit.Limiter,
+	limiter modmetrics.Limiter,
 	trustedProxies []netip.Prefix,
 	reg *platmetrics.Registry,
 	clk clock.Clock,

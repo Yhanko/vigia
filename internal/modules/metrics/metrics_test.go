@@ -246,6 +246,15 @@ func (f fakeLimiter) Peek(ctx context.Context, key string, limit int, w time.Dur
 	return f.Allow(ctx, key, limit, w)
 }
 
+func (f fakeLimiter) Spend(ctx context.Context, _ int, w time.Duration, budgets ...ratelimit.Budget) (ratelimit.Result, error) {
+	for _, b := range budgets {
+		if res, err := f.Allow(ctx, b.Key, b.Limit, w); err != nil || !res.Allowed {
+			return res, err
+		}
+	}
+	return ratelimit.Result{Allowed: true}, nil
+}
+
 func (f fakeLimiter) Reset(_ context.Context, _ string) error { return nil }
 
 type fakeBackpressure struct {
@@ -504,7 +513,7 @@ func TestIngestHandler_AuthZipBombQuotaAndBackpressure(t *testing.T) {
 		cliKey: {ID: "cred-cli", OrganizationID: orgID, ProjectID: projID, Kind: credentials.KindClient},
 	}}
 
-	buildRouter := func(g Guard, bp BackpressureChecker, lim ratelimit.Limiter) (*chi.Mux, *fakeEnqueuer, *OperationalMetrics) {
+	buildRouter := func(g Guard, bp BackpressureChecker, lim Limiter) (*chi.Mux, *fakeEnqueuer, *OperationalMetrics) {
 		enq := &fakeEnqueuer{}
 		obs := &OperationalMetrics{}
 		svc, err := NewService(ServiceConfig{
