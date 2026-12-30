@@ -1,34 +1,87 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/netip"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"github.com/Yhanko/vigia/internal/api"
+	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/dashboards"
+	"github.com/Yhanko/vigia/internal/modules/incidents"
 	"github.com/Yhanko/vigia/internal/modules/monitors"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
+	"github.com/Yhanko/vigia/internal/modules/stream"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/features"
 )
 
-// monitorIncidents is how monitors open incidents. It is nil until incident
-// management exists (Phase 4): monitors then only keep their own state.
-var monitorIncidents monitors.Incidents
+// monitorIncidents gives monitors the incidents, silences, maintenance windows
+// and notifications of the alerts module.
+type monitorIncidents struct{ *alerts.SourceIncidents }
+
+func newMonitorIncidents(pool *pgxpool.Pool, enqueuer alerts.TxEnqueuer, publisher alerts.MetricStreamPublisher, clk clock.Clock, logger *slog.Logger) (monitors.Incidents, error) {
+	inc, err := incidents.NewService(incidents.ServiceConfig{Pool: pool, Clock: clk, Logger: logger})
+	if err != nil {
+		return nil, err
+	}
+	src, err := alerts.NewSourceIncidents(alerts.TriggerMonitor, inc, enqueuer, publisher, logger)
+	if err != nil {
+		return nil, err
+	}
+	return monitorIncidents{src}, nil
+}
+
+func (m monitorIncidents) after(events []alerts.MetricAlertStreamEvent, err error) (monitors.Publish, error) {
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return func(ctx context.Context) { m.Publish(ctx, events) }, nil
+}
+
+func (m monitorIncidents) Open(ctx context.Context, tx pgx.Tx, in monitors.OpenInput) (monitors.Publish, error) {
+	return m.after(m.OpenTx(ctx, tx, incidents.OpenInput{
+		OrganizationID: in.OrganizationID, ProjectID: in.ProjectID, EnvironmentID: in.EnvironmentID,
+		SourceType: in.SourceType, SourceID: in.SourceID, DedupKey: in.DedupKey,
+		Title: in.Title, Severity: in.Severity, OccurredAt: in.OccurredAt,
+	}))
+}
+
+func (m monitorIncidents) StillDown(ctx context.Context, tx pgx.Tx, org uuid.UUID, key string, at time.Time) (monitors.Publish, error) {
+	return m.after(m.RemindTx(ctx, tx, org, key, at))
+}
+
+func (m monitorIncidents) Recover(ctx context.Context, tx pgx.Tx, org uuid.UUID, key string, at time.Time) (monitors.Publish, error) {
+	return m.after(m.RecoverTx(ctx, tx, org, key, at))
+}
+
+func (monitorIncidents) Close(ctx context.Context, tx pgx.Tx, org, monitor uuid.UUID, reason string, at time.Time) error {
+	_, err := incidents.ResolveBySourceTx(ctx, tx, org, monitor, reason, at)
+	return err
+}
+
+func (monitorIncidents) InMaintenance(ctx context.Context, tx pgx.Tx, s monitors.Scope, at time.Time) (bool, error) {
+	return incidents.InMaintenanceTx(ctx, tx, incidents.Scope(s), at)
+}
 
 func newMonitorsHandler(pool *pgxpool.Pool, orgs *organizations.Service, limits *quotas.Service, client *river.Client[pgx.Tx],
 	clk clock.Clock, proxies []netip.Prefix, logger *slog.Logger,
 ) (*monitors.Handler, error) {
+	inc, err := newMonitorIncidents(pool, nil, nil, clk, logger) // the API only closes incidents
+	if err != nil {
+		return nil, err
+	}
 	svc, err := monitors.NewService(monitors.ServiceConfig{
 		Pool: pool, Authorizer: orgs, Limiter: limits, Enqueuer: monitors.RiverEnqueuer{Client: client},
-		Incidents: monitorIncidents, Clock: clk,
+		Incidents: inc, Clock: clk,
 	})
 	if err != nil {
 		return nil, err
@@ -60,8 +113,20 @@ func addCheckWorker(d fetcherDeps, workers *river.Workers) error {
 	if err != nil {
 		return err
 	}
+	var enqueuer alerts.TxEnqueuer
+	if d.insertClient != nil {
+		enqueuer = alerts.RiverTxEnqueuer{Client: d.insertClient}
+	}
+	// The broker only publishes here: it has nothing to shut down.
+	live := alertStreamAdapter{broker: stream.NewBroker(d.rdb, clock.System{}, d.logger), logger: d.logger}
+	var inc monitors.Incidents
+	if d.pool != nil {
+		if inc, err = newMonitorIncidents(d.pool, enqueuer, live, clock.System{}, d.logger); err != nil {
+			return err
+		}
+	}
 	river.AddWorker(workers, &monitors.CheckWorker{
-		Checker: monitors.NewChecker(d.pool, prober, monitorIncidents, clock.System{}, d.logger),
+		Checker: monitors.NewChecker(d.pool, prober, inc, clock.System{}, d.logger),
 	})
 	return nil
 }

@@ -51,13 +51,23 @@ type Enqueuer interface {
 	EnqueueChecksTx(ctx context.Context, tx pgx.Tx, checks []CheckArgs) error
 }
 
-// Incidents is what this module needs from incident management (contract in
-// docs/plans/fases-3-a-10.md §3). Every call runs in the caller's transaction.
+// Publish sends the real-time events of a change, after its commit. It may be nil.
+type Publish func(ctx context.Context)
+
+// Incidents is what this module needs from incident management. Every call
+// runs in the caller's transaction, so an incident and the state of its monitor
+// are saved together, and people are told about both or neither.
 type Incidents interface {
-	// Open creates an incident, or returns the one already open with the same key.
-	Open(ctx context.Context, tx pgx.Tx, in OpenInput) (incidentID uuid.UUID, created bool, err error)
-	// Recover records the recovery and resolves the open incident if policy allows.
-	Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) (incidentID uuid.UUID, err error)
+	// Open creates an incident, or finds the one already open with the same key.
+	Open(ctx context.Context, tx pgx.Tx, in OpenInput) (Publish, error)
+	// StillDown is called for each failure after Open: whoever was not told
+	// because of a silence is told when it ends.
+	StillDown(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) (Publish, error)
+	// Recover resolves the active incident because the monitor is up again.
+	Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) (Publish, error)
+	// Close resolves the incidents of a monitor that somebody changed, disabled
+	// or deleted. That is no recovery: nobody is told.
+	Close(ctx context.Context, tx pgx.Tx, organizationID, monitorID uuid.UUID, reason string, at time.Time) error
 	// InMaintenance tells whether the scope is inside a maintenance window.
 	InMaintenance(ctx context.Context, tx pgx.Tx, scope Scope, at time.Time) (bool, error)
 }
@@ -80,15 +90,18 @@ type OpenInput struct {
 	OccurredAt time.Time
 }
 
-// noIncidents is used where incident management is not wired yet: monitors
-// check and keep their state, but nothing is opened and there is no maintenance.
+// noIncidents keeps the state of the monitors and nothing else.
 type noIncidents struct{}
 
-func (noIncidents) Open(context.Context, pgx.Tx, OpenInput) (uuid.UUID, bool, error) {
-	return uuid.Nil, false, nil
+func (noIncidents) Open(context.Context, pgx.Tx, OpenInput) (Publish, error) { return nil, nil }
+func (noIncidents) StillDown(context.Context, pgx.Tx, uuid.UUID, string, time.Time) (Publish, error) {
+	return nil, nil
 }
-func (noIncidents) Recover(context.Context, pgx.Tx, uuid.UUID, string, time.Time) (uuid.UUID, error) {
-	return uuid.Nil, nil
+func (noIncidents) Recover(context.Context, pgx.Tx, uuid.UUID, string, time.Time) (Publish, error) {
+	return nil, nil
+}
+func (noIncidents) Close(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string, time.Time) error {
+	return nil
 }
 func (noIncidents) InMaintenance(context.Context, pgx.Tx, Scope, time.Time) (bool, error) {
 	return false, nil

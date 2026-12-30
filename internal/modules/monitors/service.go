@@ -282,7 +282,7 @@ func (s *Service) Update(ctx context.Context, tenant database.TenantID, actor or
 			StateChangedAt: cur.StateChangedAt, NextCheckAt: cur.NextCheckAt, UpdatedAt: now,
 		}
 		if in.URL != cur.Url || in.Enabled != cur.Enabled {
-			if err := s.closeIncident(ctx, tx, cur); err != nil {
+			if err := s.closeIncident(ctx, tx, cur, "Resolved because the monitor was changed or disabled."); err != nil {
 				return err
 			}
 			p.State, p.ConsecutiveFailures, p.ConsecutiveSuccesses, p.StateChangedAt, p.NextCheckAt = StatePending, 0, 0, now, now
@@ -308,7 +308,7 @@ func (s *Service) Delete(ctx context.Context, tenant database.TenantID, actor or
 		if err != nil {
 			return err
 		}
-		if err := s.closeIncident(ctx, tx, cur); err != nil {
+		if err := s.closeIncident(ctx, tx, cur, "Resolved because the monitor was deleted."); err != nil {
 			return err
 		}
 		if _, err := q.DeleteMonitor(ctx, sqlcgen.DeleteMonitorParams{OrganizationID: org, ID: id}); err != nil {
@@ -408,11 +408,11 @@ func (s *Service) Uptime(ctx context.Context, tenant database.TenantID, actor or
 	return u, err
 }
 
-func (s *Service) closeIncident(ctx context.Context, tx pgx.Tx, m sqlcgen.Monitor) error {
+func (s *Service) closeIncident(ctx context.Context, tx pgx.Tx, m sqlcgen.Monitor, reason string) error {
 	if m.State != StateDown {
 		return nil
 	}
-	if _, err := s.incidents.Recover(ctx, tx, uuid.UUID(m.OrganizationID.Bytes), dedupKey(m.ID), s.clk.Now().UTC()); err != nil {
+	if err := s.incidents.Close(ctx, tx, uuid.UUID(m.OrganizationID.Bytes), uuid.UUID(m.ID.Bytes), reason, s.clk.Now().UTC()); err != nil {
 		return fmt.Errorf("close incident: %w", err)
 	}
 	return nil

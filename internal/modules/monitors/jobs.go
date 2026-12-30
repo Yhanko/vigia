@@ -147,9 +147,14 @@ type Checker struct {
 	logger    *slog.Logger
 }
 
+// Probe makes the request of a check. Prober is the real one.
+type Probe interface {
+	Check(ctx context.Context, t Target) (Outcome, error)
+}
+
 // NewChecker returns a Checker. A nil incidents keeps monitor state without
 // opening incidents.
-func NewChecker(pool *pgxpool.Pool, prober *Prober, incidents Incidents, clk clock.Clock, logger *slog.Logger) *Checker {
+func NewChecker(pool *pgxpool.Pool, prober Probe, incidents Incidents, clk clock.Clock, logger *slog.Logger) *Checker {
 	if incidents == nil {
 		incidents = noIncidents{}
 	}
@@ -200,29 +205,37 @@ func (c *Checker) Run(ctx context.Context, args CheckArgs) error {
 	if err != nil {
 		return fmt.Errorf("probe: %w", err)
 	}
-	return database.WithTenantTx(ctx, c.pool, tenant, func(tx pgx.Tx) error {
-		return c.record(ctx, tx, m.Url, args, out, org, id)
-	})
+	var publish Publish
+	if err := database.WithTenantTx(ctx, c.pool, tenant, func(tx pgx.Tx) (err error) {
+		publish, err = c.record(ctx, tx, m.Url, args, out, org, id)
+		return err
+	}); err != nil {
+		return err
+	}
+	if publish != nil {
+		publish(ctx)
+	}
+	return nil
 }
 
-func (c *Checker) record(ctx context.Context, tx pgx.Tx, probedURL string, args CheckArgs, out Outcome, org, id pgtype.UUID) error {
+func (c *Checker) record(ctx context.Context, tx pgx.Tx, probedURL string, args CheckArgs, out Outcome, org, id pgtype.UUID) (Publish, error) {
 	q := sqlcgen.New(tx)
 	m, err := q.GetMonitorForUpdate(ctx, sqlcgen.GetMonitorForUpdateParams{OrganizationID: org, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Changed or disabled while the request was in flight: the result is about
 	// something else.
 	if m.Url != probedURL || (!m.Enabled && !args.Manual) {
-		return nil
+		return nil, nil
 	}
 	scope := scopeOf(m)
 	maintenance, err := c.incidents.InMaintenance(ctx, tx, scope, args.ScheduledAt)
 	if err != nil {
-		return fmt.Errorf("maintenance window: %w", err)
+		return nil, fmt.Errorf("maintenance window: %w", err)
 	}
 	status := StateUp
 	if !out.Up {
@@ -237,13 +250,14 @@ func (c *Checker) record(ctx context.Context, tx pgx.Tx, probedURL string, args 
 		Maintenance: maintenance, Manual: args.Manual,
 	})
 	if err != nil {
-		return fmt.Errorf("save result: %w", err)
+		return nil, fmt.Errorf("save result: %w", err)
 	}
 	outOfOrder := m.LastCheckedAt.Valid && !args.ScheduledAt.After(m.LastCheckedAt.Time)
 	if inserted == 0 || args.Manual || maintenance || outOfOrder {
-		return nil
+		return nil, nil
 	}
 
+	var publish Publish
 	next, change := monitorState{m.State, m.ConsecutiveFailures, m.ConsecutiveSuccesses}.
 		next(out.Up, m.FailureThreshold, m.RecoveryThreshold)
 	changedAt := m.StateChangedAt
@@ -254,25 +268,27 @@ func (c *Checker) record(ctx context.Context, tx pgx.Tx, probedURL string, args 
 		OrganizationID: org, ID: id, State: next.name, ConsecutiveFailures: next.failures,
 		ConsecutiveSuccesses: next.successes, StateChangedAt: changedAt, LastCheckedAt: at,
 	}); err != nil {
-		return fmt.Errorf("save state: %w", err)
+		return nil, fmt.Errorf("save state: %w", err)
 	}
-	switch change {
-	case wentDown:
-		_, _, err = c.incidents.Open(ctx, tx, OpenInput{
-			Scope: scope, SourceType: "monitor", SourceID: uuid.UUID(m.ID.Bytes), DedupKey: dedupKey(m.ID),
+	switch key := dedupKey(m.ID); {
+	case change == wentDown:
+		publish, err = c.incidents.Open(ctx, tx, OpenInput{
+			Scope: scope, SourceType: "monitor", SourceID: uuid.UUID(m.ID.Bytes), DedupKey: key,
 			Title: m.Name + " is down", Severity: m.Severity, OccurredAt: args.ScheduledAt,
 		})
-	case recovered:
-		_, err = c.incidents.Recover(ctx, tx, scope.OrganizationID, dedupKey(m.ID), args.ScheduledAt)
-	case noTransition:
-		return nil
+	case change == recovered:
+		publish, err = c.incidents.Recover(ctx, tx, scope.OrganizationID, key, args.ScheduledAt)
+	case next.name == StateDown && !out.Up:
+		publish, err = c.incidents.StillDown(ctx, tx, scope.OrganizationID, key, args.ScheduledAt)
 	}
 	if err != nil {
-		return fmt.Errorf("incident: %w", err)
+		return nil, fmt.Errorf("incident: %w", err)
 	}
-	c.logger.InfoContext(ctx, "monitor changed state",
-		"organization_id", args.OrganizationID, "monitor_id", args.MonitorID, "state", next.name, "error_code", out.ErrorCode)
-	return nil
+	if change != noTransition {
+		c.logger.InfoContext(ctx, "monitor changed state",
+			"organization_id", args.OrganizationID, "monitor_id", args.MonitorID, "state", next.name, "error_code", out.ErrorCode)
+	}
+	return publish, nil
 }
 
 func targetOf(m sqlcgen.Monitor) Target {

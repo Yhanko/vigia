@@ -494,23 +494,37 @@ func (s *Service) GetIncident(ctx context.Context, tenantID database.TenantID, a
 	}
 	var out Incident
 	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		row := tx.QueryRow(ctx, `
-			SELECT id, organization_id, project_id, environment_id,
-			       source_type, source_id, dedup_key, title, severity, status,
-			       reopen_policy, assigned_to, linked_issue_id,
-			       opened_at, acknowledged_at, resolved_at, last_occurred_at,
-			       occurrence_count, created_at, updated_at
-			FROM incidents
-			WHERE organization_id = $1 AND id = $2
-		`, orgUUID, incUUID)
-		inc, sErr := scanIncident(row)
-		if errors.Is(sErr, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		out = inc
-		return sErr
+		out, err = GetTx(ctx, tx, orgUUID, incUUID)
+		return err
 	})
 	return out, err
+}
+
+const selectIncident = `
+	SELECT id, organization_id, project_id, environment_id,
+	       source_type, source_id, dedup_key, title, severity, status,
+	       reopen_policy, assigned_to, linked_issue_id,
+	       opened_at, acknowledged_at, resolved_at, last_occurred_at,
+	       occurrence_count, created_at, updated_at
+	FROM incidents`
+
+// GetTx returns an incident of the organization, or ErrNotFound.
+func GetTx(ctx context.Context, tx pgx.Tx, organizationID, id uuid.UUID) (Incident, error) {
+	return oneIncident(tx.QueryRow(ctx, selectIncident+` WHERE organization_id = $1 AND id = $2`, organizationID, id))
+}
+
+// OpenByKeyTx returns the incident with that key that nobody acknowledged or
+// resolved yet, or ErrNotFound.
+func OpenByKeyTx(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string) (Incident, error) {
+	return oneIncident(tx.QueryRow(ctx, selectIncident+` WHERE organization_id = $1 AND dedup_key = $2 AND status = 'open'`, organizationID, dedupKey))
+}
+
+func oneIncident(row pgx.Row) (Incident, error) {
+	inc, err := scanIncident(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Incident{}, ErrNotFound
+	}
+	return inc, err
 }
 
 // ListIncidentEvents returns the append-only timeline of an incident.

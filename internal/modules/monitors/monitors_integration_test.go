@@ -67,14 +67,23 @@ type fakeIncidents struct {
 	err         error
 }
 
-func (f *fakeIncidents) Open(_ context.Context, _ pgx.Tx, in OpenInput) (uuid.UUID, bool, error) {
+func (f *fakeIncidents) Open(_ context.Context, _ pgx.Tx, in OpenInput) (Publish, error) {
 	f.log, f.last = append(f.log, "open "+in.DedupKey), in
-	return uuid.New(), true, f.err
+	return nil, f.err
 }
 
-func (f *fakeIncidents) Recover(_ context.Context, _ pgx.Tx, _ uuid.UUID, key string, _ time.Time) (uuid.UUID, error) {
+func (f *fakeIncidents) StillDown(context.Context, pgx.Tx, uuid.UUID, string, time.Time) (Publish, error) {
+	return nil, f.err
+}
+
+func (f *fakeIncidents) Recover(_ context.Context, _ pgx.Tx, _ uuid.UUID, key string, _ time.Time) (Publish, error) {
 	f.log = append(f.log, "recover "+key)
-	return uuid.Nil, f.err
+	return nil, f.err
+}
+
+func (f *fakeIncidents) Close(_ context.Context, _ pgx.Tx, _, id uuid.UUID, _ string, _ time.Time) error {
+	f.log = append(f.log, "close monitor:"+id.String())
+	return f.err
 }
 
 func (f *fakeIncidents) InMaintenance(context.Context, pgx.Tx, Scope, time.Time) (bool, error) {

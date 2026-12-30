@@ -90,7 +90,19 @@ func (n *IncidentNotifier) OpenedTx(ctx context.Context, tx pgx.Tx, notice Incid
 
 // RecoveredTx tells people that an incident is over, if they knew about it.
 func (n *IncidentNotifier) RecoveredTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice) ([]MetricAlertStreamEvent, error) {
-	var known bool
+	known, err := notifiedTx(ctx, tx, notice.Scope.OrganizationID, notice.IncidentID)
+	if err != nil {
+		return nil, err
+	}
+	if !known {
+		return nil, nil
+	}
+	notice.Trigger = TriggerRecovered
+	return n.OpenedTx(ctx, tx, notice)
+}
+
+// notifiedTx tells whether people were told that the incident opened, this time.
+func notifiedTx(ctx context.Context, tx pgx.Tx, orgID, incidentID uuid.UUID) (known bool, err error) {
 	if err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM in_app_notifications a
@@ -98,14 +110,10 @@ func (n *IncidentNotifier) RecoveredTx(ctx context.Context, tx pgx.Tx, notice In
 			  AND a.created_at >= (
 				SELECT max(ev.created_at) FROM incident_events ev
 				WHERE ev.organization_id = $1 AND ev.incident_id = $2 AND ev.event_type IN ('opened', 'reopened')))
-	`, notice.Scope.OrganizationID, notice.IncidentID).Scan(&known); err != nil {
-		return nil, fmt.Errorf("check previous notifications: %w", err)
+	`, orgID, incidentID).Scan(&known); err != nil {
+		return false, fmt.Errorf("check previous notifications: %w", err)
 	}
-	if !known {
-		return nil, nil
-	}
-	notice.Trigger = TriggerRecovered
-	return n.OpenedTx(ctx, tx, notice)
+	return known, nil
 }
 
 func (n *IncidentNotifier) notifyOrRecordTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice, suppressed string) ([]MetricAlertStreamEvent, error) {
