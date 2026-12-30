@@ -185,6 +185,12 @@ export function formatPercent(value?: number | null): string {
   return `${(Math.floor(value * 100) / 100).toLocaleString("pt-PT")}%`;
 }
 
+export function formatDuration(us: number): string {
+  if (us < 1000) return `${Math.round(us)} µs`;
+  const [value, unit] = us < 1_000_000 ? [us / 1000, "ms"] : [us / 1e6, "s"];
+  return `${value.toLocaleString("pt-PT", { maximumFractionDigits: 1 })} ${unit}`;
+}
+
 export function formatMonitorState(state: string): string {
   switch (state) {
     case "up":

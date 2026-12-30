@@ -709,6 +709,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/organizations/{orgId}/projects/{projectId}/logs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search the logs of a project, newest first */
+    get: operations["searchProjectLogs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/traces": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the traces that start in a project, newest first */
+    get: operations["listProjectTraces"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/service-map": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Services of a project and the calls between them */
+    get: operations["getProjectServiceMap"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/traces/{traceId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the spans of a trace and the errors linked to it */
+    get: operations["getOrganizationTrace"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/monitors/{monitorId}/results": {
     parameters: {
       query?: never;
@@ -1356,8 +1424,11 @@ export interface components {
     UpdateProjectRequest: {
       name: string;
       platform: string;
+      /** @description Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent. */
+      traceSamplePercent?: number;
     };
     ProjectResponse: {
+      traceSamplePercent: number;
       id: string;
       organizationId: string;
       /** Format: int64 */
@@ -1453,11 +1524,28 @@ export interface components {
       maxAlertRulesPerProject: number;
       maxNotificationTargets: number;
       maxMonitors: number;
+      maxLogsPerDay: number;
+      maxSpansPerDay: number;
+      /** @description Logs and spans together. */
+      maxRecordsPerMin: number;
       /** Format: int64 */
       maxArtifactBytes: number;
       eventRetentionDays: number;
     };
     OrganizationUsageResponse: {
+      /** Format: int64 */
+      logsUsedToday: number;
+      /** Format: int64 */
+      logsLimitDay: number;
+      /** Format: int64 */
+      spansUsedToday: number;
+      /** Format: int64 */
+      spansLimitDay: number;
+      /**
+       * Format: int64
+       * @description Spans left out by the trace sample of their project.
+       */
+      spansUnsampledToday: number;
       planId: string;
       /** @description Current UTC day (YYYY-MM-DD) */
       dayStart: string;
@@ -1556,6 +1644,8 @@ export interface components {
       payload: {
         [key: string]: unknown;
       };
+      /** @description Trace the SDK linked to the event. */
+      traceId?: string;
     };
     IssueOccurrencesResponse: {
       /** @enum {string} */
@@ -1947,6 +2037,135 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    LogResponse: {
+      id: string;
+      /** Format: date-time */
+      time: string;
+      /** Format: date-time */
+      receivedAt: string;
+      /** @description OpenTelemetry severity number, 1 to 24. */
+      severity: number;
+      /** @enum {string} */
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+      service: string;
+      environmentId?: string;
+      /** @description Untrusted text sent by the application. */
+      body: string;
+      traceId?: string;
+      spanId?: string;
+      attributes: {
+        [key: string]: unknown;
+      };
+      resource: {
+        [key: string]: unknown;
+      };
+      droppedAttributes: number;
+    };
+    LogListResponse: {
+      items: components["schemas"]["LogResponse"][];
+      nextCursor?: string;
+    };
+    TraceSummaryResponse: {
+      traceId: string;
+      rootSpanId: string;
+      /** Format: date-time */
+      time: string;
+      service: string;
+      environmentId?: string;
+      name: string;
+      kind: components["schemas"]["SpanKind"];
+      status: components["schemas"]["SpanStatus"];
+      /** Format: int64 */
+      durationUs: number;
+    };
+    TraceListResponse: {
+      items: components["schemas"]["TraceSummaryResponse"][];
+      nextCursor?: string;
+    };
+    /** @enum {string} */
+    SpanKind:
+      | "unspecified"
+      | "internal"
+      | "server"
+      | "client"
+      | "producer"
+      | "consumer";
+    /** @enum {string} */
+    SpanStatus: "unset" | "ok" | "error";
+    SpanEventResponse: {
+      name: string;
+      /** Format: date-time */
+      time: string;
+      attributes: {
+        [key: string]: unknown;
+      };
+    };
+    SpanResponse: {
+      spanId: string;
+      /** @description Absent in a root span. The parent may be missing from the trace. */
+      parentSpanId?: string;
+      projectId: string;
+      environmentId?: string;
+      /** Format: date-time */
+      time: string;
+      service: string;
+      name: string;
+      kind: components["schemas"]["SpanKind"];
+      status: components["schemas"]["SpanStatus"];
+      /** Format: int64 */
+      durationUs: number;
+      attributes: {
+        [key: string]: unknown;
+      };
+      resource: {
+        [key: string]: unknown;
+      };
+      events: components["schemas"]["SpanEventResponse"][];
+      droppedAttributes: number;
+    };
+    TraceErrorResponse: {
+      projectId: string;
+      issueId: string;
+      eventId: string;
+      title: string;
+      level: string;
+      /** Format: date-time */
+      receivedAt: string;
+    };
+    TraceResponse: {
+      traceId: string;
+      spans: components["schemas"]["SpanResponse"][];
+      /** @description The trace has more spans than the 2000 returned. */
+      truncated: boolean;
+      /** @description The root span or the parent of some span is missing. */
+      partial: boolean;
+      errors: components["schemas"]["TraceErrorResponse"][];
+    };
+    ServiceMapNode: {
+      service: string;
+      /** Format: int64 */
+      spans: number;
+      /** Format: int64 */
+      errors: number;
+      /** Format: double */
+      p95Us: number;
+    };
+    ServiceMapEdge: {
+      source: string;
+      target: string;
+      /** Format: int64 */
+      calls: number;
+      /** Format: int64 */
+      errors: number;
+      /** Format: double */
+      p95Us: number;
+    };
+    ServiceMapResponse: {
+      nodes: components["schemas"]["ServiceMapNode"][];
+      edges: components["schemas"]["ServiceMapEdge"][];
+      /** @description Only the newest 50000 spans of the period were read. */
+      truncated: boolean;
+    };
     NotificationHistoryPageResponse: {
       items: components["schemas"]["NotificationHistoryItemResponse"][];
       nextCursor?: string;
@@ -2059,6 +2278,8 @@ export interface components {
     IssueIDPath: string;
     /** @description Alert rule UUID. */
     AlertRuleIDPath: string;
+    /** @description Trace id, 32 hexadecimal characters. */
+    TraceIDPath: string;
     /** @description Monitor UUID. */
     MonitorIDPath: string;
     /** @description Dashboard UUID. */
@@ -3994,6 +4215,198 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  searchProjectLogs: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 7 days after from, or 24 hours with q or attributeKey. */
+        to: string;
+        minSeverity?: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+        /** @description Exact service name. */
+        service?: string;
+        environmentId?: string;
+        /** @description 32 hexadecimal characters. */
+        traceId?: string;
+        /** @description Text the body contains, ignoring case. */
+        q?: string;
+        /** @description Attribute of the log or of its resource. Needs attributeValue. */
+        attributeKey?: string;
+        attributeValue?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Logs */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LogListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listProjectTraces: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 7 days after from. */
+        to: string;
+        /** @description Exact service name. */
+        service?: string;
+        environmentId?: string;
+        /** @description ok is every trace whose root span did not fail. */
+        status?: "ok" | "error";
+        minDurationMs?: number;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Root spans */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TraceListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getProjectServiceMap: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 1 hour after from. */
+        to: string;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Service map */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ServiceMapResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getOrganizationTrace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Trace id, 32 hexadecimal characters. */
+        traceId: components["parameters"]["TraceIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Trace */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TraceResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       default: components["responses"]["DefaultError"];
     };
   };

@@ -109,6 +109,7 @@ export interface IssueEventItem {
   platform: string;
   payloadSize: number;
   receivedAt: string;
+  traceId?: string;
   tags: Record<string, string>;
   payload: {
     user?: Record<string, unknown>;
@@ -154,6 +155,7 @@ export function IssueDetailCard({
   eventsLoading = false,
   eventsError,
   actionPending = false,
+  onOpenTrace,
 }: {
   issue: IssueItem;
   events: IssueEventItem[];
@@ -167,6 +169,7 @@ export function IssueDetailCard({
   eventsLoading?: boolean;
   eventsError?: string | null;
   actionPending?: boolean;
+  onOpenTrace?: (traceId: string) => void;
 }) {
   const latest = events[0];
   const frames =
@@ -335,6 +338,15 @@ export function IssueDetailCard({
           <p className="text-xs text-slate-400">
             Último evento recebido em <LocalDateTime iso={latest.receivedAt} />
           </p>
+          {latest.traceId && onOpenTrace && (
+            <button
+              type="button"
+              onClick={() => onOpenTrace(latest.traceId ?? "")}
+              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+            >
+              Ver trace deste evento
+            </button>
+          )}
 
           <div>
             <h3 className="mb-2 text-sm font-semibold text-slate-200">
@@ -427,9 +439,11 @@ export function IssueDetailCard({
 export function IssuesView({
   orgId,
   projectId,
+  onOpenTrace,
 }: {
   orgId: string;
   projectId: string;
+  onOpenTrace?: (traceId: string) => void;
 }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState("unresolved");
@@ -620,6 +634,7 @@ export function IssuesView({
           <div className="lg:col-span-7">
             {selected ? (
               <IssueDetailCard
+                onOpenTrace={onOpenTrace}
                 issue={selected}
                 events={eventsQ.data?.items ?? []}
                 eventsLoading={eventsQ.isLoading}

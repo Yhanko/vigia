@@ -18,6 +18,7 @@ import { CredentialsView } from "./components/CredentialsView";
 import { DashboardsView } from "./components/DashboardsView";
 import { MonitorsView } from "./components/MonitorsView";
 import { OverviewView } from "./components/OverviewView";
+import { TelemetryView } from "./components/TelemetryView";
 import { NotificationsView } from "./components/NotificationsView";
 import { EmptyState, ErrorState, LoadingState } from "./components/ViewState";
 import { getUserTimeZone } from "./utils/format";
@@ -29,6 +30,7 @@ type Tab =
   | "issues"
   | "projects"
   | "overview"
+  | "telemetry"
   | "monitors"
   | "dashboards"
   | "alerts"
@@ -41,6 +43,7 @@ const NAV_TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["issues", "Issues"],
   ["projects", "Projectos e SDK"],
   ["overview", "Resumo"],
+  ["telemetry", "Logs e traces"],
   ["monitors", "Monitores"],
   ["dashboards", "Dashboards"],
   ["alerts", "Alertas"],
@@ -54,6 +57,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>("issues");
   const [selectedOrgId, setSelectedOrgId] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [traceId, setTraceId] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [, setSignIns] = useState(0);
@@ -121,6 +125,7 @@ export function App() {
               onChange={(e) => {
                 setSelectedOrgId(e.target.value);
                 setSelectedProjectId("");
+                setTraceId("");
               }}
               className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1 text-sm text-white"
             >
@@ -191,7 +196,14 @@ export function App() {
         ) : (
           <>
             {tab === "issues" && (
-              <IssuesView orgId={activeOrgId} projectId={selectedProjectId} />
+              <IssuesView
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+                onOpenTrace={(id) => {
+                  setTraceId(id);
+                  setTab("telemetry");
+                }}
+              />
             )}
             {tab === "projects" && (
               <ProjectsAndOnboardingView
@@ -202,6 +214,14 @@ export function App() {
             )}
             {tab === "overview" && (
               <OverviewView orgId={activeOrgId} projectId={selectedProjectId} />
+            )}
+            {tab === "telemetry" && (
+              <TelemetryView
+                orgId={activeOrgId}
+                projectId={selectedProjectId}
+                traceId={traceId}
+                onOpenTrace={setTraceId}
+              />
             )}
             {tab === "monitors" && (
               <MonitorsView orgId={activeOrgId} projectId={selectedProjectId} />

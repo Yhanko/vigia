@@ -56,6 +56,8 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   UNSUPPORTED_MEDIA_TYPE: "Formato de pedido não suportado.",
   RATE_LIMIT_EXCEEDED:
     "Demasiados pedidos num curto espaço de tempo. Aguarda alguns segundos.",
+  QUERY_TOO_EXPENSIVE:
+    "A pesquisa demorou demasiado. Escolhe um período mais curto ou mais filtros.",
   QUOTA_EXCEEDED: "A quota do plano da organização foi atingida.",
   SSRF_BLOCKED: "O destino indicado não é permitido por política de segurança.",
   WEBHOOK_VERIFICATION_FAILED:

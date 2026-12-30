@@ -272,6 +272,23 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
                 {usageQ.data.eventsUsedMonth} / {usageQ.data.eventsLimitMonth}
               </div>
             </div>
+            <div className="rounded-lg bg-slate-950 p-4">
+              <div className="text-slate-300">Logs hoje (UTC)</div>
+              <div className="mt-1 text-xl font-bold text-white">
+                {usageQ.data.logsUsedToday} / {usageQ.data.logsLimitDay}
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-950 p-4">
+              <div className="text-slate-300">Spans hoje (UTC)</div>
+              <div className="mt-1 text-xl font-bold text-white">
+                {usageQ.data.spansUsedToday} / {usageQ.data.spansLimitDay}
+              </div>
+              {usageQ.data.spansUnsampledToday > 0 && (
+                <div className="text-xs text-slate-300">
+                  {usageQ.data.spansUnsampledToday} fora da amostra
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <p className="mt-2 text-sm text-slate-300">
