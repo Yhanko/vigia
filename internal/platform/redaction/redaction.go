@@ -36,6 +36,9 @@ type Options struct {
 var sensitiveKeySubstrings = []string{
 	"password",
 	"passwd",
+	"passphrase",
+	"palavra_passe",
+	"palavrapasse",
 	"secret",
 	"api_key",
 	"apikey",
@@ -43,22 +46,23 @@ var sensitiveKeySubstrings = []string{
 	"access_token",
 	"auth",
 	"authorization",
-	"credentials",
+	"credential",
 	"cookie",
-	"set-cookie",
 	"session",
 	"private_key",
+	"privatekey",
 	"mysql_pwd",
 }
 
 var sensitiveKeyWords = map[string]struct{}{
-	"pin": {},
-	"nif": {},
-	"bi":  {},
-	"cvv": {},
-	"cvc": {},
-	"ssn": {},
-	"pwd": {},
+	"pin":   {},
+	"nif":   {},
+	"bi":    {},
+	"cvv":   {},
+	"cvc":   {},
+	"ssn":   {},
+	"pwd":   {},
+	"senha": {}, // not inside "desenhar"
 }
 
 var sensitiveHeaderKeys = map[string]struct{}{
@@ -94,7 +98,9 @@ var (
 	// Free-text key=value credentials including prefixed env/config keys
 	// (e.g. password=..., DB_PASSWORD=..., POSTGRES_PASSWORD=..., APP_SECRET=...,
 	// passwd="...", pwd=..., ?token=..., secret=..., api_key=...) (CTO #85, #89).
-	inlineKVRe = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:[A-Za-z0-9_.-]*[_.-])?(?:password|passwd|pwd|secret|api_key|apikey|token|access_token|refresh_token|client_secret|private_key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
+	inlineKVRe = regexp.MustCompile(`(?i)((?:^|[\s?&;,('"])(?:[A-Za-z0-9_.-]*[_.-])?(?:password|passwd|passphrase|senha|pwd|secret|api[_-]?key|token|access_token|refresh_token|client_secret|private[_-]?key)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;,)'"]+)`)
+	// The same inside JSON written as text, such as a logged request body.
+	jsonKVRe = regexp.MustCompile(`(?i)("[A-Za-z0-9_.-]*(?:password|passwd|passphrase|\bsenha\b|secret|api[_-]?key|token|private[_-]?key)[A-Za-z0-9_.-]*"\s*:\s*)"(?:[^"\\]|\\.)*"`)
 )
 
 // IsSensitiveKey reports whether a map/object key or query parameter name
@@ -106,7 +112,7 @@ func IsSensitiveKey(key string) bool {
 	if trimmed == "" {
 		return false
 	}
-	lk := strings.ToLower(trimmed)
+	lk := strings.ReplaceAll(strings.ToLower(trimmed), "-", "_") // api-key, private-key
 	for _, sub := range sensitiveKeySubstrings {
 		if strings.Contains(lk, sub) {
 			return true
@@ -193,6 +199,7 @@ func scrubNonURL(s string) string {
 		return match
 	})
 	s = inlineKVRe.ReplaceAllString(s, "${1}"+FilteredValue)
+	s = jsonKVRe.ReplaceAllString(s, `${1}"`+FilteredValue+`"`)
 	return s
 }
 

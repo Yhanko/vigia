@@ -392,3 +392,26 @@ func TestScrubStringSecretAfterCard(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestSecretsInOtherSpellings(t *testing.T) {
+	for _, k := range []string{"x-api-key", "API-Key", "private-key", "privateKey", "senha", "senha_antiga", "palavra-passe", "passphrase", "credential"} {
+		if !redaction.IsSensitiveKey(k) {
+			t.Errorf("%q is not sensitive", k)
+		}
+	}
+	for _, k := range []string{"desenhar", "key", "api", "passageiro", "crédito"} {
+		if redaction.IsSensitiveKey(k) {
+			t.Errorf("%q is sensitive", k)
+		}
+	}
+	for in, want := range map[string]string{
+		`body {"user":"ana","password":"a\"b, c"}`: `body {"user":"ana","password":"[Filtered]"}`,
+		`{"accessToken" : "abc", "n": 1}`:          `{"accessToken" : "[Filtered]", "n": 1}`,
+		`login senha=abc api-key=def`:              `login senha=[Filtered] api-key=[Filtered]`,
+		`{"title":"token refused"}`:                `{"title":"token refused"}`,
+	} {
+		if got := redaction.ScrubString(in); got != want {
+			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
