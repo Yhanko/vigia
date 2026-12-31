@@ -123,6 +123,11 @@ case "$subcmd" in
     if [ -n "${FAKE_FAIL_HEALTH_SHA:-}" ] && [ "$cur" = "$FAKE_FAIL_HEALTH_SHA" ]; then
       exit 1
     fi
+    # FAKE_SLOW_SERVICE is still starting on its first check.
+    if [ -n "${FAKE_SLOW_SERVICE:-}" ] && [[ " $* " == *" ${FAKE_SLOW_SERVICE} /vigia healthcheck "* ]] && [ ! -f "${FAKE_RUNNING_FILE}.slow" ]; then
+      touch "${FAKE_RUNNING_FILE}.slow"
+      exit 1
+    fi
     exit 0
     ;;
   *)
@@ -152,6 +157,12 @@ while [ $# -gt 0 ]; do
 done
 
 cur="$(cat "${FAKE_RUNNING_FILE}" 2>/dev/null || true)"
+# The edge has no certificate yet on the first request.
+if [ -n "${FAKE_SLOW_EDGE:-}" ] && [ ! -f "${FAKE_RUNNING_FILE}.edge" ]; then
+  touch "${FAKE_RUNNING_FILE}.edge"
+  printf '000'
+  exit 35
+fi
 if [[ "$url" == */api/v1/status ]]; then
   if [ -n "$headers_out" ]; then
     printf 'HTTP/2 200\r\nStrict-Transport-Security: max-age=63072000\r\nX-Content-Type-Options: nosniff\r\n\r\n' > "$headers_out"
@@ -331,6 +342,35 @@ func TestDeployScriptBehavior(t *testing.T) {
 		}
 		if got := env.previousSHA(); got != sha0 {
 			t.Errorf("previous_sha = %q, want %q (must NOT be overwritten by failed deploy)", got, sha0)
+		}
+	})
+
+	t.Run("waits for processes and an edge that are still starting", func(t *testing.T) {
+		for _, slow := range []map[string]string{
+			{"FAKE_SLOW_SERVICE": "worker"},
+			{"FAKE_SLOW_SERVICE": "dispatcher"},
+			{"FAKE_SLOW_SERVICE": "fetcher"},
+			{"FAKE_SLOW_SERVICE": "evaluator"},
+			{"FAKE_SLOW_EDGE": "1"},
+		} {
+			env := newFakeDeployEnv(t, sha1, sha0)
+			if out, err := env.run(slow, "deploy", sha2); err != nil {
+				t.Errorf("%v: deploy failed: %v\n%s", slow, err, out)
+			}
+			if got := env.currentSHA(); got != sha2 {
+				t.Errorf("%v: current_sha = %q, want %q", slow, got, sha2)
+			}
+		}
+	})
+
+	t.Run("a process that never becomes healthy is named and rolled back", func(t *testing.T) {
+		env := newFakeDeployEnv(t, sha1, sha0)
+		out, err := env.run(map[string]string{"FAKE_FAIL_HEALTH_SHA": sha2}, "deploy", sha2)
+		if err == nil || !strings.Contains(out, "api não ficou saudável") {
+			t.Fatalf("deploy: err = %v, want a failure that names the api\n%s", err, out)
+		}
+		if got := env.runningSHA(); got != sha1 {
+			t.Errorf("running SHA = %q, want rollback to %q", got, sha1)
 		}
 	})
 

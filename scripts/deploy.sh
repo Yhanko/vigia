@@ -210,30 +210,64 @@ up_release() {
   fi
 }
 
+# wait_healthy espera por todos os processos do Vigia, não só pela API: o smoke test
+# verifica-os uma única vez e falhava se um deles ainda estivesse a arrancar.
 wait_healthy() {
   if [ -n "${VIGIA_WAIT_HEALTH_CMD:-}" ]; then
     bash -c "$VIGIA_WAIT_HEALTH_CMD"
     return $?
   fi
-  local i
+  local i svc pending=()
+  for svc in "${DEPLOY_SERVICES[@]}"; do
+    case "$svc" in
+      api|worker|dispatcher|fetcher|evaluator) pending+=("$svc") ;;
+    esac
+  done
   for i in $(seq 1 "$HEALTH_ATTEMPTS"); do
-    if docker compose "${COMPOSE_ARGS[@]}" exec -T api /vigia healthcheck >/dev/null 2>&1; then
+    while [ "${#pending[@]}" -gt 0 ]; do
+      docker compose "${COMPOSE_ARGS[@]}" exec -T "${pending[0]}" /vigia healthcheck >/dev/null 2>&1 || break
+      pending=("${pending[@]:1}")
+    done
+    if [ "${#pending[@]}" -eq 0 ]; then
       return 0
     fi
     if [ "$HEALTH_INTERVAL" != "0" ]; then
       sleep "$HEALTH_INTERVAL"
     fi
   done
-  echo "erro: a API não ficou saudável após ${HEALTH_ATTEMPTS} tentativas" >&2
+  echo "erro: ${pending[0]} não ficou saudável após ${HEALTH_ATTEMPTS} tentativas" >&2
+  return 1
+}
+
+smoke_base_url() {
+  if [ -n "${VIGIA_SMOKE_BASE_URL:-}" ]; then
+    printf '%s' "${VIGIA_SMOKE_BASE_URL%/}"
+  else
+    printf 'https://%s' "${VIGIA_DOMAIN:?definir VIGIA_DOMAIN}"
+  fi
+}
+
+# wait_edge espera que o Caddy responda pelo endereço público. No primeiro deploy
+# ainda não tem certificado e recusa as ligações TLS até o obter.
+wait_edge() {
+  local base_url i code=""
+  base_url="$(smoke_base_url)" || return 1
+  for i in $(seq 1 "$HEALTH_ATTEMPTS"); do
+    code="$(curl -s --retry 0 --max-time 5 -o /dev/null -w '%{http_code}' "${base_url}/api/v1/status")" || true
+    if [ "$code" = "200" ]; then
+      return 0
+    fi
+    if [ "$HEALTH_INTERVAL" != "0" ]; then
+      sleep "$HEALTH_INTERVAL"
+    fi
+  done
+  echo "erro: ${base_url} não respondeu 200 após ${HEALTH_ATTEMPTS} tentativas (último código: ${code:-nenhum})" >&2
   return 1
 }
 
 run_smoke() {
-  local base_url="${VIGIA_SMOKE_BASE_URL:-}"
-  if [ -z "$base_url" ]; then
-    local domain="${VIGIA_DOMAIN:?definir VIGIA_DOMAIN}"
-    base_url="https://${domain}"
-  fi
+  local base_url
+  base_url="$(smoke_base_url)" || return 1
   BASE_URL="$base_url" CHECK_DOCKER="$CHECK_DOCKER" VIGIA_DEPLOY_DIR="$DEPLOY_DIR" bash "${DEPLOY_DIR}/scripts/smoke-test.sh"
 }
 
@@ -246,6 +280,7 @@ rollback_services() {
     return 1
   fi
   wait_healthy || return 1
+  wait_edge || return 1
   run_smoke || return 1
 }
 
@@ -275,7 +310,7 @@ case "$ACTION" in
     fi
 
     # Fase 2 (serviços e configuração começam a mudar): qualquer falha dispara rollback automático.
-    if up_release "$TARGET_SHA" && wait_healthy && run_smoke; then
+    if up_release "$TARGET_SHA" && wait_healthy && wait_edge && run_smoke; then
       if [ -n "$prev_sha" ] && [[ "$prev_sha" =~ ^[0-9a-f]{40}$ ]] && [ "$prev_sha" != "$TARGET_SHA" ]; then
         write_state_file "${STATE_DIR}/previous_sha" "$prev_sha"
       fi
@@ -284,6 +319,8 @@ case "$ACTION" in
       exit 0
     fi
 
+    # Só o estado dos contentores: os logs podem levar dados e a saída do deploy é pública.
+    docker compose "${COMPOSE_ARGS[@]}" ps -a --format '{{.Service}}: {{.Status}}' >&2 || true
     echo "DEPLOY FALHOU para ${TARGET_SHA}!" >&2
     if [ -n "$prev_sha" ] && [[ "$prev_sha" =~ ^[0-9a-f]{40}$ ]] && [ "$prev_sha" != "$TARGET_SHA" ]; then
       if rollback_services "$prev_sha"; then
