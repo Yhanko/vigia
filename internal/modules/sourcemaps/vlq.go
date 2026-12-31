@@ -5,6 +5,15 @@ import (
 	"errors"
 	"sort"
 	"strings"
+
+	"github.com/Yhanko/vigia/internal/platform/textutil"
+)
+
+const (
+	maxMappings      = 1_000_000 // lines and segments: about 40 MiB
+	maxNameLength    = 1024
+	maxContextLength = 1024
+	contextRadius    = 5
 )
 
 // ParsedSourceMap holds the decoded Source Map v3 index for fast O(log N)
@@ -66,8 +75,14 @@ func ParseSourceMapV3(raw []byte) (*ParsedSourceMap, error) {
 		approxMem:      int64(len(raw)),
 	}
 
-	lineStrs := strings.Split(doc.Mappings, ";")
-	sm.lines = make([][]mappingEntry, len(lineStrs))
+	// Every separator becomes a few dozen bytes, so a small file could fill the
+	// memory of the worker, which every organization shares.
+	lineCount := strings.Count(doc.Mappings, ";") + 1
+	if lineCount+strings.Count(doc.Mappings, ",") > maxMappings {
+		return nil, ErrMapTooLarge
+	}
+	sm.lines = make([][]mappingEntry, lineCount)
+	sm.approxMem += int64(lineCount)*24 + int64(len(doc.Sources)+len(doc.SourcesContent)+len(doc.Names))*16
 
 	var (
 		srcIdx  int
@@ -76,14 +91,15 @@ func ParseSourceMapV3(raw []byte) (*ParsedSourceMap, error) {
 		nameIdx int
 	)
 
-	for lineIdx, lineStr := range lineStrs {
+	lineIdx := -1
+	for lineStr := range strings.SplitSeq(doc.Mappings, ";") {
+		lineIdx++
 		if lineStr == "" {
 			continue
 		}
 		genCol := 0
-		segs := strings.Split(lineStr, ",")
-		entries := make([]mappingEntry, 0, len(segs))
-		for _, seg := range segs {
+		entries := make([]mappingEntry, 0, strings.Count(lineStr, ",")+1)
+		for seg := range strings.SplitSeq(lineStr, ",") {
 			if seg == "" {
 				continue
 			}
@@ -154,31 +170,48 @@ func (sm *ParsedSourceMap) Lookup(line1, col1 int) OriginalPosition {
 	}
 
 	pos := OriginalPosition{
-		Filename: sm.Sources[e.srcIdx],
+		Filename: textutil.Truncate(sm.Sources[e.srcIdx], maxNameLength),
 		Line:     e.origLn + 1,
 		Column:   e.origCol + 1,
 		Found:    true,
 	}
 	if e.nameIdx >= 0 && e.nameIdx < len(sm.Names) {
-		pos.Function = sm.Names[e.nameIdx]
+		pos.Function = textutil.Truncate(sm.Names[e.nameIdx], maxNameLength)
 	}
 
-	if e.srcIdx < len(sm.SourcesContent) && sm.SourcesContent[e.srcIdx] != "" {
-		srcLines := strings.Split(sm.SourcesContent[e.srcIdx], "\n")
-		if e.origLn >= 0 && e.origLn < len(srcLines) {
-			pos.ContextLine = strings.TrimRight(srcLines[e.origLn], "\r")
-			startPre := max(0, e.origLn-5)
-			for i := startPre; i < e.origLn; i++ {
-				pos.PreContext = append(pos.PreContext, strings.TrimRight(srcLines[i], "\r"))
-			}
-			endPost := min(len(srcLines), e.origLn+6)
-			for i := e.origLn + 1; i < endPost; i++ {
-				pos.PostContext = append(pos.PostContext, strings.TrimRight(srcLines[i], "\r"))
-			}
-		}
+	if e.srcIdx < len(sm.SourcesContent) && sm.SourcesContent[e.srcIdx] != "" && e.origLn >= 0 {
+		pos.PreContext, pos.ContextLine, pos.PostContext = contextLines(sm.SourcesContent[e.srcIdx], e.origLn)
 	}
 
 	return pos
+}
+
+// contextLines returns line n of src, from 0, with the 5 lines before and after
+// it, reading no further than it needs. A line can be a whole minified file, so
+// each one is cut.
+func contextLines(src string, n int) (pre []string, line string, post []string) {
+	i := 0
+	for l := range strings.SplitSeq(src, "\n") {
+		if i > n+contextRadius {
+			break
+		}
+		if i >= n-contextRadius {
+			l = textutil.Truncate(strings.TrimRight(l, "\r"), maxContextLength)
+			switch {
+			case i < n:
+				pre = append(pre, l)
+			case i == n:
+				line = l
+			default:
+				post = append(post, l)
+			}
+		}
+		i++
+	}
+	if i <= n { // the file has fewer lines
+		return nil, "", nil
+	}
+	return pre, line, post
 }
 
 func decodeVLQSegment(seg string) ([]int, error) {

@@ -34,7 +34,12 @@ const (
 	// MaxPendingChunkBytes caps total pending (unexpired) chunks per organization
 	// to min(plan.max_artifact_bytes, 256 MiB) (CTO #67).
 	MaxPendingChunkBytes int64 = 256 << 20
+	// maxAssembleChunks is far more than a bundle of the maximum size needs.
+	maxAssembleChunks = 1000
 )
+
+// ErrInvalidAssemble is a request to assemble that can never work.
+var ErrInvalidAssemble = errors.New("sourcemaps: invalid checksum or list of chunks")
 
 // SecretCipher encrypts and decrypts source map blobs at rest using ADR-015
 // envelope encryption (per-organization key scope).
@@ -92,6 +97,10 @@ type Service struct {
 	cache    *LRUCache
 	clk      clock.Clock
 	logger   *slog.Logger
+
+	// A bundle, or a map being read, can take a large part of the memory of the
+	// process. One at a time is enough for an operation this rare.
+	bundle, parse chan struct{}
 }
 
 // ServiceConfig configures sourcemaps.Service.
@@ -137,6 +146,8 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		cache:    cache,
 		clk:      clk,
 		logger:   logger,
+		bundle:   make(chan struct{}, 1),
+		parse:    make(chan struct{}, 1),
 	}, nil
 }
 
@@ -232,8 +243,8 @@ func (s *Service) RequestAssemble(
 	release string,
 ) (AssembleResult, error) {
 	checksumSHA1 = strings.ToLower(strings.TrimSpace(checksumSHA1))
-	if !isHex40(checksumSHA1) {
-		return AssembleResult{}, errors.New("sourcemaps: invalid bundle checksum")
+	if !isHex40(checksumSHA1) || len(chunkSHA1s) > maxAssembleChunks {
+		return AssembleResult{}, ErrInvalidAssemble
 	}
 	orgUUID, err := parseUUID(tenantID.String())
 	if err != nil {
@@ -253,7 +264,7 @@ func (s *Service) RequestAssemble(
 	for _, c := range chunkSHA1s {
 		c = strings.ToLower(strings.TrimSpace(c))
 		if !isHex40(c) {
-			return AssembleResult{}, errors.New("sourcemaps: invalid chunk sha1")
+			return AssembleResult{}, ErrInvalidAssemble
 		}
 		normalizedIDs = append(normalizedIDs, c)
 	}
@@ -380,6 +391,12 @@ func (s *Service) ProcessAssembleBundle(ctx context.Context, args AssembleBundle
 		})
 	}
 
+	select {
+	case s.bundle <- struct{}{}:
+		defer func() { <-s.bundle }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	markStatus("assembling", "", 0, 0)
 
 	var combined bytes.Buffer
@@ -758,6 +775,16 @@ func (s *Service) loadSourceMap(
 	if sm, ok := s.cache.Get(cacheKey); ok {
 		return sm, true
 	}
+	select {
+	case s.parse <- struct{}{}:
+		defer func() { <-s.parse }()
+	case <-ctx.Done():
+		return nil, false
+	}
+	// Events of the same error arrive together: the first one read the map.
+	if sm, ok := s.cache.Get(cacheKey); ok {
+		return sm, true
+	}
 
 	enc, err := s.store.Get(ctx, art.ObjectKey)
 	if err != nil {
@@ -769,7 +796,9 @@ func (s *Service) loadSourceMap(
 	}
 	sm, err := ParseSourceMapV3(plain)
 	if err != nil {
-		return nil, false
+		// Remember it: reading it again for every event would be as slow.
+		s.logger.WarnContext(ctx, "sourcemaps: unusable map", "artifact_id", art.ID.String(), "error", err)
+		sm = &ParsedSourceMap{}
 	}
 	s.cache.Put(cacheKey, sm)
 

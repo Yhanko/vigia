@@ -105,6 +105,11 @@ func (h *Handler) authenticateCLI(w http.ResponseWriter, r *http.Request, pathOr
 	rawKey := strings.TrimSpace(authHdr[len(prefix):])
 	clientIP := httpserver.ClientIP(r, h.trustedProxies)
 	cred, err := h.auth.AuthenticateSecret(r.Context(), rawKey, clientIP)
+	if errors.Is(err, credentials.ErrBackendUnavailable) {
+		w.Header().Set("Retry-After", "30")
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Authentication is temporarily unavailable.")
+		return credentials.AuthenticatedCredential{}, database.TenantID{}, false
+	}
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid or revoked API token.")
 		return credentials.AuthenticatedCredential{}, database.TenantID{}, false
@@ -264,8 +269,13 @@ func (h *Handler) handleAssemble(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := h.svc.RequestAssemble(r.Context(), tid, cred.ProjectID, req.Checksum, req.Chunks, req.Version)
-	if err != nil {
+	if errors.Is(err, ErrInvalidAssemble) {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "sourcemaps: request assemble", "error", err)
+		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to assemble the bundle.")
 		return
 	}
 	if res.MissingChunks == nil {
@@ -304,6 +314,16 @@ func (h *Handler) handleDirectUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The whole bundle is held in memory. ReadTimeout limits how long a slow
+	// client can keep the others waiting.
+	select {
+	case h.svc.bundle <- struct{}{}:
+		defer func() { <-h.svc.bundle }()
+	default:
+		w.Header().Set("Retry-After", "10")
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Another bundle is being processed. Try again shortly.")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxDirectZipBytes)
 	zipBytes, err := io.ReadAll(r.Body)
 	if err != nil || len(zipBytes) == 0 {
