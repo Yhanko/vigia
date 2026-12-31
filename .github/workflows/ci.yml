@@ -75,7 +75,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test -race
-        run: go test -race -count=1 -coverprofile=coverage.out ./...
+        run: bash scripts/ci/run-tests.sh go test -race -count=1 -coverprofile=coverage.out ./...
       - name: fuzz redaction (curto, CTO #88)
         run: go test -fuzz=^FuzzScrubText$ -fuzztime=5s ./internal/platform/redaction
       - name: go sdk test -race & fuzz (sdks/go)
@@ -131,7 +131,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test -race -tags=integration
-        run: go test -race -p 1 -count=1 -timeout=20m -tags=integration -v ./...
+        run: bash scripts/ci/run-tests.sh go test -race -p 1 -count=1 -timeout=20m -tags=integration -v ./...
 
   security:
     name: security (govulncheck, gitleaks)
@@ -164,14 +164,7 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@v4
       - name: testes dentro do container
-        run: |
-          set -o pipefail
-          if ! docker buildx build --progress=plain --target test . 2>&1 | tee /tmp/test-stage.log; then
-            # Which test failed, in the summary of the run.
-            grep -E -- '--- FAIL|[[:space:]]FAIL[[:space:]]|_test\.go:[0-9]+:|panic:|ERROR:' /tmp/test-stage.log |
-              head -8 | cut -c1-300 | sed 's/^/::error::/' || true
-            exit 1
-          fi
+        run: bash scripts/ci/run-tests.sh docker buildx build --progress=plain --target test .
       - name: build da imagem runtime
         run: docker buildx build --target runtime -t vigia:ci --load .
       - name: build da imagem de backup
