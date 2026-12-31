@@ -204,7 +204,7 @@ Decisão do CTO sobre o spike `docs/plans/2.4-source-maps-spike.md`.
 
 ### 7.2 Limites e segurança do upload
 - **Chunks:** SHA-1 verificado (é o algoritmo que o protocolo usa; só serve para integridade, nunca para segurança). Tamanho máximo por chunk anunciado no `GET chunk-upload`.
-- **Bundle:** no máximo **50 MiB** descomprimido e **2 000 ficheiros**. Cada `.map` até 10 MiB. Rácio de compressão máximo de 100:1 (zip-bomb). Os nomes dentro do ZIP são normalizados: recusar `..`, caminhos absolutos e links simbólicos.
+- **Bundle:** no máximo **50 MiB** descomprimido e **2 000 ficheiros**. Cada `.map` até 10 MiB. Rácio de compressão máximo de 100:1 (zip-bomb). Os nomes dentro do ZIP são normalizados: recusar `..`, caminhos absolutos e links simbólicos. O upload directo processa um bundle de cada vez por processo; os outros recebem `503` com `Retry-After`.
 - **Quota por organização:** `plans.max_artifact_bytes` (ADR-009), com `429` quando excedida.
 - **O `assemble` é assíncrono** (job River na fila `maintenance`): o endpoint devolve o estado (`created | assembling | ok | error`), como o `sentry-cli` espera.
 - **Os artefactos nunca são servidos de volta** por nenhuma rota pública. Só o worker os lê, e a UI mostra as linhas de contexto do frame.
@@ -220,7 +220,7 @@ Decisão do CTO sobre o spike `docs/plans/2.4-source-maps-spike.md`.
 - **Orçamento:**
   - alvo de 50 ms por evento, tecto de **500 ms**;
   - cache LRU em memória dos mapas já processados, até 64 MiB por processo worker;
-  - parse com limites de memória.
+  - parse com limites de memória: no máximo 1 000 000 de linhas e segmentos por mapa, um mapa de cada vez, e nomes e linhas de contexto até 1 KiB. Um mapa acima do limite é tratado como em falta.
   - Se faltar o artefacto ou o tempo esgotar, o evento é guardado com os frames minificados e uma nota em `_meta`, sem erro e sem retry.
 - O frame original guarda o minificado em `_raw`. As linhas de contexto (`context_line` e as linhas antes e depois) vêm do `sourcesContent` e passam pela redacção da ingestão.
 
