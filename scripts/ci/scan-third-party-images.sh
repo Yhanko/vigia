@@ -36,7 +36,9 @@ echo "|---|---|" >>"$summary"
 while IFS= read -r image; do
   echo "== $image"
   status=0
-  docker run --rm -v "$cache:/root/.cache" -v "$PWD/.trivyignore:/.trivyignore:ro" "$TRIVY_IMAGE" \
+  # Pulled first: Docker resumes a broken download, and Trivy does not.
+  docker pull --quiet "$image" </dev/null &&
+    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro -v "$cache:/root/.cache" -v "$PWD/.trivyignore:/.trivyignore:ro" "$TRIVY_IMAGE" \
     image --quiet --no-progress --timeout 15m --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
     --ignorefile /.trivyignore --exit-code 10 "$image" </dev/null || status=$?
   case "$status" in
