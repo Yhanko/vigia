@@ -1,15 +1,15 @@
 # Delivers the internal alerts without the Vigia dispatcher (README §14.3): a
-# broken dispatcher must still be reported. Uses the operations bot of the
-# external watchdog, never the customer-facing bot.
+# broken dispatcher must still be reported. Uses the webhook of
+# the operations channel, never the customer-facing bot (ADR-045 §3.7).
 route:
-  receiver: ops-telegram
+  receiver: ops-discord
   group_by: [alertname]
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
   routes:
     - matchers: [severity="warning"]
-      receiver: ops-telegram
+      receiver: ops-discord
       repeat_interval: 24h
 
 inhibit_rules:
@@ -18,14 +18,12 @@ inhibit_rules:
     target_matchers: [alertname!="DatabaseUnavailable"]
 
 receivers:
-  - name: ops-telegram
-    telegram_configs:
-      - bot_token_file: /run/secrets/ops_telegram_bot_token
-        chat_id_file: /run/secrets/ops_telegram_chat_id
+  - name: ops-discord
+    discord_configs:
+      - webhook_url_file: /run/secrets/ops_discord_webhook_url
         send_resolved: true
-        parse_mode: ""
+        title: '{{ if eq .Status "firing" }}[VIGIA ALERTA]{{ else }}[VIGIA RESOLVIDO]{{ end }} {{ .CommonLabels.alertname }}'
         message: |-
-          {{ if eq .Status "firing" }}[VIGIA ALERTA]{{ else }}[VIGIA RESOLVIDO]{{ end }} {{ .CommonLabels.alertname }}
           {{ range .Alerts }}{{ .Annotations.summary }}
           Runbook: {{ .Annotations.runbook }}
           {{ end }}

@@ -63,8 +63,7 @@ services:
       - ./infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager
     secrets:
-      - ops_telegram_bot_token
-      - ops_telegram_chat_id
+      - ops_discord_webhook_url
     networks:
       - backend
       - monitoring_egress
@@ -112,7 +111,7 @@ networks:
   backend:
     name: ${VIGIA_BACKEND_NETWORK:-vigia_backend}
     external: true
-  # Outbound only for the Telegram API.
+  # Outbound only for the Discord webhook.
   monitoring_egress:
     driver: bridge
   # A published port needs a non-internal network.
@@ -125,9 +124,7 @@ volumes:
   grafana_data:
 
 secrets:
-  ops_telegram_bot_token:
-    file: ./secrets/ops_telegram_bot_token.txt
-  ops_telegram_chat_id:
-    file: ./secrets/ops_telegram_chat_id.txt
+  ops_discord_webhook_url:
+    file: ./secrets/ops_discord_webhook_url.txt
   grafana_admin_password:
     file: ./secrets/grafana_admin_password.txt

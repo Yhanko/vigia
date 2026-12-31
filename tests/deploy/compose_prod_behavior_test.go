@@ -74,8 +74,7 @@ func runProdComposeConfigJSON(t *testing.T, extraEnv map[string]string) resolved
 		"backup_age_recipient",
 		"smtp_password",
 		"brevo_webhook_token",
-		"telegram_bot_token",
-		"telegram_webhook_secret",
+		"discord_bot_token",
 		"electrosoftware_api_key",
 		"electrosoftware_webhook_token",
 	} {
@@ -212,7 +211,7 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		}
 	})
 
-	// #78: Brevo token in api; Telegram and ElectroSoftware vars/secrets in api and dispatcher;
+	// #78: Brevo token in api; Discord and ElectroSoftware vars/secrets in api and dispatcher;
 	// least-privilege secrets per process.
 	t.Run("CTO #78 channels and least-privilege secrets per service", func(t *testing.T) {
 		api := cfg.Services["api"]
@@ -220,9 +219,10 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 			"EMAIL_PROVIDER",
 			"EMAIL_EVENTS_PROVIDER",
 			"BREVO_WEBHOOK_TOKEN_FILE",
-			"TELEGRAM_PROVIDER",
-			"TELEGRAM_BOT_TOKEN_FILE",
-			"TELEGRAM_WEBHOOK_SECRET_FILE",
+			"DISCORD_PROVIDER",
+			"DISCORD_BOT_TOKEN_FILE",
+			"DISCORD_APPLICATION_ID",
+			"DISCORD_PUBLIC_KEY",
 			"WHATSAPP_PROVIDER",
 			"ELECTROSOFTWARE_BASE_URL",
 			"ELECTROSOFTWARE_INSTANCE",
@@ -239,6 +239,7 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		wantAPISecrets := []string{
 			"api_key_pepper",
 			"brevo_webhook_token",
+			"discord_bot_token",
 			"electrosoftware_api_key",
 			"electrosoftware_webhook_token",
 			"encryption_key",
@@ -246,8 +247,6 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 			"redis_password",
 			"session_secret",
 			"smtp_password",
-			"telegram_bot_token",
-			"telegram_webhook_secret",
 		}
 		if got := secretNames(api); !slices.Equal(got, wantAPISecrets) {
 			t.Errorf("api secrets = %v, want %v", got, wantAPISecrets)
@@ -257,8 +256,10 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		for _, reqEnv := range []string{
 			"EMAIL_PROVIDER",
 			"SMTP_PASSWORD_FILE",
-			"TELEGRAM_PROVIDER",
-			"TELEGRAM_BOT_TOKEN_FILE",
+			"DISCORD_PROVIDER",
+			"DISCORD_BOT_TOKEN_FILE",
+			"DISCORD_APPLICATION_ID",
+			"DISCORD_PUBLIC_KEY",
 			"WHATSAPP_PROVIDER",
 			"ELECTROSOFTWARE_BASE_URL",
 			"ELECTROSOFTWARE_INSTANCE",
@@ -270,7 +271,6 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		}
 		for _, forbiddenEnv := range []string{
 			"BREVO_WEBHOOK_TOKEN_FILE",
-			"TELEGRAM_WEBHOOK_SECRET_FILE",
 			"ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE",
 		} {
 			if _, ok := disp.Environment[forbiddenEnv]; ok {
@@ -279,13 +279,13 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		}
 		wantDispSecrets := []string{
 			"api_key_pepper",
+			"discord_bot_token",
 			"electrosoftware_api_key",
 			"encryption_key",
 			"postgres_app_password",
 			"redis_password",
 			"session_secret",
 			"smtp_password",
-			"telegram_bot_token",
 		}
 		if got := secretNames(disp); !slices.Equal(got, wantDispSecrets) {
 			t.Errorf("dispatcher secrets = %v, want %v", got, wantDispSecrets)
@@ -345,14 +345,14 @@ func TestProdComposeResolvedConfigJSON(t *testing.T) {
 		cfgNone := runProdComposeConfigJSON(t, map[string]string{
 			"EMAIL_PROVIDER":        "none",
 			"EMAIL_EVENTS_PROVIDER": "none",
-			"TELEGRAM_PROVIDER":     "none",
+			"DISCORD_PROVIDER":      "none",
 			"WHATSAPP_PROVIDER":     "none",
 			"SMTP_URL":              "",
 			"SMTP_FROM_ALERTS":      "",
 			"SMTP_FROM_ACCOUNT":     "",
 		})
 		for _, svcName := range []string{"api", "dispatcher"} {
-			for _, k := range []string{"EMAIL_PROVIDER", "TELEGRAM_PROVIDER", "WHATSAPP_PROVIDER"} {
+			for _, k := range []string{"EMAIL_PROVIDER", "DISCORD_PROVIDER", "WHATSAPP_PROVIDER"} {
 				if v, _ := envVal(cfgNone.Services[svcName], k); strings.ToLower(v) != "none" {
 					t.Errorf("%s %s = %q, want none", svcName, k, v)
 				}

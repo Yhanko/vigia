@@ -158,8 +158,7 @@ func TestFullProductionDeployRehearsal_CTO92(t *testing.T) {
 		"backup_age_recipient":          "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
 		"smtp_password":                 strings.Repeat("d", 64),
 		"brevo_webhook_token":           strings.Repeat("e", 64),
-		"telegram_bot_token":            strings.Repeat("f", 64),
-		"telegram_webhook_secret":       strings.Repeat("7", 64),
+		"discord_bot_token":             strings.Repeat("f", 64),
 		"electrosoftware_api_key":       strings.Repeat("8", 64),
 		"electrosoftware_webhook_token": strings.Repeat("9", 64),
 	}
@@ -179,7 +178,7 @@ func TestFullProductionDeployRehearsal_CTO92(t *testing.T) {
 		"APP_ENV=staging",
 		"EMAIL_PROVIDER=none",
 		"EMAIL_EVENTS_PROVIDER=brevo",
-		"TELEGRAM_PROVIDER=none",
+		"DISCORD_PROVIDER=none",
 		"WHATSAPP_PROVIDER=none",
 		"BREVO_WEBHOOK_ALLOWED_IPS=127.0.0.1/32",
 	}, "\n") + "\n"

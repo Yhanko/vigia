@@ -50,7 +50,6 @@ http://127.0.0.1:8081 {
 				request>headers>Cookie delete
 				request>headers>Apikey delete
 				request>headers>X-Sentry-Auth delete
-				request>headers>X-Telegram-Bot-Api-Secret-Token delete
 				resp_headers>Set-Cookie delete
 			}
 		}

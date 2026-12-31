@@ -7,7 +7,7 @@
 #   2. GET ${VIGIA_PUBLIC_URL}/metrics NÃO responde HTTP 200 (evita fuga de métricas internas).
 #   3. Certificado TLS válido por pelo menos ${TLS_MIN_DAYS:-14} dias (quando https://).
 #
-# Em caso de falha, envia alerta sanitizado por um canal independente (Telegram ou Webhook).
+# Em caso de falha, envia alerta sanitizado por um canal independente (Discord ou outro webhook).
 set -euo pipefail
 
 PUBLIC_URL="${VIGIA_PUBLIC_URL:?definir VIGIA_PUBLIC_URL (ex.: https://vigia.ao)}"
@@ -18,18 +18,19 @@ notify_external() {
   local summary="$1"
   local sent=0
 
-  if [ -n "${ALERT_TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${ALERT_TELEGRAM_CHAT_ID:-}" ]; then
-    curl -sS --max-time 10 -X POST \
-      "https://api.telegram.org/bot${ALERT_TELEGRAM_BOT_TOKEN}/sendMessage" \
-      -d "chat_id=${ALERT_TELEGRAM_CHAT_ID}" \
-      --data-urlencode "text=[VIGIA ALERTA EXTERNO] ${summary}" >/dev/null || true
+  # Escapa aspas/barras para JSON seguro sem depender de jq.
+  local safe_summary
+  safe_summary="$(printf '%s' "$summary" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' ')"
+
+  # O webhook do canal da equipa, separado do bot dos clientes (ADR-045 §3.7).
+  if [ -n "${ALERT_DISCORD_WEBHOOK_URL:-}" ]; then
+    curl -sS --max-time 10 -X POST "${ALERT_DISCORD_WEBHOOK_URL}" \
+      -H "Content-Type: application/json" \
+      -d "{\"content\":\"[VIGIA ALERTA EXTERNO] ${safe_summary}\",\"allowed_mentions\":{\"parse\":[]}}" >/dev/null || true
     sent=1
   fi
 
   if [ -n "${ALERT_WEBHOOK_URL:-}" ]; then
-    # Escapa aspas/barras para JSON seguro sem depender de jq.
-    local safe_summary
-    safe_summary="$(printf '%s' "$summary" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' ')"
     curl -sS --max-time 10 -X POST "${ALERT_WEBHOOK_URL}" \
       -H "Content-Type: application/json" \
       -d "{\"source\":\"vigia-external-watchdog\",\"status\":\"alert\",\"message\":\"${safe_summary}\"}" >/dev/null || true
@@ -37,7 +38,7 @@ notify_external() {
   fi
 
   if [ "$sent" -eq 0 ]; then
-    echo "AVISO: nenhum canal de alerta externo configurado (ALERT_TELEGRAM_BOT_TOKEN/CHAT_ID ou ALERT_WEBHOOK_URL)" >&2
+    echo "AVISO: nenhum canal de alerta externo configurado (ALERT_DISCORD_WEBHOOK_URL ou ALERT_WEBHOOK_URL)" >&2
   fi
 }
 

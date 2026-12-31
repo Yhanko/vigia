@@ -199,7 +199,7 @@ jobs:
       - name: compose válido
         run: |
           mkdir -p secrets
-          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password brevo_webhook_token telegram_bot_token telegram_webhook_secret electrosoftware_api_key electrosoftware_webhook_token; do
+          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password brevo_webhook_token discord_bot_token electrosoftware_api_key electrosoftware_webhook_token; do
             openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
@@ -218,7 +218,7 @@ jobs:
             ACME_EMAIL="ops@vigia.example" \
             EMAIL_PROVIDER="none" \
             EMAIL_EVENTS_PROVIDER="none" \
-            TELEGRAM_PROVIDER="none" \
+            DISCORD_PROVIDER="none" \
             WHATSAPP_PROVIDER="none" \
             docker compose -f compose.yaml -f compose.prod.yaml config --quiet
 
@@ -275,7 +275,7 @@ jobs:
       - name: instalação completa em containers
         run: |
           mkdir -p secrets
-          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password brevo_webhook_token telegram_bot_token telegram_webhook_secret electrosoftware_api_key electrosoftware_webhook_token; do
+          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password brevo_webhook_token discord_bot_token electrosoftware_api_key electrosoftware_webhook_token; do
             openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
           done
           printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"

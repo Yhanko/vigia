@@ -190,7 +190,7 @@ func TestProdAPIBootWithComposeConfig(t *testing.T) {
 		"EMAIL_PROVIDER":           "none",
 		"EMAIL_EVENTS_PROVIDER":    "brevo",
 		"BREVO_WEBHOOK_TOKEN_FILE": "/run/secrets/brevo_webhook_token",
-		"TELEGRAM_PROVIDER":        "none",
+		"DISCORD_PROVIDER":         "none",
 		"WHATSAPP_PROVIDER":        "none",
 		"ARTIFACT_STORE":           "disk",
 	}

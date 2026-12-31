@@ -29,8 +29,7 @@ jobs:
         env:
           VIGIA_PUBLIC_URL: ${{ vars.VIGIA_PUBLIC_URL }}
           TLS_MIN_DAYS: ${{ vars.VIGIA_TLS_MIN_DAYS || '14' }}
-          ALERT_TELEGRAM_BOT_TOKEN: ${{ secrets.WATCHDOG_TELEGRAM_BOT_TOKEN }}
-          ALERT_TELEGRAM_CHAT_ID: ${{ secrets.WATCHDOG_TELEGRAM_CHAT_ID }}
+          ALERT_DISCORD_WEBHOOK_URL: ${{ secrets.WATCHDOG_DISCORD_WEBHOOK_URL }}
           ALERT_WEBHOOK_URL: ${{ secrets.WATCHDOG_ALERT_WEBHOOK_URL }}
         run: |
           if [ -z "${VIGIA_PUBLIC_URL}" ]; then
