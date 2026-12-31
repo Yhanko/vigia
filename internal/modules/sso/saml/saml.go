@@ -226,7 +226,11 @@ func (c *Client) Verify(samlResponse, requestID string, consume ConsumeFunc) (id
 	if err != nil {
 		return idp.Identity{}, err
 	}
-	return idp.NewIdentity(nameID.Value, email, name)
+	id, err := idp.NewIdentity(nameID.Value, email, name)
+	if err == nil && len(a.AuthnStatements) == 1 {
+		id.AuthenticatedAt = a.AuthnStatements[0].AuthnInstant.UTC()
+	}
+	return id, err
 }
 
 // attribute returns the value of the first known attribute. Several different

@@ -761,40 +761,43 @@ type Span struct {
 	DroppedAttributes int32              `json:"dropped_attributes"`
 }
 
-type SsoIdentity struct {
-	ID              pgtype.UUID        `json:"id"`
-	OrganizationID  pgtype.UUID        `json:"organization_id"`
-	ProviderID      pgtype.UUID        `json:"provider_id"`
-	UserID          pgtype.UUID        `json:"user_id"`
-	ExternalSubject string             `json:"external_subject"`
-	ExternalEmail   string             `json:"external_email"`
-	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-}
-
-type SsoProvider struct {
+type SsoConnection struct {
 	ID                        pgtype.UUID        `json:"id"`
 	OrganizationID            pgtype.UUID        `json:"organization_id"`
-	Name                      string             `json:"name"`
-	Kind                      string             `json:"kind"`
-	Enabled                   bool               `json:"enabled"`
-	EnforceSso                bool               `json:"enforce_sso"`
-	JitProvisioning           bool               `json:"jit_provisioning"`
+	Protocol                  string             `json:"protocol"`
+	Status                    string             `json:"status"`
 	DefaultRole               string             `json:"default_role"`
-	Domains                   []string           `json:"domains"`
 	OidcIssuer                *string            `json:"oidc_issuer"`
 	OidcClientID              *string            `json:"oidc_client_id"`
 	OidcClientSecretEncrypted []byte             `json:"oidc_client_secret_encrypted"`
-	OidcScopes                []string           `json:"oidc_scopes"`
 	SamlIdpEntityID           *string            `json:"saml_idp_entity_id"`
-	SamlIdpSsoUrl             *string            `json:"saml_idp_sso_url"`
-	SamlIdpCertPem            *string            `json:"saml_idp_cert_pem"`
-	SamlSpEntityID            *string            `json:"saml_sp_entity_id"`
-	SamlSpPrivateKeyEncrypted []byte             `json:"saml_sp_private_key_encrypted"`
-	SamlSpCertPem             *string            `json:"saml_sp_cert_pem"`
-	CreatedBy                 pgtype.UUID        `json:"created_by"`
+	SamlSsoUrl                *string            `json:"saml_sso_url"`
+	SamlCertificates          *string            `json:"saml_certificates"`
+	ConfigVersion             int32              `json:"config_version"`
+	TestedVersion             *int32             `json:"tested_version"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SsoDomain struct {
+	ID                pgtype.UUID        `json:"id"`
+	OrganizationID    pgtype.UUID        `json:"organization_id"`
+	Domain            string             `json:"domain"`
+	VerificationToken string             `json:"verification_token"`
+	VerifiedAt        pgtype.Timestamptz `json:"verified_at"`
+	LastCheckedAt     pgtype.Timestamptz `json:"last_checked_at"`
+	FailingSince      pgtype.Timestamptz `json:"failing_since"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type SsoIdentity struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ConnectionID   pgtype.UUID        `json:"connection_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	Subject        string             `json:"subject"`
+	LastLoginAt    pgtype.Timestamptz `json:"last_login_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type Team struct {

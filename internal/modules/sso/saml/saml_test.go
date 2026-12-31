@@ -177,7 +177,7 @@ func TestVerifyAcceptsSignedAssertionOrResponse(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := idp.Identity{Subject: "user-42", Email: "ana@example.com", Name: "Ana Silva"}
+			want := idp.Identity{Subject: "user-42", Email: "ana@example.com", Name: "Ana Silva", AuthenticatedAt: testNow}
 			if got != want || gotID != "a-1" {
 				t.Fatalf("got %+v, assertion %q", got, gotID)
 			}

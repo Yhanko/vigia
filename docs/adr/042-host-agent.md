@@ -28,7 +28,7 @@ A Fase 3 aceita métricas por push, mas o cliente tem de escrever o seu próprio
 - **Credencial:** `vg_ing_` lida de um ficheiro, recusado se for legível por outros utilizadores. Nunca por argumento, onde apareceria em `ps`.
 - **Envio:** só `https` (excepto loopback), TLS 1.2+, sem redirects; CA própria e certificado de cliente (mTLS) opcionais. A verificação TLS não se desliga.
 - **Falhas:** fila em memória com tecto de 10 000 pontos, que descarta os mais antigos; backoff com jitter; respeita `Retry-After`; `401` e `403` abrandam para uma tentativa por 5 min. Pontos com mais de 24 h são descartados (ADR-007).
-- `eventId` fixo por ponto, para que a repetição não conte duas vezes.
+- `event_id` fixo por ponto, para que a repetição não conte duas vezes.
 - Intervalo de 60 s por defeito, mínimo de 10 s.
 
 ## 4. Consequências

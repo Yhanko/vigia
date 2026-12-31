@@ -37,6 +37,10 @@ http://127.0.0.1:8081 {
 	@sse_stream_log path /api/v1/stream
 	log_skip @sse_stream_log
 
+	# ADR-040: o endereço de regresso do login por SSO leva códigos de uso único.
+	@sso_callback_log path /api/v1/auth/sso/*
+	log_skip @sso_callback_log
+
 	log {
 		output stdout
 		format filter {

@@ -103,6 +103,7 @@ func baseClaims() map[string]any {
 	return map[string]any{
 		"iss": testIssuer, "aud": testClientID, "sub": "user-42", "nonce": "nonce-1", "iat": testNow.Unix(),
 		"exp": testNow.Add(5 * time.Minute).Unix(), "email": "Ana@Example.com", "email_verified": true, "name": "Ana Silva",
+		"auth_time": testNow.Add(-time.Minute).Unix(),
 	}
 }
 
@@ -171,7 +172,7 @@ func TestAuthURLAndExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (idp.Identity{Subject: "user-42", Email: "ana@example.com", Name: "Ana Silva"}); got != want {
+	if want := (idp.Identity{Subject: "user-42", Email: "ana@example.com", Name: "Ana Silva", AuthenticatedAt: testNow.Add(-time.Minute)}); got != want {
 		t.Fatalf("got %+v", got)
 	}
 	if f.tokenForm.Get("code_verifier") != testVerifier || f.tokenForm.Get("code") != "code-1" {

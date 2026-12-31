@@ -17,6 +17,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/collectors"
 	"github.com/Yhanko/vigia/internal/modules/incidents"
+	"github.com/Yhanko/vigia/internal/modules/sso"
 	"github.com/Yhanko/vigia/internal/modules/stream"
 )
 
@@ -90,8 +91,6 @@ func TestRoutesAreDocumented(t *testing.T) {
 				continue
 			case strings.HasPrefix(path, "/api/"): // the contract of Sentry's SDKs and CLI (ADR-017, ADR-018)
 				continue
-			case strings.Contains(path, "/sso/"): // changing under CTO #100
-				continue
 			}
 			found++
 			if key := strings.ToLower(m[1]) + " " + pathParam.ReplaceAllString(path, "{}"); !documented[key] {
@@ -111,9 +110,6 @@ func TestErrorCodesAreInTheCatalog(t *testing.T) {
 	}
 	found := 0
 	sources(t, func(file, src string) {
-		if strings.HasPrefix(file, "internal/modules/sso/") { // changing under CTO #100
-			return
-		}
 		for _, m := range errorCall.FindAllStringSubmatch(src, -1) {
 			found++
 			if !strings.Contains(string(catalog), "| `"+m[1]+"` |") {
@@ -151,6 +147,16 @@ func TestSchemasMatchTheCode(t *testing.T) {
 		"CollectorCredentials":    {value: collectors.CredentialsPayload{}},
 		"CollectorHTTPConfig":     {value: collectors.HTTPGetJSONConfig{}},
 		"CollectorDatabaseConfig": {value: collectors.DBReadOnlyConfig{}},
+		"SSOSettings":             {value: sso.Settings{}, response: true},
+		"SSOServiceProvider":      {value: sso.ServiceProvider{}, response: true},
+		"SSOConnection":           {value: sso.Connection{}, response: true},
+		"SSOCertificate":          {value: sso.Certificate{}, response: true},
+		"SSODomain":               {value: sso.Domain{}, response: true},
+		"SSORedirect":             {value: sso.RedirectResponse{}, response: true},
+		"SSOConnectionRequest":    {value: sso.ConnectionRequest{}},
+		"SSODomainRequest":        {value: sso.DomainRequest{}},
+		"SSOStartRequest":         {value: sso.StartRequest{}},
+		"SSOExchangeRequest":      {value: sso.ExchangeRequest{}},
 		"InAppNotification":       {value: stream.InAppNotification{}, response: true},
 	} {
 		s, ok := schemas[name]

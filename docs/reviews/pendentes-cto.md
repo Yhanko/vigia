@@ -437,7 +437,8 @@
 
 ### Bloqueiam a publicação
 
-- [ ] **100. O SSO permite entrar na conta de outra organização (crítico; CTO):** `provisionAndIssueSession` aceita qualquer email afirmado pelo fornecedor de identidade, sem confirmar que o domínio pertence à organização, e liga-o a uma conta já existente. Também salta o TOTP e reactiva membros removidos. Este SSO é retirado e substituído pelo do ADR-040. O Dev B não lhe mexe.
+- [x] **100. O SSO permite entrar na conta de outra organização (crítico; CTO):** `provisionAndIssueSession` aceita qualquer email afirmado pelo fornecedor de identidade, sem confirmar que o domínio pertence à organização, e liga-o a uma conta já existente. Também salta o TOTP e reactiva membros removidos. Este SSO é retirado e substituído pelo do ADR-040. O Dev B não lhe mexe.
+  - **Fechado (CTO):** módulo novo, migration `00200`. Testes: `TestSingleSignOn` em `internal/modules/sso/sso_integration_test.go` (domínio de outra organização, conta por verificar, membro removido, TOTP mantido, código noutro browser), mais `sso/oidc` e `sso/saml`.
 - [x] **101. Os alertas de métricas nunca saem da aplicação (provado):** o avaliador envia o ID de `metric_alert_rules` e o ID do incidente em campos que `notifications` liga por chave estrangeira a `alert_rules` e `issues`. O registo falha com `23503` e nada é enviado.
   - Guardar a regra de métrica e o incidente em colunas próprias, com chaves estrangeiras compostas por organização.
   - Enviar para todos os destinos activos do destinatário, como nos alertas de erro, e não só por email a owners e admins.
@@ -493,4 +494,16 @@
   - **Fechado (Dev B):** `011085b`, `67b50ba`, `b6c7db9`: ecrãs de métricas, incidentes, silêncios, coletores, integrações e conta; testes em `web/src/__tests__/incidents-metrics.test.tsx`, `account.test.tsx` e, em browser real, `web/e2e/critical-flows.spec.ts`
 - [x] **116. Ligar os monitores aos incidentes:** `monitorIncidents` está a `nil` em `cmd/vigia/monitors.go`. Ligar ao serviço de incidentes e às janelas de manutenção, e notificar a abertura e a recuperação.
   - **Fechado (Dev B):** `e59dd9c`. Teste: `TestMonitorOpensIncidents` em `cmd/vigia/monitors_integration_test.go`, com o serviço de incidentes real.
-- [ ] **117. Código em duplicado (CTO):** há dois agentes e dois pares de adaptadores Slack/Teams. Na junção ficam os da `phase-10`.
+- [x] **117. Código em duplicado (CTO):** há dois agentes e dois pares de adaptadores Slack/Teams. Na junção ficam os da `phase-10`.
+  - **Fechado (CTO):** ficam o agente `agents/host` e os adaptadores `providers/slack` e `providers/teams` que o Dev B corrigiu e testou. O teste novo `tests/contract/hostagent` encontrou um erro no agente do CTO: enviava `eventId` e `schemaVersion`, e a API, que espera `event_id` e `schema_version`, recusava tudo com `400`. Corrigido, também nos exemplos do README.
+
+### Revisão das correcções do Dev B (#101 a #116) e da Fase 8 — 2026-12-31 (CTO)
+
+> **Veredicto: aprovado.** Lidos os commits de #101 a #114 e #116 (sem os testes, na íntegra ou nas partes de maior risco) e `rewrap-keys`. Os ecrãs de #115 foram vistos pelos testes, não linha a linha.
+
+Decisões pedidas pelo Dev B:
+
+- [ ] **118. Limite de pedidos por sessão (Dev B):** com sessão válida, contar por sessão, e não por IP. A sessão é autenticada antes de escolher a chave: um cookie qualquer nunca dá uma contagem nova. Antes da autenticação fica um limite por IP mais alto.
+- [ ] **119. Token CSRF depois de recarregar a página (Dev B):** um `POST` que devolve um token novo à sessão activa, com verificação de `Origin` e sem prolongar a sessão. Uma sessão `mfa_pending` recebe só um token para concluir o MFA.
+- [ ] **120. Rotação do `API_KEY_PEPPER` (Dev B):** aceitar o valor anterior durante a transição e regravar a credencial com o novo no primeiro uso. Runbook e ensaio como os das outras chaves.
+- [ ] **121. Scan semanal das imagens de terceiros (Dev B):** com Trivy, sem bloquear o CI.

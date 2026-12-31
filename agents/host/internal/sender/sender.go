@@ -62,17 +62,17 @@ func New(cfg config.Config, version string) *Sender {
 }
 
 type wireMetric struct {
-	EventID   string            `json:"eventId"`
+	EventID   string            `json:"event_id"`
 	Name      string            `json:"name"`
 	Value     float64           `json:"value"`
 	Type      string            `json:"type"`
 	Unit      string            `json:"unit,omitempty"`
-	Timestamp string            `json:"timestamp"`
+	Timestamp string            `json:"occurred_at"`
 	Labels    map[string]string `json:"labels"`
 }
 
 type wireBatch struct {
-	SchemaVersion int          `json:"schemaVersion"`
+	SchemaVersion int          `json:"schema_version"`
 	Metrics       []wireMetric `json:"metrics"`
 }
 

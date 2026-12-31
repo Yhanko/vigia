@@ -39,6 +39,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `MFA_REQUIRED` | `401` | Login válido mas falta verificação TOTP ou conta privilegiada sem MFA configurado |
 | `INVALID_MFA_CODE` | `401` | Código TOTP ou código de recuperação inválido |
 | `REAUTH_REQUIRED` | `401` | Operação de alto risco exige re-autenticação recente (≤ 10 min) |
+| `SSO_LOGIN_EXPIRED` | `401` | O pedido de login por SSO expirou, já foi usado ou veio de outro browser |
 | `INVALID_API_KEY` | `401` | Chave `vg_ing_` ou `vg_cli_` malformada, desconhecida, expirada ou revogada |
 | `INVALID_WEBHOOK_SECRET` | `401` | Webhook recebido de um fornecedor (Telegram, WhatsApp, email) com assinatura ou segredo inválido |
 
@@ -49,6 +50,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `INSUFFICIENT_SCOPE` | `403` | Credencial `vg_ing_`, `vg_cli_` ou `dsn` usada fora do seu âmbito permitido |
 | `CSRF_INVALID` | `403` | `Origin` ou `X-CSRF-Token` em falta ou inválido em pedido mutável por cookie |
 | `MFA_SETUP_REQUIRED` | `403` | Utilizador `owner`/`admin` sem MFA activado a tentar aceder a rota da organização quando `MFA_REQUIRED_FOR_PRIVILEGED=true` |
+| `SSO_ACCESS_DENIED` | `403` | A identidade é válida, mas não pode entrar: domínio por verificar, conta ligada a outra identidade, ou membro removido. A razão exacta fica só nos logs |
 | `EMAIL_NOT_VERIFIED` | `403` | Conta sem email verificado a tentar aceitar convite, criar organização ou receber transferência de ownership |
 | `PROTECTED_RESOURCE` | `403` | Tentativa de eliminar/alterar ambiente com `is_protected = true` ou último `owner` |
 
@@ -62,6 +64,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `LONG_LIVED_TOKEN_IN_QUERY` | `400` | Chave ou token permanente passado na URL do stream; usar um ticket ou o cabeçalho `Authorization` |
 | `REENTER_CREDENTIALS_REQUIRED` | `400` | Mudou o host ou a porta de um collector sem voltar a enviar as credenciais |
 | `RESOURCE_NOT_FOUND` | `404` | Recurso inexistente **ou pertencente a outro tenant** (nunca devolver `403` cross-tenant — ADR-008) |
+| `SSO_NOT_AVAILABLE` | `404` | Nenhuma ligação SSO activa para o domínio do email |
 | `METHOD_NOT_ALLOWED` | `405` | Método HTTP não suportado na rota |
 | `CONFLICT` | `409` | Violação de unicidade (ex.: slug de organização/projecto já existente, membro já adicionado) |
 | `INVALID_STATE` | `409` | O estado actual do recurso não permite a acção (ex.: reconhecer um incidente já resolvido) |
@@ -80,6 +83,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `SSRF_BLOCKED` | `400` | URL de destino bloqueada pelas defesas SSRF (IP privado, loopback, metadata, esquema inválido) |
 | `QUERY_TOO_EXPENSIVE` | `422` | Pesquisa de logs ou traces interrompida ao fim de 3 s (ADR-022 §3.4): reduzir o intervalo ou acrescentar filtros |
 | `WEBHOOK_VERIFICATION_FAILED` | `422` | Destino falhou o desafio Challenge-Echo |
+| `SSO_DNS_RECORD_NOT_FOUND` | `422` | O registo DNS que prova o domínio ainda não existe |
 | `DB_PRIVILEGE_VIOLATION` | `422` | O utilizador da base de dados do collector tem mais permissões do que só leitura |
 
 ### 2.5 Erros de Servidor e Disponibilidade (`500`, `502`, `503`)

@@ -15,10 +15,6 @@ func TestActorIsBuiltInOnePlace(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		// The SSO module belongs to the CTO and is being replaced (CTO #100).
-		if strings.Contains(path, "modules/sso/") {
-			return nil
-		}
 		src, err := os.ReadFile(path)
 		if err != nil {
 			return err

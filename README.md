@@ -393,15 +393,15 @@ Exemplo de métrica:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "metrics": [
     {
-      "eventId": "01JD...",
+      "event_id": "01JD...",
       "name": "cpu_usage",
       "value": 92.5,
       "type": "gauge",
       "unit": "percent",
-      "timestamp": "2026-11-20T16:00:00.000Z",
+      "occurred_at": "2026-11-20T16:00:00.000Z",
       "labels": { "host": "server-01", "service": "billing-api" }
     }
   ]
@@ -1819,7 +1819,7 @@ cd web && pnpm install && pnpm dev  # frontend
 curl -X POST http://127.0.0.1:8080/api/v1/ingest/metrics \
   -H "Authorization: Bearer vg_ing_<prefix>_<secret>" \
   -H "Content-Type: application/json" \
-  -d '{"schemaVersion":1,"metrics":[{"eventId":"evt-001","name":"cpu_usage","value":92.5,"labels":{"host":"server-01"}}]}'
+  -d '{"schema_version":1,"metrics":[{"event_id":"evt-001","name":"cpu_usage","value":92.5,"type":"gauge","labels":{"host":"server-01"}}]}'
 ```
 
 ---

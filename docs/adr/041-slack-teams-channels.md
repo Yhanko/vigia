@@ -24,7 +24,7 @@ Na Fase 5, o Slack e o Teams podem receber webhooks genéricos, mas não entende
 
 ## 3. Decisão
 
-- Dois canais, `slack` e `teams`, com os adaptadores `providers/slack/incomingwebhook` e `providers/teams/workflows`. Ligados por `SLACK_PROVIDER` e `TEAMS_PROVIDER` (`none` por defeito).
+- Dois canais, `slack` e `teams`, com os adaptadores `providers/slack` e `providers/teams`. Não precisam de configuração na instalação: só são usados pelos destinos que cada organização cria.
 - **O URL é um segredo:** cifrado, nunca devolvido, nem em logs, erros ou histórico.
 - **Hosts em allowlist**, validados ao criar **e** em cada envio, só `https`, porta 443, sem redirects:
   - Slack: `hooks.slack.com`, caminho `/services/…`;

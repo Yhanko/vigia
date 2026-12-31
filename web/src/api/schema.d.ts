@@ -899,6 +899,195 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/sso/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a login with the identity provider of the email domain */
+    post: operations["startSSOLogin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/sso/oidc/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Return from an OpenID Connect provider */
+    get: operations["completeOIDCLogin"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/sso/saml/acs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Return from a SAML 2.0 provider */
+    post: operations["completeSAMLLogin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/sso/exchange": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Exchange the code for a session, in the browser that started the login */
+    post: operations["exchangeSSOCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the SSO configuration. The client secret is never returned */
+    get: operations["getSSOSettings"];
+    /** Create or replace the connection. Changes to the provider disable it until a new test */
+    put: operations["saveSSOConnection"];
+    post?: never;
+    /** Delete the connection and its links to users. Members stay */
+    delete: operations["deleteSSOConnection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a login that only checks the configuration */
+    post: operations["testSSOConnection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso/activate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept logins. Needs a verified domain and a successful test */
+    post: operations["activateSSOConnection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso/deactivate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Stop accepting logins */
+    post: operations["deactivateSSOConnection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso/domains": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add an email domain. It counts only after its DNS record is verified */
+    post: operations["addSSODomain"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso/domains/{domainId}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Look for the DNS record of the domain */
+    post: operations["verifySSODomain"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/sso/domains/{domainId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove a domain. Its users can no longer sign in with SSO */
+    delete: operations["deleteSSODomain"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/projects": {
     parameters: {
       query?: never;
@@ -1987,6 +2176,87 @@ export interface components {
       email: string;
       name: string;
       mfaEnabled: boolean;
+    };
+    SSOStartRequest: {
+      email: string;
+      /** @description Ask the provider to authenticate the user again. */
+      reauthenticate?: boolean;
+    };
+    SSORedirect: {
+      redirect_url: string;
+    };
+    SSOExchangeRequest: {
+      code: string;
+    };
+    /** @description What to enter at the identity provider. */
+    SSOServiceProvider: {
+      oidc_redirect_uri: string;
+      saml_entity_id: string;
+      saml_acs_url: string;
+    };
+    SSOCertificate: {
+      pem: string;
+      /** @description SHA-256, in hexadecimal. */
+      fingerprint: string;
+      /** Format: date-time */
+      expires_at: string;
+    };
+    SSOConnection: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      protocol: "oidc" | "saml";
+      /** @enum {string} */
+      status: "active" | "disabled";
+      /** @enum {string} */
+      default_role: "viewer" | "member";
+      oidc_issuer?: string;
+      oidc_client_id?: string;
+      saml_idp_entity_id?: string;
+      saml_sso_url?: string;
+      saml_certificates?: components["schemas"]["SSOCertificate"][];
+      /** @description Whether this exact configuration passed a test. */
+      tested: boolean;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    SSODomain: {
+      /** Format: uuid */
+      id: string;
+      domain: string;
+      /** @description Name of the TXT record. */
+      record_name: string;
+      /** @description Value of the TXT record. */
+      record_value: string;
+      /** Format: date-time */
+      verified_at?: string;
+      /**
+       * Format: date-time
+       * @description Since when the record is missing. After 7 days the domain stops counting.
+       */
+      failing_since?: string;
+    };
+    SSOSettings: {
+      service_provider: components["schemas"]["SSOServiceProvider"];
+      connection?: components["schemas"]["SSOConnection"];
+      domains: components["schemas"]["SSODomain"][];
+    };
+    SSOConnectionRequest: {
+      /** @enum {string} */
+      protocol: "oidc" | "saml";
+      /** @enum {string} */
+      default_role: "viewer" | "member";
+      oidc_issuer?: string;
+      oidc_client_id?: string;
+      /** @description Leave out to keep the current one, unless the provider changes. */
+      oidc_client_secret?: string;
+      saml_idp_entity_id?: string;
+      saml_sso_url?: string;
+      /** @description One or more PEM certificates. */
+      saml_certificates?: string;
+    };
+    SSODomainRequest: {
+      domain: string;
     };
     AuthSessionResponse: {
       user: components["schemas"]["AuthUser"];
@@ -3731,6 +4001,8 @@ export interface components {
     SilenceIDPath: string;
     /** @description Maintenance window UUID. */
     MaintenanceWindowIDPath: string;
+    /** @description SSO domain UUID. */
+    SSODomainIDPath: string;
     /** @description Collector UUID. */
     CollectorIDPath: string;
     /** @description In-app notification UUID. */
@@ -6186,6 +6458,405 @@ export interface operations {
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  startSSOLogin: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SSOStartRequest"];
+      };
+    };
+    responses: {
+      /** @description Where to send the browser. Sets the cookie that the exchange demands */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSORedirect"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  completeOIDCLogin: {
+    parameters: {
+      query?: {
+        state?: string;
+        code?: string;
+        iss?: string;
+        error?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to `/sso/complete`, with a code valid for 60 seconds, or a reason, in the fragment */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  completeSAMLLogin: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/x-www-form-urlencoded": {
+          SAMLResponse: string;
+          RelayState: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Redirect to `/sso/complete`, with a code valid for 60 seconds, or a reason, in the fragment */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  exchangeSSOCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SSOExchangeRequest"];
+      };
+    };
+    responses: {
+      /** @description Session created */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuthSessionResponse"];
+        };
+      };
+      /** @description Two-step verification still needed */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MFAChallengeResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getSSOSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Configuration */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSOSettings"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  saveSSOConnection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SSOConnectionRequest"];
+      };
+    };
+    responses: {
+      /** @description Connection */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSOConnection"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteSSOConnection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  testSSOConnection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where to send the browser */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSORedirect"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  activateSSOConnection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Connection */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSOConnection"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deactivateSSOConnection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Connection */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSOConnection"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  addSSODomain: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SSODomainRequest"];
+      };
+    };
+    responses: {
+      /** @description Domain and the DNS record to create */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSODomain"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  verifySSODomain: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description SSO domain UUID. */
+        domainId: components["parameters"]["SSODomainIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Domain verified */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SSODomain"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteSSODomain: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description SSO domain UUID. */
+        domainId: components["parameters"]["SSODomainIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Removed */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       default: components["responses"]["DefaultError"];
     };
   };

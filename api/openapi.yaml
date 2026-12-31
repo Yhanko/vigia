@@ -2409,6 +2409,389 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /auth/sso/start:
+    post:
+      operationId: startSSOLogin
+      summary: Start a login with the identity provider of the email domain
+      tags:
+        - sso
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SSOStartRequest"
+      responses:
+        "200":
+          description: Where to send the browser. Sets the cookie that the exchange demands
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSORedirect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /auth/sso/oidc/callback:
+    get:
+      operationId: completeOIDCLogin
+      summary: Return from an OpenID Connect provider
+      tags:
+        - sso
+      security: []
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: iss
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        "303":
+          description: Redirect to `/sso/complete`, with a code valid for 60 seconds, or a reason, in the fragment
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /auth/sso/saml/acs:
+    post:
+      operationId: completeSAMLLogin
+      summary: Return from a SAML 2.0 provider
+      tags:
+        - sso
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - SAMLResponse
+                - RelayState
+              properties:
+                SAMLResponse:
+                  type: string
+                RelayState:
+                  type: string
+      responses:
+        "303":
+          description: Redirect to `/sso/complete`, with a code valid for 60 seconds, or a reason, in the fragment
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /auth/sso/exchange:
+    post:
+      operationId: exchangeSSOCode
+      summary: Exchange the code for a session, in the browser that started the login
+      tags:
+        - sso
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SSOExchangeRequest"
+      responses:
+        "200":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "202":
+          description: Two-step verification still needed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MFAChallengeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso:
+    get:
+      operationId: getSSOSettings
+      summary: Get the SSO configuration. The client secret is never returned
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSOSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    put:
+      operationId: saveSSOConnection
+      summary: Create or replace the connection. Changes to the provider disable it until a new test
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SSOConnectionRequest"
+      responses:
+        "200":
+          description: Connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSOConnection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteSSOConnection
+      summary: Delete the connection and its links to users. Members stay
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso/test:
+    post:
+      operationId: testSSOConnection
+      summary: Start a login that only checks the configuration
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Where to send the browser
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSORedirect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso/activate:
+    post:
+      operationId: activateSSOConnection
+      summary: Accept logins. Needs a verified domain and a successful test
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSOConnection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso/deactivate:
+    post:
+      operationId: deactivateSSOConnection
+      summary: Stop accepting logins
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSOConnection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso/domains:
+    post:
+      operationId: addSSODomain
+      summary: Add an email domain. It counts only after its DNS record is verified
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SSODomainRequest"
+      responses:
+        "201":
+          description: Domain and the DNS record to create
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSODomain"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso/domains/{domainId}/verify:
+    post:
+      operationId: verifySSODomain
+      summary: Look for the DNS record of the domain
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/SSODomainIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Domain verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSODomain"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/sso/domains/{domainId}:
+    delete:
+      operationId: deleteSSODomain
+      summary: Remove a domain. Its users can no longer sign in with SSO
+      tags:
+        - sso
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/SSODomainIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/projects:
     get:
       operationId: listOrganizationProjects
@@ -5211,6 +5594,15 @@ components:
         type: string
         format: uuid
         x-go-type: string
+    SSODomainIDPath:
+      name: domainId
+      in: path
+      required: true
+      description: SSO domain UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
     CollectorIDPath:
       name: collectorId
       in: path
@@ -5454,6 +5846,182 @@ components:
           type: string
         mfaEnabled:
           type: boolean
+
+    SSOStartRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+        reauthenticate:
+          type: boolean
+          description: Ask the provider to authenticate the user again.
+
+    SSORedirect:
+      type: object
+      required:
+        - redirect_url
+      properties:
+        redirect_url:
+          type: string
+
+    SSOExchangeRequest:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+
+    SSOServiceProvider:
+      type: object
+      description: What to enter at the identity provider.
+      required:
+        - oidc_redirect_uri
+        - saml_entity_id
+        - saml_acs_url
+      properties:
+        oidc_redirect_uri:
+          type: string
+        saml_entity_id:
+          type: string
+        saml_acs_url:
+          type: string
+
+    SSOCertificate:
+      type: object
+      required:
+        - pem
+        - fingerprint
+        - expires_at
+      properties:
+        pem:
+          type: string
+        fingerprint:
+          type: string
+          description: SHA-256, in hexadecimal.
+        expires_at:
+          type: string
+          format: date-time
+
+    SSOConnection:
+      type: object
+      required:
+        - id
+        - protocol
+        - status
+        - default_role
+        - tested
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        protocol:
+          type: string
+          enum: [oidc, saml]
+        status:
+          type: string
+          enum: [active, disabled]
+        default_role:
+          type: string
+          enum: [viewer, member]
+        oidc_issuer:
+          type: string
+        oidc_client_id:
+          type: string
+        saml_idp_entity_id:
+          type: string
+        saml_sso_url:
+          type: string
+        saml_certificates:
+          type: array
+          items:
+            $ref: "#/components/schemas/SSOCertificate"
+        tested:
+          type: boolean
+          description: Whether this exact configuration passed a test.
+        updated_at:
+          type: string
+          format: date-time
+
+    SSODomain:
+      type: object
+      required:
+        - id
+        - domain
+        - record_name
+        - record_value
+      properties:
+        id:
+          type: string
+          format: uuid
+        domain:
+          type: string
+        record_name:
+          type: string
+          description: Name of the TXT record.
+        record_value:
+          type: string
+          description: Value of the TXT record.
+        verified_at:
+          type: string
+          format: date-time
+        failing_since:
+          type: string
+          format: date-time
+          description: Since when the record is missing. After 7 days the domain stops counting.
+
+    SSOSettings:
+      type: object
+      required:
+        - service_provider
+        - domains
+      properties:
+        service_provider:
+          $ref: "#/components/schemas/SSOServiceProvider"
+        connection:
+          $ref: "#/components/schemas/SSOConnection"
+        domains:
+          type: array
+          items:
+            $ref: "#/components/schemas/SSODomain"
+
+    SSOConnectionRequest:
+      type: object
+      required:
+        - protocol
+        - default_role
+      properties:
+        protocol:
+          type: string
+          enum: [oidc, saml]
+        default_role:
+          type: string
+          enum: [viewer, member]
+        oidc_issuer:
+          type: string
+        oidc_client_id:
+          type: string
+        oidc_client_secret:
+          type: string
+          description: Leave out to keep the current one, unless the provider changes.
+        saml_idp_entity_id:
+          type: string
+        saml_sso_url:
+          type: string
+        saml_certificates:
+          type: string
+          description: One or more PEM certificates.
+
+    SSODomainRequest:
+      type: object
+      required:
+        - domain
+      properties:
+        domain:
+          type: string
 
     AuthSessionResponse:
       type: object

@@ -126,6 +126,7 @@ type claims struct {
 	EmailVerified json.RawMessage `json:"email_verified"`
 	Name          string          `json:"name"`
 	AZP           string          `json:"azp"`
+	AuthTime      int64           `json:"auth_time"`
 }
 
 // Exchange trades the authorization code for an ID token and verifies it. The
@@ -179,7 +180,11 @@ func (c *Client) Exchange(ctx context.Context, code string, r AuthRequest) (idp.
 	if v := strings.Trim(string(cl.EmailVerified), `"`); v != "" && v != "true" {
 		return idp.Identity{}, idp.Reject("email not verified by the provider", nil)
 	}
-	return idp.NewIdentity(idt.Subject, cl.Email, cl.Name)
+	id, err := idp.NewIdentity(idt.Subject, cl.Email, cl.Name)
+	if err == nil && cl.AuthTime > 0 {
+		id.AuthenticatedAt = time.Unix(cl.AuthTime, 0).UTC()
+	}
+	return id, err
 }
 
 func unavailable(step string, err error) error {

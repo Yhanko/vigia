@@ -29,7 +29,9 @@ import {
   EmailLinkView,
   InvitationBanner,
 } from "./components/AccountViews";
+import { SSOCompleteView, SSOSettings } from "./components/SSOViews";
 import { takeEmailLink } from "./lib/emailLink";
+import { takeSSOResult } from "./lib/sso";
 import { useInbox } from "./components/Inbox";
 import { parseRoute, routePath, type Route } from "./lib/route";
 import { useLiveUpdates } from "./lib/stream";
@@ -79,6 +81,8 @@ export function App() {
     parseRoute(window.location.pathname),
   );
   const [emailLink, setEmailLink] = useState(takeEmailLink);
+  const [ssoResult, setSSOResult] = useState(takeSSOResult);
+  const [mfaPending, setMFAPending] = useState(false);
   const [tab, setTab] = useState<Tab>(route?.kind ?? "issues");
   const [selectedOrgId, setSelectedOrgId] = useState(route?.orgId ?? "");
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -104,9 +108,9 @@ export function App() {
     route !== null &&
     orgsQ.isSuccess &&
     !orgs.some((o) => o.organizationId === route.orgId);
-  const activeOrgId =
-    (orgs.find((o) => o.organizationId === selectedOrgId) ?? orgs[0])
-      ?.organizationId ?? "";
+  const activeOrg =
+    orgs.find((o) => o.organizationId === selectedOrgId) ?? orgs[0];
+  const activeOrgId = activeOrg?.organizationId ?? "";
   const signedIn = orgsQ.isSuccess && hasCSRFToken();
   const linkedIssueId =
     route?.kind === "issues" && !linkRefused ? route.id : "";
@@ -161,20 +165,39 @@ export function App() {
     return <EmailLinkView link={emailLink} onDone={() => setEmailLink(null)} />;
   }
 
+  const authenticated = () => {
+    setSSOResult(null);
+    setMFAPending(false);
+    setSignIns((n) => n + 1); // the token is not state: render again
+    void orgsQ.refetch();
+  };
+
+  if (ssoResult) {
+    return (
+      <SSOCompleteView
+        result={ssoResult}
+        onAuthenticated={authenticated}
+        onMFA={() => {
+          setMFAPending(true);
+          setSSOResult(null);
+        }}
+        onDone={() => setSSOResult(null)}
+      />
+    );
+  }
+  if (mfaPending) {
+    return (
+      <AuthView key="mfa" initialMode="mfa" onAuthenticated={authenticated} />
+    );
+  }
+
   // A session without its CSRF token (after a page reload) could read but
   // neither change anything nor sign out, so it needs a new sign-in.
   if (
     (orgsQ.error instanceof APIError && orgsQ.error.status === 401) ||
     (orgsQ.isSuccess && !hasCSRFToken())
   ) {
-    return (
-      <AuthView
-        onAuthenticated={() => {
-          setSignIns((n) => n + 1); // the token is not state: render again
-          void orgsQ.refetch();
-        }}
-      />
-    );
+    return <AuthView onAuthenticated={authenticated} />;
   }
 
   const enterOrganization = (id: string) => {
@@ -407,6 +430,9 @@ export function App() {
               />
             )}
             {tab === "members" && <MembersAndTeamsView orgId={activeOrgId} />}
+            {tab === "members" && activeOrg?.role === "owner" && (
+              <SSOSettings key={activeOrgId} orgId={activeOrgId} />
+            )}
             {tab === "governance" && <OrgGovernanceView orgId={activeOrgId} />}
           </>
         )}

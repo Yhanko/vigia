@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,6 +20,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/collectors"
 	"github.com/Yhanko/vigia/internal/modules/incidents"
 	modmetrics "github.com/Yhanko/vigia/internal/modules/metrics"
+	"github.com/Yhanko/vigia/internal/modules/sso"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -66,6 +68,9 @@ func registerFetcherWorkers(deps fetcherDeps, workers *river.Workers) error {
 	river.AddWorker(workers, fetcherNoopWorker{})
 	if err := addCheckWorker(deps, workers); err != nil {
 		return err
+	}
+	if deps.pool != nil {
+		river.AddWorker(workers, &sso.RecheckDomainsWorker{Pool: deps.pool, DNS: net.DefaultResolver, Clock: clock.System{}, Logger: deps.logger})
 	}
 	if deps.pool == nil || deps.encrypter == nil || deps.insertClient == nil {
 		return nil

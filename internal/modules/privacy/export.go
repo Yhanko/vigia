@@ -99,7 +99,8 @@ var notExported = map[string]string{
 	"metric_alert_states":       "internal evaluation state; the incidents are exported",
 	"metric_event_ids":          "deduplication keys of the exported metrics",
 	"telemetry_event_ids":       "deduplication keys of the exported telemetry events",
-	"sso_providers":             "how members sign in, with keys of the identity provider",
+	"sso_connections":           "how members sign in, with keys of the identity provider",
+	"sso_domains":               "DNS proofs of the email domains",
 	"sso_identities":            "links from members to the identity provider",
 	"whatsapp_optin_challenges": "hashes of single-use codes",
 }

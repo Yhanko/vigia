@@ -17,4 +17,5 @@ output-options:
     - metric-alert-rules
     - real-time
     - silences
+    - sso
     - web-push

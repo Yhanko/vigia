@@ -97,6 +97,11 @@ func (h *Handler) AuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.WriteLogin(w, res)
+}
+
+// WriteLogin writes the response of a login: the session, or the MFA challenge.
+func (h *Handler) WriteLogin(w http.ResponseWriter, res AuthResult) {
 	if res.MFAPending {
 		http.SetCookie(w, h.sessions.BuildCookie(res.SessionToken, res.ExpiresAt, res.Now))
 		httpserver.WriteJSON(w, http.StatusAccepted, api.MFAChallengeResponse{
@@ -339,6 +344,14 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "An internal error occurred.")
 	}
 }
+
+// OriginAllowed tells whether the request comes from a page of Vigia.
+func (h *Handler) OriginAllowed(r *http.Request) bool {
+	return isAllowedOrigin(r.Header.Get("Origin"), h.allowedOrigins)
+}
+
+// RequestMeta returns who is calling, for rate limits and the audit log.
+func (h *Handler) RequestMeta(r *http.Request) RequestMeta { return h.extractRequestMeta(r) }
 
 func (h *Handler) extractRequestMeta(r *http.Request) RequestMeta {
 	return RequestMeta{

@@ -693,6 +693,28 @@ func runAPI() error {
 					mountPhase10(v1)
 				}
 			}
+			if rdb != nil && idHandler != nil {
+				ssoHandler, err := newSSOHandler(ssoDeps{
+					cfg: cfg, pool: pool, rdb: rdb, orgs: orgSvc, sessions: idSvc, hasher: idHasher, login: idHandler,
+					cipher: encrypter, quota: quotaCheckerSvc, limiter: limiter, mailer: mailSender, clock: clk, logger: logger,
+				})
+				if err != nil {
+					return err
+				}
+				prevV1, prevMount := mountV1, mountIngestion
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					ssoHandler.Mount(v1)
+				}
+				mountIngestion = func(r chi.Router) {
+					if prevMount != nil {
+						prevMount(r)
+					}
+					ssoHandler.MountPublic(r)
+				}
+			}
 		}
 
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
@@ -1710,6 +1732,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		periodicJobs = append(periodicJobs, privacyJobs...)
 		periodicJobs = append(periodicJobs, addMonitorWorkers(cfg.Features, workers, pool, workerInsertClient)...)
 		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool))
+		periodicJobs = append(periodicJobs, ssoDomainSchedule())
 		if cfg.Features.Enabled(features.Collectors) {
 			periodicJobs = append(periodicJobs, collectorSchedule())
 		}

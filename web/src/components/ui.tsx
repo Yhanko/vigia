@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useMutation, type UseQueryResult } from "@tanstack/react-query";
 import { APIError, apiFetch, getErrorMessage } from "../api/client";
 import type { components } from "../api/schema";
+import { leaveTo } from "../lib/sso";
 import { ErrorState, LoadingState, StatusBanner } from "./ViewState";
 
 export type Schemas = components["schemas"];
@@ -80,6 +81,66 @@ export function useFeedback(): Feedback {
   };
 }
 
+// SSOStartForm sends the browser to the identity provider of the company.
+export function SSOStartForm({
+  label,
+  reauthenticate = false,
+}: {
+  label: string;
+  reauthenticate?: boolean;
+}) {
+  const [email, setEmail] = useState("");
+  const startMut = useMutation({
+    mutationFn: () =>
+      apiFetch<Schemas["SSORedirect"]>("/api/v1/auth/sso/start", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          reauthenticate,
+        } satisfies Schemas["SSOStartRequest"]),
+      }),
+    onSuccess: (r) => leaveTo(r.redirect_url),
+  });
+  return (
+    <form
+      aria-label={label}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (email.trim() && !startMut.isPending) startMut.mutate();
+      }}
+      className="space-y-3"
+    >
+      {startMut.isError && (
+        <ErrorState
+          message={getErrorMessage(
+            startMut.error,
+            "Não foi possível começar a entrada por SSO.",
+          )}
+        />
+      )}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Email da empresa">
+          <input
+            type="email"
+            autoComplete="email"
+            maxLength={254}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        <button
+          type="submit"
+          disabled={!email.trim() || startMut.isPending}
+          className={primaryButton}
+        >
+          {label}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // FeedbackBanner shows the result of the last action. When the API asks for a
 // recent sign-in, it asks for the password on the spot.
 export function FeedbackBanner({ feedback }: { feedback: Feedback }) {
@@ -102,55 +163,61 @@ export function FeedbackBanner({ feedback }: { feedback: Feedback }) {
   });
   if (feedback.reauth) {
     return (
-      <form
-        aria-label="Confirmar sessão"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (password && !reauthMut.isPending) reauthMut.mutate();
-        }}
-        className="space-y-3 rounded-xl border border-amber-700 bg-amber-950/40 p-4"
-      >
-        <p className="text-sm text-amber-100">
-          Esta acção exige uma autenticação recente. Confirma a palavra-passe.
-        </p>
-        {reauthMut.isError && (
-          <ErrorState
-            message={getErrorMessage(
-              reauthMut.error,
-              "Não foi possível confirmar a sessão.",
-            )}
-          />
-        )}
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Palavra-passe">
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
+      <div className="space-y-3 rounded-xl border border-amber-700 bg-amber-950/40 p-4">
+        <form
+          aria-label="Confirmar sessão"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (password && !reauthMut.isPending) reauthMut.mutate();
+          }}
+          className="space-y-3"
+        >
+          <p className="text-sm text-amber-100">
+            Esta acção exige uma autenticação recente. Confirma a palavra-passe.
+          </p>
+          {reauthMut.isError && (
+            <ErrorState
+              message={getErrorMessage(
+                reauthMut.error,
+                "Não foi possível confirmar a sessão.",
+              )}
             />
-          </Field>
-          <Field label="Código MFA (se activo)">
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={12}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-          <button
-            type="submit"
-            disabled={!password || reauthMut.isPending}
-            className={primaryButton}
-          >
-            Confirmar
-          </button>
-        </div>
-      </form>
+          )}
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="Palavra-passe">
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Código MFA (se activo)">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={12}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            <button
+              type="submit"
+              disabled={!password || reauthMut.isPending}
+              className={primaryButton}
+            >
+              Confirmar
+            </button>
+          </div>
+        </form>
+        <details className="text-sm text-amber-100">
+          <summary className="cursor-pointer">Entro por SSO</summary>
+          <SSOStartForm label="Confirmar com SSO" reauthenticate />
+        </details>
+      </div>
     );
   }
   if (feedback.error) return <ErrorState message={feedback.error} />;

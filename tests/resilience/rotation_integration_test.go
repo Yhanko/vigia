@@ -103,9 +103,9 @@ func TestSecretRotation(t *testing.T) {
 			id, org, project, column("collectors", "credentials_encrypted", "org", org, id))
 		exec(`INSERT INTO data_requests (id, organization_id, project_id, kind, status, subject_field, subject_encrypted) VALUES ($1, $2, $3, 'erasure', 'pending', 'user.id', $4)`,
 			id, org, project, column("data_requests", "subject_encrypted", "org", org, id))
-		exec(`INSERT INTO sso_providers (id, organization_id, name, kind, enabled, oidc_issuer, oidc_client_id, oidc_client_secret_encrypted, saml_sp_private_key_encrypted)
-			VALUES ($1, $2, 'IdP', 'oidc', false, 'https://idp.example.com', 'vigia', $3, $4)`, id, org,
-			column("sso_providers", "oidc_client_secret_encrypted", "org", org, id), column("sso_providers", "saml_sp_private_key_encrypted", "org", org, id))
+		exec(`INSERT INTO sso_connections (id, organization_id, protocol, oidc_issuer, oidc_client_id, oidc_client_secret_encrypted)
+			VALUES ($1, $2, 'oidc', 'https://idp.example.com', 'vigia', $3)`, id, org,
+			column("sso_connections", "oidc_client_secret_encrypted", "org", org, id))
 
 		sha1, sha256, export := strings.Repeat("a", 40), strings.Repeat("b", 64), uuid.NewString()
 		objects := map[string]crypto.Scope{"org/" + org + "/chunk": sourcemaps.ChunkScope(org, sha1), "org/" + org + "/map": sourcemaps.ArtifactScope(org, sha256)}

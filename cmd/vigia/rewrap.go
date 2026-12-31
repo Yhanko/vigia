@@ -27,6 +27,7 @@ var encryptedColumns = []struct{ table, column, ownerType, owner string }{
 	{"users", "mfa_secret_encrypted", crypto.OwnerTypeUser, "id"},
 	{"notification_destinations", "config_encrypted", crypto.OwnerTypeOrg, "organization_id"},
 	{"collectors", "credentials_encrypted", crypto.OwnerTypeOrg, "organization_id"},
+	{"sso_connections", "oidc_client_secret_encrypted", crypto.OwnerTypeOrg, "organization_id"},
 	{"data_requests", "subject_encrypted", crypto.OwnerTypeOrg, "organization_id"},
 }
 

@@ -36,7 +36,8 @@ const (
 	// PermTelemetryRead covers logs, traces and the service map (ADR-022 §3.4).
 	PermTelemetryRead   Permission = "telemetry:read"
 	PermCollectorManage Permission = "collector:manage"
-	PermSSOManage       Permission = "sso:manage"
+	// PermSSOManage is the owner's alone (ADR-040 §3.6).
+	PermSSOManage Permission = "sso:manage"
 )
 
 var rolePermissions = map[string]map[Permission]struct{}{
@@ -56,7 +57,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermTelemetryRead: {},
 		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
-		PermAuditRead: {}, PermDataErase: {}, PermCollectorManage: {}, PermSSOManage: {},
+		PermAuditRead: {}, PermDataErase: {}, PermCollectorManage: {},
 	},
 	RoleMember: {
 		PermOrgRead:       {},

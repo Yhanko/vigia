@@ -515,6 +515,47 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (AuthResult, error) 
 
 	now := s.clk.Now().UTC()
 
+	// Transparent Argon2id parameter upgrade when hash parameters are outdated.
+	if !user.MFAEnabled && s.hasher.NeedsRehash(user.PasswordHash) {
+		if newHash, hErr := s.hasher.Hash(ctx, in.Password); hErr == nil {
+			if uErr := s.store.UpdateUserPasswordHash(ctx, user.ID, newHash, now); uErr != nil && s.logger != nil {
+				s.logger.Warn("failed to persist rehashed password", "user_id", user.ID, "error", uErr)
+			}
+		}
+	}
+
+	return s.issueLogin(ctx, user, now, now, in.Meta, "password")
+}
+
+// LoginFederated opens a session for a user already authenticated by the
+// identity provider of an organization (ADR-040). Users with TOTP still have to
+// present it. authenticatedAt is when the provider authenticated the user; zero
+// means unknown, and then sensitive operations require reauthentication.
+func (s *Service) LoginFederated(ctx context.Context, userID string, authenticatedAt time.Time, meta RequestMeta) (AuthResult, error) {
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return AuthResult{}, ErrInvalidCredentials
+		}
+		return AuthResult{}, fmt.Errorf("federated login lookup user: %w", err)
+	}
+	if user.Status != "active" {
+		return AuthResult{}, ErrInvalidCredentials
+	}
+	now := s.clk.Now().UTC()
+	lastAuth := authenticatedAt.UTC()
+	switch {
+	case authenticatedAt.IsZero():
+		lastAuth = now.Add(-2 * session.DefaultReauthWindow)
+	case lastAuth.After(now):
+		lastAuth = now
+	}
+	return s.issueLogin(ctx, user, lastAuth, now, meta, "sso")
+}
+
+// issueLogin creates the session that follows a verified first factor: a short
+// pending session if the user has MFA, or a full one.
+func (s *Service) issueLogin(ctx context.Context, user User, lastAuthAt, now time.Time, meta RequestMeta, method string) (AuthResult, error) {
 	// Two-step MFA login (§7.1): create short-lived (10m) mfa_pending session and return 202.
 	if user.MFAEnabled {
 		sessToken, tokenHash, err := s.sessions.NewToken()
@@ -535,16 +576,16 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (AuthResult, error) 
 			UserID:            user.ID,
 			TokenHash:         tokenHash,
 			CSRFTokenHash:     csrfHash,
-			LastAuthAt:        now,
+			LastAuthAt:        lastAuthAt,
 			ExpiresAt:         pendingExp,
 			AbsoluteExpiresAt: pendingExp,
-			IPPrefix:          truncateIPPrefix(in.Meta.ClientIP),
-			UserAgent:         truncateUserAgent(in.Meta.UserAgent),
+			IPPrefix:          truncateIPPrefix(meta.ClientIP),
+			UserAgent:         truncateUserAgent(meta.UserAgent),
 			MFAPending:        true,
 		}); err != nil {
 			return AuthResult{}, fmt.Errorf("login create pending mfa session: %w", err)
 		}
-		s.recordAudit(ctx, "user", user.ID, "auth.login", "session", sessID, "success", in.Meta, []byte(`{"mfa_pending":true}`))
+		s.recordAudit(ctx, "user", user.ID, "auth.login", "session", sessID, "success", meta, []byte(`{"method":"`+method+`","mfa_pending":true}`))
 		return AuthResult{
 			UserID:       user.ID,
 			Email:        user.Email,
@@ -556,15 +597,6 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (AuthResult, error) 
 			ExpiresAt:    pendingExp,
 			Now:          now,
 		}, nil
-	}
-
-	// Transparent Argon2id parameter upgrade when hash parameters are outdated.
-	if s.hasher.NeedsRehash(user.PasswordHash) {
-		if newHash, hErr := s.hasher.Hash(ctx, in.Password); hErr == nil {
-			if uErr := s.store.UpdateUserPasswordHash(ctx, user.ID, newHash, now); uErr != nil && s.logger != nil {
-				s.logger.Warn("failed to persist rehashed password", "user_id", user.ID, "error", uErr)
-			}
-		}
 	}
 
 	sessToken, tokenHash, err := s.sessions.NewToken()
@@ -588,16 +620,16 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (AuthResult, error) 
 		UserID:            user.ID,
 		TokenHash:         tokenHash,
 		CSRFTokenHash:     csrfHash,
-		LastAuthAt:        now,
+		LastAuthAt:        lastAuthAt,
 		ExpiresAt:         expiresAt,
 		AbsoluteExpiresAt: absExpiresAt,
-		IPPrefix:          truncateIPPrefix(in.Meta.ClientIP),
-		UserAgent:         truncateUserAgent(in.Meta.UserAgent),
+		IPPrefix:          truncateIPPrefix(meta.ClientIP),
+		UserAgent:         truncateUserAgent(meta.UserAgent),
 	}); err != nil {
 		return AuthResult{}, fmt.Errorf("login create session: %w", err)
 	}
 
-	s.recordAudit(ctx, "user", user.ID, "auth.login", "session", sessID, "success", in.Meta, nil)
+	s.recordAudit(ctx, "user", user.ID, "auth.login", "session", sessID, "success", meta, []byte(`{"method":"`+method+`"}`))
 
 	return AuthResult{
 		UserID:       user.ID,

@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { apiFetch, getErrorMessage } from "../api/client";
+import { SSOStartForm } from "./ui";
 
 const loginSchema = z.object({
   email: z.string().email("Email inválido"),
@@ -31,10 +32,16 @@ const mfaSchema = z.object({
     ),
 });
 
-type Mode = "login" | "register" | "forgot" | "mfa";
+type Mode = "login" | "register" | "forgot" | "mfa" | "sso";
 
-export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
-  const [mode, setMode] = useState<Mode>("login");
+export function AuthView({
+  onAuthenticated,
+  initialMode = "login",
+}: {
+  onAuthenticated: () => void;
+  initialMode?: Mode;
+}) {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -221,6 +228,32 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
               </button>
             </div>
           </form>
+        )}
+
+        {mode === "login" && (
+          <button
+            type="button"
+            onClick={() => switchMode("sso")}
+            className="mt-4 w-full rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+          >
+            Entrar com a conta da empresa (SSO)
+          </button>
+        )}
+
+        {mode === "sso" && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-300">
+              Escreve o teu email. Vais entrar na página da tua empresa.
+            </p>
+            <SSOStartForm label="Continuar com SSO" />
+            <button
+              type="button"
+              onClick={() => switchMode("login")}
+              className="text-xs text-slate-300 hover:text-white underline-offset-2 hover:underline"
+            >
+              Voltar ao início de sessão
+            </button>
+          </div>
         )}
 
         {mode === "register" && (

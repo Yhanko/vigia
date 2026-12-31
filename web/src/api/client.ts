@@ -29,6 +29,13 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   UNAUTHENTICATED: "Sessão necessária. Inicia sessão para continuar.",
   INVALID_CREDENTIALS: "Credenciais inválidas.",
   SESSION_EXPIRED: "A tua sessão expirou. Inicia sessão novamente.",
+  SSO_NOT_AVAILABLE:
+    "Este email não tem entrada por SSO activa. Usa a palavra-passe.",
+  SSO_LOGIN_EXPIRED: "O pedido de entrada expirou. Começa outra vez.",
+  SSO_ACCESS_DENIED:
+    "Esta conta não pode entrar por este fornecedor. Fala com o proprietário da organização.",
+  SSO_DNS_RECORD_NOT_FOUND:
+    "Ainda não encontrámos o registo DNS. Pode demorar algumas horas a aparecer.",
   MFA_REQUIRED: "É necessária verificação MFA para continuar.",
   INVALID_MFA_CODE: "Código MFA inválido.",
   REAUTH_REQUIRED:

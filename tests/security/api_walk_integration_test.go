@@ -120,6 +120,7 @@ func newTenant(t *testing.T, app *apptest.App, slug string) tenant {
 	create("windowId", org+"/maintenance-windows", bodies(tn)["createMaintenanceWindow"])
 	create("collectorId", project+"/collectors", bodies(tn)["createCollector"])
 	create("requestId", org+"/data-exports", nil)
+	create("domainId", org+"/sso/domains", map[string]any{"domain": slug + ".example"})
 	insert("issueId", `INSERT INTO issues (id, organization_id, project_id, grouping_version, fingerprint, title, culprit, level, status, first_seen, last_seen)
 		VALUES ($1::uuid, $2, $3, 'v1', decode(md5($1::uuid::text) || md5($1::uuid::text), 'hex'), 'Boom', 'main', 'error', 'unresolved', now(), now())`, tn.ids["projectId"])
 	insert("incidentId", `INSERT INTO incidents (id, organization_id, project_id, source_type, source_id, dedup_key, title, severity, status, opened_at, last_occurred_at)
@@ -186,6 +187,8 @@ func bodies(tn tenant) map[string]any {
 			"config": m{"url": "https://example.com/items", "cursor_field": "$.at", "tiebreaker_field": "$.id", "mapping": m{"title": "$.title"}},
 		},
 		"updateCollector":           m{"name": "Changed"},
+		"addSSODomain":              m{"domain": "new.example"},
+		"saveSSOConnection":         m{"protocol": "oidc", "default_role": "viewer", "oidc_issuer": "https://idp.example", "oidc_client_id": "x", "oidc_client_secret": "x"},
 		"createWebhookDestination":  m{"name": "New", "url": "https://example.com/hook"},
 		"createSlackDestination":    m{"name": "New", "webhook_url": "https://hooks.slack.com/services/T000/B000/XXXX"},
 		"createTeamsDestination":    m{"name": "New", "webhook_url": "https://example.webhook.office.com/webhookb2/x"},

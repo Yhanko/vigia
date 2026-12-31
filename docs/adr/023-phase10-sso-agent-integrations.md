@@ -1,6 +1,6 @@
 # ADR-023 — Fase 10: SSO Enterprise (OIDC e SAML 2.0), Integrações Nativas Slack/Teams, Host Agent Go (mTLS) e Critérios Condicionais
 
-- **Estado:** Proposto *(aguarda revisão do CTO)*
+- **Estado:** Substituído pelos ADR-040 (SSO), ADR-041 (Slack e Teams), ADR-042 (agente) e ADR-043 (itens condicionais) em 2026-12-31. O SSO aqui descrito foi retirado antes de qualquer publicação: aceitava emails de domínios que a organização não tinha provado (CTO #100)
 - **Data:** 2026-12-30
 - **Decisores:** CEO (âmbito e transferência da Fase 10), CTO (revisão arquitectural e de segurança)
 - **Relacionados:** [ADR-005](./005-auth-sessions-api-keys.md), [ADR-012](./012-outbound-ssrf-and-pull-collectors.md), [ADR-015](./015-envelope-encryption.md), [ADR-020](./020-notification-providers.md), [TASKS.md](../../TASKS.md) (Fase 10), [docs/plans/fases-3-a-10.md](../plans/fases-3-a-10.md) (§4.6)

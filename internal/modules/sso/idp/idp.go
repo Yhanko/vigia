@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -31,6 +32,9 @@ type Identity struct {
 	Subject string // stable identifier, unique within the connection
 	Email   string // normalized to lower case
 	Name    string // may be empty
+	// AuthenticatedAt is when the provider authenticated the user. Zero if the
+	// provider did not say.
+	AuthenticatedAt time.Time
 }
 
 // Reject returns an error matching ErrRejected. cause is for the server log
