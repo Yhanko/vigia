@@ -499,7 +499,7 @@
 
 ### Revisão das correcções do Dev B (#101 a #116) e da Fase 8 — 2026-12-31 (CTO)
 
-> **Veredicto: aprovado.** Lidos os commits de #101 a #114 e #116 (sem os testes, na íntegra ou nas partes de maior risco) e `rewrap-keys`. Os ecrãs de #115 foram vistos pelos testes, não linha a linha.
+> **Veredicto: aprovado.** Lidos os commits de #101 a #114 e #116 (sem os testes, na íntegra ou nas partes de maior risco) e `rewrap-keys`. Os ecrãs (#115) e o resto das Fases 7, 8 e 9 foram verificados pela suite completa e pelo E2E, não linha a linha.
 
 Decisões pedidas pelo Dev B:
 
