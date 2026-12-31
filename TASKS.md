@@ -678,7 +678,8 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 > Só se faz no servidor ou fora do código. 👔 é do CEO, 🧭 é do CTO. Cada ponto fica `[x]` com a data e o resultado.
 
 **Publicação**
-- [ ] 🧭 Verificação final do trabalho do Dev B e promoção `development` → `staging` → `main`, com o CI verde em cada uma
+- [x] 🧭 Verificação final do trabalho do Dev B *(2026-12-31: aprovado, `docs/reviews/pendentes-cto.md`)*
+- [ ] 🧭 Promoção `development` → `staging` → `main`, com o CI verde em cada uma
 - [ ] 👔 Protecção das branches `staging` e `main` no GitHub: jobs `lint`, `test`, `integration`, `security` e `docker` obrigatórios, sem force-push nem eliminação, sem "Require a pull request"
 - [ ] 🧭 Publicar o SDK Go: `git tag sdks/go/v0.1.0 && git push origin sdks/go/v0.1.0`
 

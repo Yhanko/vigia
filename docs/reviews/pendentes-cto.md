@@ -513,3 +513,11 @@ Decisões pedidas pelo Dev B:
   - **Fechado (Dev B):** `074b926`. Teste: `tests/resilience/rotation_integration_test.go`, caso `API key pepper`. A segunda linha de `API_KEY_PEPPER_FILE` continua aceite; `vigia db rewrap-keys` refaz o índice dos endereços.
 - [x] **121. Scan semanal das imagens de terceiros (Dev B):** com Trivy, sem bloquear o CI.
   - **Fechado (Dev B):** `19e2f3a`. Teste: `tests/deploy/image_scan_test.go`. É `.github/workflows/image-scan.yml`, às segundas-feiras. Fica vermelho, e o GitHub avisa por email, até a imagem ser actualizada ou a falha ser aceite em `.trivyignore`.
+
+### Revisão final antes da publicação — 2026-12-31 (CTO)
+
+> **Veredicto: aprovado.** Lidos na íntegra: o adaptador e as ligações do Discord (ADR-045), o motor de escalonamento e os turnos (ADR-044), as migrations `00201` e `00202`, #118 a #120, as correcções às contas, a ingestão em lotes e as mudanças ao CI. Os ecrãs, os collectors, os source maps e a redacção foram verificados pelos testes, não linha a linha.
+
+- As decisões do relatório ficam aprovadas: só destinos da organização inteira no escalonamento, um `429` com `Retry-After` que não abre o disjuntor, os limites de convites e as recusas guardadas só em HMAC.
+- **CI:** o contentor de limpeza do testcontainers sai ao fim de 10 s, e o pacote seguinte podia encontrá-lo a ser removido. Era a causa de parte das falhas que passavam quando repetidas. Passa a esperar 5 minutos, e o job `integration` tem mais tempo.
+- **Fica por medir no servidor (#53):** o login sob carga. Nesta máquina o P95 foi de 458 ms, para um limite de 300 ms, por causa do disco.
