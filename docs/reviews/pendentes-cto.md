@@ -337,6 +337,8 @@
 ### Decisão do #53 (teste de carga)
 
 > Os números do Docker Desktop em WSL2 não aprovam nem reprovam o critério. **Repetir no VPS de `staging`**, com os mesmos limites. Aceite se o P95 do login ficar abaixo de 300 ms e se o atraso da fila voltar a zero em 10 minutos depois da carga. Bloqueia o **go-live**, não as correcções acima. O #53 fica `[~]` até lá.
+>
+> **Repetido pelo Dev B em 2026-12-31, com o código actual** (`docs/architecture/slos-capacity.md` §2.2): todos os eventos aceites e processados, e a fila a zero em 3,5 s. O login P95 ficou em 458 ms no cenário de 5 minutos, por causa do disco desta máquina: sem o contar fica em 65 ms. A causa que estava no código foi corrigida em `555a985`. Falta a repetição no servidor (Lançamento, `TASKS.md`).
 
 ## Re-revisão de #75–#86 — 2026-12-29 (CTO)
 

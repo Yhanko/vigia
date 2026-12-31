@@ -23,6 +23,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/moby/moby/api/types/container"
 	"github.com/redis/go-redis/v9"
 	"github.com/riverqueue/river"
@@ -140,7 +141,7 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 
 	// Commits reach the disk, as in production. VIGIA_LOAD_FSYNC=off tells the
 	// limits of the code from those of the disk of this machine.
-	pgArgs := []string{"postgres"}
+	pgArgs := []string{"postgres", "-c", "io_workers=12", "-c", "max_connections=80"} // as in compose.yaml
 	if os.Getenv("VIGIA_LOAD_FSYNC") == "off" {
 		pgArgs = append(pgArgs, "-c", "fsync=off")
 		t.Log("fsync is off: these numbers do not count the disk")
@@ -152,7 +153,8 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 			"POSTGRES_USER":     "vigia_admin",
 			"POSTGRES_PASSWORD": adminPass,
 			"POSTGRES_DB":       "vigia",
-			"NO_TS_TUNE":        "true",
+			"TS_TUNE_MEMORY":    "1GB", // what it finds by itself in production
+			"TS_TUNE_NUM_CPUS":  "2",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
@@ -469,6 +471,8 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 			defer scCancel()
 
 			var wg sync.WaitGroup
+			var queue []int64 // every 2 seconds
+			database0 := writes(ctx, t, adminPool)
 
 			// 1. Concurrent POST /api/v1/auth/login probe (1 req/sec across 20 users).
 			wg.Add(1)
@@ -524,6 +528,7 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 					case <-ticker.C:
 						var lag int64
 						if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE state IN ('available','running')`).Scan(&lag); err == nil {
+							queue = append(queue, lag)
 							for {
 								cur := maxLag.Load()
 								if lag <= cur || maxLag.CompareAndSwap(cur, lag) {
@@ -682,6 +687,14 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 				lockSamples.Load(), maxLocks.Load(),
 			)
 
+			var curve []int64
+			for i := 14; i < len(queue); i += 15 {
+				curve = append(curve, queue[i])
+			}
+			database1 := writes(ctx, t, adminPool)
+			t.Logf("CTO #53 [%s] queue every 30 s: %v; the database wrote %d MiB of WAL in %d fsyncs, %d checkpoints", name, curve,
+				(database1.bytes-database0.bytes)>>20, database1.syncs-database0.syncs, database1.checkpoints-database0.checkpoints)
+
 			if want := int64(dur.Seconds()) * int64(targetRate); sent.Load() < want*98/100 {
 				t.Errorf("only %d of %d events were sent (%d late): the numbers are not for %d ev/s", sent.Load(), want, late.Load(), targetRate)
 			}
@@ -727,4 +740,16 @@ func randHex(t *testing.T, nBytes int) string {
 		t.Fatalf("rand.Read: %v", err)
 	}
 	return hex.EncodeToString(b)
+}
+
+type databaseWrites struct{ bytes, syncs, checkpoints int64 }
+
+func writes(ctx context.Context, t *testing.T, pool *pgxpool.Pool) (w databaseWrites) {
+	t.Helper()
+	if err := pool.QueryRow(ctx, `SELECT pg_current_wal_lsn() - '0/0'::pg_lsn,
+		(SELECT coalesce(sum(fsyncs), 0)::bigint FROM pg_stat_io WHERE object = 'wal'),
+		(SELECT num_done FROM pg_stat_checkpointer)`).Scan(&w.bytes, &w.syncs, &w.checkpoints); err != nil {
+		t.Fatal(err)
+	}
+	return w
 }

@@ -48,23 +48,29 @@ Pressupostos iniciais para um servidor VPS dedicado de entrada (ex.: **4 vCPU, 8
 | **MVP (50 orgs — topo)** | 5 000 000 | 16 KB | ~80 GB (~2,7 GB/dia) | **16–20 GB** | ~15–20 GB | **~35–40 GB** *(cabe com folga em 160–250 GB NVMe)* |
 | **V1 (250 orgs)** | 25 000 000 | 16 KB | ~400 GB (~13,3 GB/dia) | **80–100 GB** | ~50–60 GB | **~140–160 GB** *(exige volume ≥ 300–500 GB NVMe)* |
 
-### 2.2 Baseline medido da ingestão de erros (2026-12-30)
+### 2.2 Baseline medido da ingestão de erros (2026-12-31)
 
-`TestIngestionAndIssuesLoadBenchmark_CTO53`: 250 eventos/s com API, worker, PostgreSQL e Redis na mesma máquina de desenvolvimento, partilhada com outros serviços. São valores para comparar versões entre si, não uma garantia para o VPS.
+`TestIngestionAndIssuesLoadBenchmark_CTO53`: 250 eventos/s a ritmo fixo, com API, worker, PostgreSQL e Redis na mesma máquina de desenvolvimento, e a base com os limites e a configuração do `compose.yaml` (2 CPU, 1 GiB). O disco desta máquina é um SATA que demora cerca de **12 ms a confirmar cada escrita**; por isso cada cenário foi medido também sem esperar pelo disco (`VIGIA_LOAD_FSYNC=off`), para separar o código da máquina.
 
-| Medida | Antes: 16 jobs, lotes em paralelo (5 min) | 64 jobs, lotes em paralelo (60 s) | Agora: 64 jobs, um lote de cada vez por organização (5 min) |
+| Medida | Um só erro (60 s) | 50 erros (5 min) | 50 erros + 600 logs/s (2 min) |
 |---|---|---|---|
-| Eventos aceites / erros HTTP | 74 571 / 0 | 14 941 / 0 | 74 741 / 0 |
-| Processados no fim do teste | 50 627 | 4 094 | **74 741 (todos)** |
-| Maior atraso da fila | 33 350 eventos | 13 059 | **135** |
-| Ingestão P95 | 90 ms | 90 ms | 78 ms |
-| Login P95 durante a carga | 136 ms | 155 ms | 144 ms |
+| Eventos enviados / aceites / processados | 15 000 / todos / todos | 74 999 / todos / todos | 29 999 / todos / todos |
+| Logs aceites / recusados | — | — | 71 900 / 0 |
+| Ingestão P95 | 81 ms | **926 ms** | 560 ms |
+| Login P95 durante a carga | 108 ms | **458 ms** | 212 ms |
+| Maior atraso da fila | 115 | 2 063 | 1 078 |
+| Tempo até a fila esvaziar | 0,3 s | 3,5 s | 0,3 s |
+| **Sem contar o disco:** ingestão P95 | 19 ms (30 s) | 19 ms | 19 ms |
+| **Sem contar o disco:** login P95 | 67 ms (30 s) | 65 ms | 68 ms |
+| **Sem contar o disco:** maior atraso da fila | 63 | 92 | 29 |
 
-O limite eram os lotes da mesma organização, à espera dos locks uns dos outros nas linhas de `issues`.
+- **Nesta máquina, o cenário de 5 minutos falha** o critério do login (P95 abaixo de 300 ms, ADR-003 §6.2) e o alvo de 100 ms na ingestão. Cumpre a outra metade do critério: a fila volta a zero, em 3,5 s.
+- **O limite é o disco.** Sem o contar, a fila fica entre 64 e 70 eventos durante os 5 minutos e tudo cumpre. Um VPS com NVMe confirma escritas muito mais depressa, mas isso só se sabe medindo: a repetição no servidor está no Lançamento do `TASKS.md`.
+- **Causa corrigida no código:** com o disco lento, cada lote de eventos ocupava uma ligação à espera da anterior, e o login ficava sem ligações (P95 de 4,9 s). Agora há no máximo dois lotes a gravar e os seguintes crescem.
+- **Logs e erros ao mesmo tempo** (ADR-022 §6): sem contar o disco, o P95 da ingestão de erros sobe 3 % (limite: 20 %). Com o disco, os tempos variam mais entre ensaios do que esse limite, por isso a comparação não decide nada.
+- **A configuração da base conta:** com `max_wal_size` de 1 GB, o valor de origem do PostgreSQL, em vez dos 6 GB que a imagem do TimescaleDB escolhe, a mesma carga com logs recusou 843 de 30 000 eventos e a fila não esvaziou num minuto. Não desligar o ajuste automático (`NO_TS_TUNE`).
 
-**Um só erro repetido a 250 eventos/s (60 s):** todos os 13 066 eventos aceites foram processados, com atraso máximo de 100 e login P95 de 188 ms. A ingestão teve **P95 de 262 ms, acima do alvo de 100 ms**, e o gerador só conseguiu enviar 13 066 dos 15 000 previstos. Um teste de 20 s do mesmo cenário deu 82 ms, por isso falta perceber se é o código ou a máquina partilhada.
-
-**Falta medir:** várias organizações em simultâneo e o VPS de staging.
+As medições de 5 milhões de logs e de spans estão no ADR-022 §6.
 
 ### 2.3 Separação de processos segundo as medições (§4.4)
 

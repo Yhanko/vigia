@@ -88,7 +88,7 @@ CREATE INDEX ON spans (organization_id, project_id, time DESC);
 - Tudo o que pertence a uma organização ou projecto eliminado sai na purga da Fase 8 (`purge_tenant_batch`), e as duas tabelas entram na exportação de dados e na eliminação por `user.id` / `user.email` (atributos `user.id`, `enduser.id` e `user.email`). O texto livre do corpo não é pesquisado nessa eliminação; os 7 dias cobrem-no.
 
 ### 3.3 Disco
-Estimativa, a confirmar por medição: 1 KB por registo com índices. Com as quotas do ADR-006 (100 000 registos por dia), uma organização no máximo ocupa cerca de **0,7 GB**; 20 organizações no máximo, 14 GB.
+Estimativa: 1 KB por registo com índices *(medido: 845 bytes por log e 710 por span, §6)*. Com as quotas do ADR-006 (100 000 registos por dia), uma organização no máximo ocupa cerca de **0,7 GB**; 20 organizações no máximo, 14 GB.
 
 ### 3.4 Leitura
 
@@ -145,5 +145,32 @@ Antes de fechar a Fase 9, com **5 milhões** de linhas em cada tabela e 50 organ
 4. Testes cross-tenant pela hypertable e directamente no chunk; `Down` testado.
 
 Se a procura de texto falhar o critério, mede-se um índice `pg_trgm` só em `body` antes de o adoptar.
+
+### Resultado (2026-12-31)
+
+`TestFiveMillionRows` (`internal/modules/telemetry/scale_benchmark_test.go`, tag `benchmark`): 5 milhões de logs e 5 milhões de spans em 7 dias, 50 organizações, a maior com 100 000 registos por dia. PostgreSQL com os limites de produção (2 CPU, 1 GiB) e pesquisas pelo serviço da aplicação, com RLS.
+
+| | Logs | Spans |
+|---|---|---|
+| Espaço das 5 milhões de linhas | 3,94 GiB | 3,31 GiB |
+| Bytes por linha, com índices | **845** (215 em índices) | **710** (227 em índices) |
+
+| Pesquisa (30 vezes) | p50 | p95 | Limite |
+|---|---|---|---|
+| Logs por serviço, 7 dias | 2 ms | 3 ms | 500 ms |
+| Logs por severidade, 7 dias | 3 ms | 4 ms | 500 ms |
+| Logs de um serviço que não existe, 7 dias | 32 ms | 37 ms | 500 ms |
+| Logs por `trace_id`, 7 dias | 4 ms | 8 ms | 500 ms |
+| Um trace completo | 4 ms | 7 ms | 500 ms |
+| Traces com erro e lentos, 7 dias | 76 ms | 103 ms | 500 ms |
+| Service map, 1 hora | 88 ms | 266 ms | 3 s |
+| Texto raro, 24 h no limite da quota | 218 ms | 277 ms | 3 s |
+| Texto que não existe, 24 h no limite da quota | 218 ms | 289 ms | 3 s |
+| Atributo, 24 h no limite da quota | 65 ms | 78 ms | 3 s |
+
+- O 1 KB por registo do §3.3 fica confirmado por excesso.
+- A procura de texto cumpre o critério: **o índice `pg_trgm` não é preciso**.
+- **Com a cache fria**, logo depois de carregar os dados e reiniciar a base, o disco desta máquina (SATA) fez passar dois limites: serviço que não existe, p95 de 957 ms e uma pesquisa em 30 parada aos 3 s; `trace_id`, p95 de 611 ms, que nesse ensaio incluía a escolha do trace a procurar. O texto raro ficou em 2,46 s. Repete-se no servidor.
+- Ponto 3 (ingestão de erros com e sem logs): ver `docs/architecture/slos-capacity.md` §2.2.
 
 **Sinais para rever (reabrir a opção C):** mais de 50 GB nas duas tabelas, mais de 20 % das pesquisas a terminar por tempo, ou clientes a pedir mais de 30 dias.
