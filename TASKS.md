@@ -625,8 +625,8 @@
 - [~] Requisitos legais documentados e revistos (lei angolana de protecção de dados, residência de dados) (§17.3) *(`docs/security/requisitos-legais.md`; falta a revisão do jurista)*
 - **🔒 Blindagem de Segurança (Fase 8 — Auditoria Final):**
   - [~] DAST/pentest em staging (OWASP API Top 10: BOLA, BOPLA, BFLA, SSRF, rate limiting, misconfiguration) *(BOLA/BFLA/CSRF automatizados no percurso da API e scan local com o ZAP (baseline e API) sem falhas, depois de corrigir a versão do nginx; falta staging)*
-  - [~] TLS 1.2+ verificado em todos os pontos de entrada; rotação de segredos ensaiada (pepper, KEK, tokens de fornecedores); backups encriptados com acesso restrito *(rotação de KEK, pepper e sessão ensaiada em `tests/resilience/rotation_integration_test.go`, com o novo `vigia db rewrap-keys`; faltam TLS e tokens de fornecedores no VPS)*
-  - [~] Scan de imagens (Trivy/Docker Scout), SBOM, `govulncheck`, `gosec` e secret scanning verdes *(verdes nas três imagens do Vigia, no código e em `web/`; as imagens de terceiros não são analisadas no CI: Caddy, Redis e TimescaleDB ainda têm falhas HIGH por corrigir na origem)*
+  - [~] TLS 1.2+ verificado em todos os pontos de entrada; rotação de segredos ensaiada (pepper, KEK, tokens de fornecedores); backups encriptados com acesso restrito *(rotação de KEK, pepper e sessão ensaiada em `tests/resilience/rotation_integration_test.go`, com o novo `vigia db rewrap-keys` e sem interromper as chaves em uso; faltam TLS e tokens de fornecedores no VPS)*
+  - [~] Scan de imagens (Trivy/Docker Scout), SBOM, `govulncheck`, `gosec` e secret scanning verdes *(verdes nas três imagens do Vigia, no código e em `web/`; as de terceiros são analisadas todas as semanas em `image-scan.yml`, que não bloqueia: Caddy, Redis e TimescaleDB ainda têm falhas por corrigir na origem)*
   - [~] Checklist de Produção (§22) aprovado e **riscos residuais aceites por escrito** 👔🧭 *(estado de cada ponto no README §22; faltam os que dependem do VPS e as assinaturas)*
 
 ---

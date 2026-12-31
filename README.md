@@ -1481,7 +1481,7 @@ Uma feature só está concluída quando:
 - [x] Rate limit e quotas activos
 - [x] Redacção testada
 - [x] CSP e security headers
-- [~] Scan de dependências e imagens *(as do Vigia em cada execução do CI; faltam as de terceiros)*
+- [~] Scan de dependências e imagens *(as do Vigia em cada execução do CI, as de terceiros todas as semanas; estas ainda têm falhas por corrigir na origem)*
 - [x] Audit logs activos
 - [~] Backups encriptados e com acesso restrito *(cifra e restore testados; falta confirmar no VPS)*
 

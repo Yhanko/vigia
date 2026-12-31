@@ -1,0 +1,31 @@
+# Scan semanal das imagens de terceiros (Caddy, Redis, TimescaleDB, ...), CTO #121.
+#
+# Está fora do ci.yml de propósito: uma falha numa imagem alheia não bloqueia
+# alterações nem deploys. A execução fica vermelha e o GitHub avisa por email.
+# Para a resolver: actualizar a imagem, ou aceitar a falha em .trivyignore, com
+# motivo e prazo.
+name: image-scan
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan
+  cancel-in-progress: false
+
+jobs:
+  third-party:
+    name: scan third-party images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: scan (Trivy)
+        run: bash scripts/ci/scan-third-party-images.sh
