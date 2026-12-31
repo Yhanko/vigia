@@ -38,6 +38,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
+	"github.com/Yhanko/vigia/internal/modules/telemetry"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
@@ -54,6 +55,11 @@ const (
 type noopMailer struct{}
 
 func (noopMailer) Send(_ context.Context, _, _, _ string) error { return nil }
+
+type noopObserver struct{}
+
+func (noopObserver) Records(string, string, int) {}
+func (noopObserver) Refused(string)              {}
 
 type timedWorker struct {
 	river.WorkerDefaults[ingestion.ProcessErrorEventArgs]
@@ -132,13 +138,21 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 	encKey := make([]byte, 32)
 	_, _ = rand.Read(encKey)
 
+	// Commits reach the disk, as in production. VIGIA_LOAD_FSYNC=off tells the
+	// limits of the code from those of the disk of this machine.
+	pgArgs := []string{"postgres"}
+	if os.Getenv("VIGIA_LOAD_FSYNC") == "off" {
+		pgArgs = append(pgArgs, "-c", "fsync=off")
+		t.Log("fsync is off: these numbers do not count the disk")
+	}
+
 	pgCtr, err := testcontainers.Run(ctx, loadTimescaleImage,
+		testcontainers.WithCmd(pgArgs...),
 		testcontainers.WithEnv(map[string]string{
-			"POSTGRES_USER":        "vigia_admin",
-			"POSTGRES_PASSWORD":    adminPass,
-			"POSTGRES_DB":          "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
-			"NO_TS_TUNE":           "true",
+			"POSTGRES_USER":     "vigia_admin",
+			"POSTGRES_PASSWORD": adminPass,
+			"POSTGRES_DB":       "vigia",
+			"NO_TS_TUNE":        "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
@@ -213,8 +227,8 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 			id, name, max_events_per_month, max_events_per_day,
 			rate_limit_org_per_min, rate_limit_key_per_min, max_whatsapp_per_month,
 			max_projects, max_members, max_alert_rules_per_project,
-			max_notification_targets, max_artifact_bytes, event_retention_days
-		) VALUES ('load_bench', 'Load Bench', 10000000, 1000000, 100000, 100000, 1000, 50, 50, 100, 100, 10485760, 30)
+			max_notification_targets, max_artifact_bytes, event_retention_days, max_logs_per_day, max_records_per_min
+		) VALUES ('load_bench', 'Load Bench', 10000000, 1000000, 100000, 100000, 1000, 50, 50, 100, 100, 10485760, 30, 100000000, 1000000)
 	`)
 	if err != nil {
 		t.Fatalf("seed plan: %v", err)
@@ -323,6 +337,7 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 		key      string
 	}
 	var targets []projectTarget
+	var logsProject string
 	for i := range 5 {
 		p, err := projSvc.CreateProject(ctx, tid, actor, fmt.Sprintf("Svc %d", i), fmt.Sprintf("svc-%d", i), "go")
 		if err != nil {
@@ -334,6 +349,7 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Create DSN %d: %v", i, err)
 		}
+		logsProject = p.ID
 		targets = append(targets, projectTarget{publicID: p.PublicID, key: c.PublicKey})
 	}
 
@@ -343,6 +359,7 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, tw)
+	river.AddWorker(workers, &telemetry.LogsWorker{Writer: telemetry.Writer{Pool: workerPool}})
 
 	riverClient, err := jobs.NewClient(jobs.ClientOptions{
 		Pool:    workerPool,
@@ -385,8 +402,27 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 		t.Fatalf("ingestion.NewHandler: %v", err)
 	}
 
+	logsIngest, err := telemetry.NewIngest(telemetry.IngestConfig{
+		Auth: credSvc, Quotas: quotaSvc, Limiter: limiter, Observer: noopObserver{},
+		Backpressure: jobs.NewBackpressureChecker(pool, jobs.QueueTelemetry),
+		Requests:     telemetry.RedisRequestLog{Client: rdb, Logger: logger},
+		Enqueuer:     telemetry.RiverEnqueuer{Client: insertClient},
+		Sampler:      telemetry.NewProjectSampler(pool, clk),
+		Clock:        clk, Logger: logger,
+	})
+	if err != nil {
+		t.Fatalf("telemetry.NewIngest: %v", err)
+	}
+	logsKey, err := credSvc.Create(ctx, tid, actor, credentials.CreateInput{
+		ProjectID: logsProject, Kind: credentials.KindIngest, Name: "Logs", Scopes: []string{"ingest:write"},
+	})
+	if err != nil {
+		t.Fatalf("create the key for logs: %v", err)
+	}
+
 	mux := chi.NewRouter()
 	ingHandler.Mount(mux)
+	logsIngest.Mount(mux)
 	mux.Post("/api/v1/auth/login", idHandler.AuthLogin)
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
@@ -394,8 +430,8 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
-			MaxIdleConns:        64,
-			MaxIdleConnsPerHost: 64,
+			MaxIdleConns:        256,
+			MaxIdleConnsPerHost: 256,
 			IdleConnTimeout:     60 * time.Second,
 		},
 	}
@@ -411,7 +447,8 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 		return []byte(fmt.Sprintf("{\"event_id\":%q}\n{\"type\":\"event\"}\n%s\n", eventID, ev))
 	}
 
-	runScenario := func(name string, dur time.Duration, targetRate int, hotSingleFingerprint bool) {
+	var ingestP95 time.Duration // of the last scenario
+	runScenario := func(name string, dur time.Duration, targetRate int, hotSingleFingerprint bool, logsPerSecond int) {
 		t.Run(name, func(t *testing.T) {
 			tw.reset()
 			var (
@@ -508,72 +545,106 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 				}
 			}()
 
-			// 3. Ingestion load generators: 25 goroutines pacing targetRate/25 req/s each = targetRate ev/s.
-			const senders = 25
-			perSenderInterval := time.Second / time.Duration(targetRate/senders)
-			var seq atomic.Int64
-			for s := range senders {
+			// Logs at the same time, 100 to a request (ADR-022 §6, point 3).
+			var logsSent, logsRefused atomic.Int64
+			if logsPerSecond > 0 {
 				wg.Add(1)
-				go func(workerID int) {
+				go func() {
 					defer wg.Done()
-					ticker := time.NewTicker(perSenderInterval)
+					ticker := time.NewTicker(time.Second * 100 / time.Duration(logsPerSecond))
 					defer ticker.Stop()
 					for {
 						select {
 						case <-scCtx.Done():
 							return
 						case <-ticker.C:
-							n := seq.Add(1)
-							var tgt projectTarget
-							var fpIdx int
-							if hotSingleFingerprint {
-								tgt = targets[0]
-								fpIdx = 999
-							} else {
-								tgt = targets[int(n)%len(targets)]
-								fpIdx = int(n) % 50
+						}
+						wg.Go(func() {
+							var body strings.Builder
+							body.WriteString(`{"service":"checkout","logs":[`)
+							for i := range 100 {
+								if i > 0 {
+									body.WriteByte(',')
+								}
+								fmt.Fprintf(&body, `{"level":"info","message":"request %s finished without problems, response sent to the customer","attributes":{"http.method":"POST","http.route":"/api/v2/orders","duration_ms":%d}}`, uuid.NewString(), i)
 							}
-							prefix := "a"
-							if hotSingleFingerprint {
-								prefix = "f"
-							}
-							eventID := fmt.Sprintf("%s%031x", prefix, n)
-							envBody := makeEnvelope(eventID, fpIdx)
-
-							url := fmt.Sprintf("%s/api/%d/envelope/", ts.URL, tgt.publicID)
-							req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(envBody))
-							req.Header.Set("Content-Type", "application/x-sentry-envelope")
-							req.Header.Set("X-Sentry-Auth", fmt.Sprintf("Sentry sentry_version=7, sentry_key=%s", tgt.key))
-
-							sent.Add(1)
-							start := time.Now()
+							body.WriteString("]}")
+							req, _ := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/v1/ingest/logs", strings.NewReader(body.String()))
+							req.Header.Set("Content-Type", "application/json")
+							req.Header.Set("Authorization", "Bearer "+logsKey.Secret)
 							resp, err := httpClient.Do(req)
-							d := time.Since(start)
 							if err != nil {
-								httpErrors.Add(1)
-								continue
+								logsRefused.Add(100)
+								return
 							}
 							_, _ = io.Copy(io.Discard, resp.Body)
 							_ = resp.Body.Close()
-							if resp.StatusCode == http.StatusOK {
-								accepted.Add(1)
-								ingestMu.Lock()
-								ingestDurs = append(ingestDurs, d)
-								ingestMu.Unlock()
-							} else {
-								httpErrors.Add(1)
+							if resp.StatusCode/100 != 2 {
+								logsRefused.Add(100)
+								return
 							}
-						}
+							logsSent.Add(100)
+						})
 					}
-				}(s)
+				}()
 			}
+
+			// 3. Events at a fixed rate, whatever the answers take: a generator that
+			// waits for them would send less exactly when the server is slow.
+			var late atomic.Int64
+			send := func(n int64) {
+				tgt, fpIdx, prefix := targets[int(n)%len(targets)], int(n)%50, "a"
+				if hotSingleFingerprint {
+					tgt, fpIdx, prefix = targets[0], 999, "f"
+				}
+				envBody := makeEnvelope(fmt.Sprintf("%s%x%030x", prefix, len(name)%16, n), fpIdx)
+				req, _ := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("%s/api/%d/envelope/", ts.URL, tgt.publicID), bytes.NewReader(envBody))
+				req.Header.Set("Content-Type", "application/x-sentry-envelope")
+				req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+tgt.key)
+				start := time.Now()
+				resp, err := httpClient.Do(req)
+				d := time.Since(start)
+				if err != nil {
+					httpErrors.Add(1)
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					httpErrors.Add(1)
+					return
+				}
+				accepted.Add(1)
+				ingestMu.Lock()
+				ingestDurs = append(ingestDurs, d)
+				ingestMu.Unlock()
+			}
+			wg.Go(func() {
+				start := time.Now()
+				for n := int64(1); ; n++ {
+					due := start.Add(time.Duration(n) * time.Second / time.Duration(targetRate))
+					if wait := time.Until(due); wait > 0 {
+						select {
+						case <-scCtx.Done():
+							return
+						case <-time.After(wait):
+						}
+					} else if scCtx.Err() != nil {
+						return
+					} else if wait < -100*time.Millisecond {
+						late.Add(1) // this process has no time to generate the load
+					}
+					sent.Add(1)
+					wg.Go(func() { send(n) })
+				}
+			})
 
 			wg.Wait()
 
 			// Wait for River ingest queue to drain completely (max 60s).
 			drainStart := time.Now()
+			remaining := int64(-1)
 			for time.Since(drainStart) < 60*time.Second {
-				var remaining int64
 				_ = adminPool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE state IN ('available','running')`).Scan(&remaining)
 				if remaining == 0 {
 					break
@@ -587,6 +658,18 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 			wrkP50, wrkP95, wrkP99 := percentiles(wDurs)
 			logP50, logP95, logP99 := percentiles(loginDurs)
 
+			previous := ingestP95
+			ingestP95 = ingP95
+			if logsPerSecond > 0 {
+				t.Logf("CTO #53 [%s] logs sent=%d refused=%d; p95 of the ingestion of errors: %s, %s without logs", name, logsSent.Load(), logsRefused.Load(), ingP95, previous)
+				if logsRefused.Load() > 0 {
+					t.Errorf("%d logs were refused", logsRefused.Load())
+				}
+				if ingP95 > previous*120/100 {
+					t.Errorf("ADR-022 §6: with logs, p95 of the ingestion of errors is %s, more than 20%% above %s", ingP95, previous)
+				}
+			}
+
 			t.Logf("CTO #53 [%s] dur=%s target=%d ev/s | sent=%d accepted=%d http_err=%d | worker_done=%d worker_fail=%d | ingest(p50=%s p95=%s p99=%s) | worker(p50=%s p95=%s p99=%s) | login(n=%d fail=%d p50=%s p95=%s p99=%s) | max_queue_lag=%d drain=%s | lock_wait_samples=%d max_lock_waiters=%d",
 				name, dur, targetRate,
 				sent.Load(), accepted.Load(), httpErrors.Load(),
@@ -599,6 +682,12 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 				lockSamples.Load(), maxLocks.Load(),
 			)
 
+			if want := int64(dur.Seconds()) * int64(targetRate); sent.Load() < want*98/100 {
+				t.Errorf("only %d of %d events were sent (%d late): the numbers are not for %d ev/s", sent.Load(), want, late.Load(), targetRate)
+			}
+			if remaining != 0 {
+				t.Errorf("the queue still has %d jobs a minute after the load", remaining)
+			}
 			if httpErrors.Load() > 0 || wFail > 0 {
 				t.Errorf("unexpected errors: http_err=%d worker_fail=%d", httpErrors.Load(), wFail)
 			}
@@ -611,8 +700,10 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 		})
 	}
 
-	runScenario("mixed_50_fingerprints_250eps", mixedDur, 250, false)
-	runScenario("single_hot_fingerprint_250eps", hotDur, 250, true)
+	runScenario("single_hot_fingerprint_250eps", hotDur, 250, true, 0)
+	runScenario("mixed_50_fingerprints_250eps", mixedDur, 250, false, 0)
+	// Ten times the quota of 50 organizations, spread over the day.
+	runScenario("mixed_250eps_with_600_logs", min(mixedDur, 2*time.Minute), 250, false, 600)
 }
 
 func percentiles(durs []time.Duration) (p50, p95, p99 time.Duration) {

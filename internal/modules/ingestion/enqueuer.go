@@ -11,8 +11,13 @@ import (
 )
 
 const (
-	enqueueBatchMaxSize = 32
-	enqueueBatchWindow  = 10 * time.Millisecond
+	enqueueBatchMaxSize  = 64
+	enqueueBatchMaxBytes = 4 << 20
+	enqueueBatchWindow   = 10 * time.Millisecond
+	// River notifies the workers in the transaction, and PostgreSQL commits
+	// transactions that notify one at a time. More batches at once would only
+	// wait for each other, holding the connections that the rest of the API needs.
+	enqueueMaxBatches = 2
 )
 
 type enqueueItem struct {
@@ -20,10 +25,10 @@ type enqueueItem struct {
 	done chan error
 }
 
-// BatchingRiverEnqueuer coalesces concurrent EnqueueErrorEvent calls into a
-// single River InsertMany transaction (<= 32 events or <= 10ms) to avoid
-// per-request pg_notify / WAL commit contention under high ingestion load
-// (ADR-003 §6.2, CTO #53).
+// BatchingRiverEnqueuer saves the events that arrive together in one River
+// InsertMany transaction. While a batch is being saved the next one fills up, so
+// batches grow with the load and with the time the disk takes (ADR-003 §6.2,
+// CTO #53).
 //
 // Durability is strictly preserved: EnqueueErrorEvent blocks until InsertMany
 // has committed to PostgreSQL before the HTTP handler returns 200 OK.
@@ -35,10 +40,10 @@ type enqueueItem struct {
 // duplicate storage on SDK retry). Every such cancellation increments
 // ingest_enqueue_ctx_cancelled_total for observability.
 type BatchingRiverEnqueuer struct {
-	client *river.Client[pgx.Tx]
+	insert func(context.Context, []river.InsertManyParams) error
 	mu     sync.Mutex
 	queue  []enqueueItem
-	timer  *time.Timer
+	savers int // goroutines running save
 
 	// ingest_enqueue_ctx_cancelled_total (CTO #56).
 	ctxCancelled atomic.Int64
@@ -46,7 +51,10 @@ type BatchingRiverEnqueuer struct {
 
 // NewBatchingRiverEnqueuer constructs a BatchingRiverEnqueuer wrapping client.
 func NewBatchingRiverEnqueuer(client *river.Client[pgx.Tx]) *BatchingRiverEnqueuer {
-	return &BatchingRiverEnqueuer{client: client}
+	return &BatchingRiverEnqueuer{insert: func(ctx context.Context, params []river.InsertManyParams) error {
+		_, err := client.InsertMany(ctx, params)
+		return err
+	}}
 }
 
 // CtxCancelledTotal returns ingest_enqueue_ctx_cancelled_total (CTO #56).
@@ -61,22 +69,13 @@ func (e *BatchingRiverEnqueuer) EnqueueErrorEvent(ctx context.Context, args Proc
 
 	e.mu.Lock()
 	e.queue = append(e.queue, enqueueItem{args: args, done: ch})
-	if len(e.queue) >= enqueueBatchMaxSize {
-		items := e.takeLocked()
-		e.mu.Unlock()
-		go e.flush(items) //nolint:gosec // G118: batch serves multiple callers; must not cancel on single-caller disconnect
-	} else {
-		if e.timer == nil {
-			e.timer = time.AfterFunc(enqueueBatchWindow, func() {
-				e.mu.Lock()
-				items := e.takeLocked()
-				e.mu.Unlock()
-				if len(items) > 0 {
-					e.flush(items)
-				}
-			})
-		}
-		e.mu.Unlock()
+	start := e.savers < enqueueMaxBatches
+	if start {
+		e.savers++
+	}
+	e.mu.Unlock()
+	if start {
+		go e.save() //nolint:gosec // G118: a batch serves many callers; one that disconnects must not cancel it
 	}
 
 	select {
@@ -88,13 +87,39 @@ func (e *BatchingRiverEnqueuer) EnqueueErrorEvent(ctx context.Context, args Proc
 	}
 }
 
-func (e *BatchingRiverEnqueuer) takeLocked() []enqueueItem {
-	if e.timer != nil {
-		e.timer.Stop()
-		e.timer = nil
+// save saves batches until no events are waiting.
+func (e *BatchingRiverEnqueuer) save() {
+	time.Sleep(enqueueBatchWindow)
+	for {
+		items := e.take()
+		if len(items) == 0 {
+			return
+		}
+		e.flush(items)
 	}
-	items := e.queue
-	e.queue = nil
+}
+
+// take removes the next batch from the queue. When there is none, the caller
+// stops being a saver.
+func (e *BatchingRiverEnqueuer) take() []enqueueItem {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	n, size := 0, 0
+	for n < len(e.queue) && n < enqueueBatchMaxSize {
+		size += len(e.queue[n].args.Payload)
+		if n > 0 && size > enqueueBatchMaxBytes {
+			break
+		}
+		n++
+	}
+	items := e.queue[:n:n]
+	e.queue = e.queue[n:]
+	if len(e.queue) == 0 {
+		e.queue = nil // free the array
+	}
+	if n == 0 {
+		e.savers--
+	}
 	return items
 }
 
@@ -106,7 +131,7 @@ func (e *BatchingRiverEnqueuer) flush(items []enqueueItem) {
 	flushCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	_, err := e.client.InsertMany(flushCtx, params)
+	err := e.insert(flushCtx, params)
 	for _, it := range items {
 		it.done <- err
 	}
