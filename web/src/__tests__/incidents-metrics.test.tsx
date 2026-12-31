@@ -334,6 +334,7 @@ describe("integrations and collectors", () => {
           channel: "webhook",
           name: "CI",
           status: "active",
+          shared: true,
           createdAt: NOW,
         }}
       />,

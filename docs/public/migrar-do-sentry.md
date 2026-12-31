@@ -55,7 +55,7 @@ sentry.dsn=https://<chave_publica>@<host-do-vigia>/<id_do_projecto>
 sentry.Init(sentry.ClientOptions{Dsn: os.Getenv("SENTRY_DSN"), Environment: "production"})
 ```
 
-Reinicie a aplicação. O primeiro erro aparece em **Issues** em poucos segundos e o alerta "novo issue em produção" (criado com o projecto) avisa os donos da organização por email; ligue o Telegram e o WhatsApp em **Notificações** para os receber também.
+Reinicie a aplicação. O primeiro erro aparece em **Issues** em poucos segundos e o alerta "novo issue em produção" (criado com o projecto) avisa os donos da organização por email; ligue o Discord e o WhatsApp em **Notificações** para os receber também.
 
 ## 3. Confirmar que funciona
 

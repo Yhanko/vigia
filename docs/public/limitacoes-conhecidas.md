@@ -1,6 +1,6 @@
 # Limitações conhecidas do Vigia (MVP)
 
-> Documentação pública. O Vigia é, nesta versão, **error tracking com alertas e notificações por email, Telegram e WhatsApp**. Esta página diz o que os SDKs Sentry enviam e o Vigia **não** usa, e os limites do plano do beta. Fonte técnica: ADR-017 (protocolo) e ADR-009 (limites).
+> Documentação pública. O Vigia é, nesta versão, **error tracking com alertas e notificações por email, Discord e WhatsApp**. Esta página diz o que os SDKs Sentry enviam e o Vigia **não** usa, e os limites do plano do beta. Fonte técnica: ADR-017 (protocolo) e ADR-009 (limites).
 
 ## 1. O que não existe no MVP
 
@@ -78,4 +78,4 @@ React Native e Flutter estão na lista do ADR-017 mas ainda não entram na matri
 
 ## 7. Entrega de notificações
 
-"Enviado" quer dizer que o fornecedor (servidor de email, Telegram, WhatsApp) aceitou a mensagem. Nenhum fornecedor garante a entrega no telemóvel ou na caixa de correio; por isso cada alerta tem histórico com o estado de cada envio.
+"Enviado" quer dizer que o fornecedor (servidor de email, Discord, WhatsApp) aceitou a mensagem. Nenhum fornecedor garante a entrega no telemóvel ou na caixa de correio; por isso cada alerta tem histórico com o estado de cada envio.

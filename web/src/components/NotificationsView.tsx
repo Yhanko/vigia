@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, getErrorMessage } from "../api/client";
 import type { components } from "../api/schema";
 import { ErrorState, LocalDateTime, StatusBanner } from "./ViewState";
+import { Discord } from "./Discord";
 import { Inbox } from "./Inbox";
 import {
   BrowserPush,
@@ -20,7 +21,6 @@ import {
 type Destination = components["schemas"]["NotificationDestinationResponse"];
 type DestinationList =
   components["schemas"]["NotificationDestinationListResponse"];
-type TelegramLinkResp = components["schemas"]["CreateTelegramLinkResponse"];
 type WhatsAppOptInResp = components["schemas"]["StartWhatsAppOptInResponse"];
 type WhatsAppOptInStatus = components["schemas"]["WhatsAppOptInStatusResponse"];
 type SubscriptionList =
@@ -30,7 +30,7 @@ type HistoryPage = components["schemas"]["NotificationHistoryPageResponse"];
 export type DeliveryStatus = "pending" | "sent" | "failed" | "suppressed";
 
 // ADR-018 §3.3 & README §7.7: "sent" means accepted by the external provider
-// (SMTP/Telegram/WhatsApp), NEVER guaranteed receipt on the user's device.
+// (SMTP/Discord/WhatsApp), NEVER guaranteed receipt on the user's device.
 // The UI displays "Enviado" unless the provider explicitly supports DeliveryReceipts.
 export function formatDeliveryStatusLabel(
   status: DeliveryStatus,
@@ -66,9 +66,6 @@ export function NotificationsView({
   const qc = useQueryClient();
   const [emailInput, setEmailInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("+244");
-  const [telegramLink, setTelegramLink] = useState<TelegramLinkResp | null>(
-    null,
-  );
   const [waChallenge, setWaChallenge] = useState<WhatsAppOptInResp | null>(
     null,
   );
@@ -155,30 +152,11 @@ export function NotificationsView({
       void qc.invalidateQueries({
         queryKey: ["notification-destinations", orgId],
       });
+      void qc.invalidateQueries({ queryKey: ["discord", orgId] });
     },
     onError: (err) => {
       setFeedback(null);
       setErrMsg(getErrorMessage(err, "Erro ao eliminar destino."));
-    },
-  });
-
-  const telegramLinkMut = useMutation({
-    mutationFn: () =>
-      apiFetch<TelegramLinkResp>(
-        `/api/v1/organizations/${orgId}/notifications/telegram/link`,
-        {
-          method: "POST",
-          body: JSON.stringify({ purpose: "user_chat" }),
-        },
-      ),
-    onSuccess: (res) => {
-      setTelegramLink(res);
-      setErrMsg(null);
-      setFeedback("Ligação Telegram gerada (válida por 10 minutos).");
-    },
-    onError: (err) => {
-      setFeedback(null);
-      setErrMsg(getErrorMessage(err, "Erro ao gerar ligação Telegram."));
     },
   });
 
@@ -257,7 +235,7 @@ export function NotificationsView({
           pelo fornecedor externo, sem garantia de recepção no dispositivo.
         </p>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -289,34 +267,6 @@ export function NotificationsView({
               </button>
             </div>
           </form>
-
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2">
-            <div className="text-sm font-semibold text-white">Telegram</div>
-            <p className="text-xs text-slate-300">
-              Token CSPRNG de uso único (10 min). Envia /stop no Telegram para
-              desactivar.
-            </p>
-            <button
-              type="button"
-              disabled={telegramLinkMut.isPending}
-              onClick={() => telegramLinkMut.mutate()}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-            >
-              {telegramLinkMut.isPending ? "A gerar…" : "Ligar Telegram"}
-            </button>
-            {telegramLink && (
-              <div className="rounded bg-slate-900 p-2 text-xs text-indigo-300 break-all">
-                <a
-                  href={telegramLink.linkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  {telegramLink.linkUrl}
-                </a>
-              </div>
-            )}
-          </div>
 
           <form
             onSubmit={(e) => {
@@ -381,6 +331,7 @@ export function NotificationsView({
         </div>
       </section>
 
+      <Discord orgId={orgId} />
       <IntegrationForms orgId={orgId} />
       <BrowserPush orgId={orgId} />
 

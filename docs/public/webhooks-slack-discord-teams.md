@@ -38,7 +38,7 @@ O teu servidor deve responder `200 OK` com:
 ## 3. Slack, Discord e Microsoft Teams
 
 - **Slack Incoming Webhooks:** cria uma Incoming Webhook em `https://api.slack.com/apps` → copia o URL `https://hooks.slack.com/services/...`. O campo `text` do payload do Vigia é aceite directamente por adaptadores compatíveis ou por um pequeno proxy/workflow que valida `X-Vigia-Signature`.
-- **Discord Webhooks:** em *Server Settings → Integrations → Webhooks*, cria o webhook HTTPS; usa o adaptador Slack-compatível (`/slack`) ou um proxy leve que valida `X-Vigia-Signature` e mapeia `text` → `content`.
+- **Discord:** o mais simples é ligar o canal ao bot do Vigia ([alertas-no-discord.md](alertas-no-discord.md)). Para usar um webhook próprio, em *Server Settings → Integrations → Webhooks*, cria o webhook HTTPS; usa o adaptador Slack-compatível (`/slack`) ou um proxy leve que valida `X-Vigia-Signature` e mapeia `text` → `content`.
 - **Microsoft Teams (Workflows / Power Automate):** cria um workflow *"When a Teams webhook request is received"* (HTTPS), valida `X-Vigia-Signature` no passo de validação e publica `subject` + `text` no canal alvo.
 
 ## 4. Segurança e limites

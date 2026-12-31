@@ -80,6 +80,10 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     "O utilizador da base de dados tem mais permissões do que só leitura.",
   COLLECTOR_EXECUTION_FAILED:
     "A origem dos dados não respondeu ou respondeu mal. Confirma o endereço e as credenciais.",
+  INVITATION_REFUSED:
+    "Esta pessoa recusou o convite. Não pode ser convidada de novo.",
+  DESTINATION_UNREACHABLE:
+    "O bot não consegue escrever aí. Confirma que está no servidor e que pode enviar mensagens.",
   WEBPUSH_NOT_CONFIGURED:
     "Esta instalação do Vigia não envia notificações para o browser.",
   TOO_MANY_STREAMS: "Demasiadas ligações em tempo real abertas.",

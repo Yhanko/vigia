@@ -114,8 +114,8 @@ export function formatChannel(channel: string): string {
   switch (channel.toLowerCase()) {
     case "email":
       return "Email";
-    case "telegram":
-      return "Telegram";
+    case "discord":
+      return "Discord";
     case "whatsapp":
       return "WhatsApp";
     case "webhook":

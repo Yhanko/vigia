@@ -46,9 +46,35 @@ function show(replies: Record<string, unknown> = {}) {
       "on-call-schedules": { items: [schedule] },
       "notification-destinations": {
         items: [
-          { id: "d1", name: "Equipa", channel: "slack", status: "active" },
-          { id: "d2", name: "Meu", channel: "telegram", status: "active" },
-          { id: "d3", name: "Velho", channel: "webhook", status: "disabled" },
+          {
+            id: "d1",
+            name: "Equipa",
+            channel: "slack",
+            status: "active",
+            shared: true,
+          },
+          {
+            id: "d4",
+            name: "#loja",
+            channel: "discord",
+            status: "active",
+            shared: true,
+            projectId: "p1",
+          },
+          {
+            id: "d2",
+            name: "Meu",
+            channel: "discord",
+            status: "active",
+            shared: false,
+          },
+          {
+            id: "d3",
+            name: "Velho",
+            channel: "webhook",
+            status: "disabled",
+            shared: true,
+          },
         ],
       },
     };

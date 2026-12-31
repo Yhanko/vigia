@@ -35,7 +35,6 @@ interface Option {
 
 const HOUR = 3_600_000;
 const MAX_LEVELS = 10;
-const SHARED = ["webhook", "slack", "teams"];
 
 const replaceAt = <T,>(list: T[], index: number, value: T) =>
   list.map((x, i) => (i === index ? value : x));
@@ -145,7 +144,8 @@ function PolicyForm({ orgId, saved }: { orgId: string; saved: Policy }) {
     destination: {
       title: "Integrações",
       options: (destinationsQ.data?.items ?? [])
-        .filter((d) => SHARED.includes(d.channel) && d.status === "active")
+        // A channel of one project does not get the incidents of the others.
+        .filter((d) => d.shared && !d.projectId && d.status === "active")
         .map((d) => ({
           id: d.id,
           label: `${d.name} (${formatChannel(d.channel)})`,

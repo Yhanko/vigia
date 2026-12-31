@@ -32,7 +32,7 @@ O escalonamento pára quando alguém **reconhece** ou **resolve** o incidente. S
 
 ## O que convém saber
 
-- As pessoas recebem o aviso no Vigia, no email da conta e nos destinos que ligaram (Telegram, WhatsApp, navegador). O horário de silêncio de cada pessoa vale para esses destinos, mas não para o email da conta.
+- As pessoas recebem o aviso no Vigia, no email da conta e nos destinos que ligaram (Discord, WhatsApp, navegador). O horário de silêncio de cada pessoa vale para esses destinos, mas não para o email da conta.
 - Durante um **silêncio** ou uma **janela de manutenção**, o escalonamento fica à espera e continua no mesmo nível quando terminar.
 - Se num nível não houver ninguém para avisar (a pessoa saiu da organização, o turno está vazio ou a integração foi desligada), passa logo ao nível seguinte. A cronologia do incidente regista-o.
 - Cada destino recebe no máximo 10 avisos por hora. As quotas do plano também contam.
