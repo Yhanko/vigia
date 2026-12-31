@@ -1,7 +1,7 @@
 # Pipeline de build de imagens imutáveis por SHA, promoção por digest e deploy em staging/produção (ADR-010, TASKS 2.9, CTO #81, #90, #91).
 #
 # Regras:
-#   - Aguarda até 35 minutos pelo workflow `ci.yml` verde para o SHA alvo (timeout-minutes: 40).
+#   - Aguarda até 55 minutos pelo workflow `ci.yml` verde para o SHA alvo (timeout-minutes: 60).
 #   - Imagens construídas APENAS em staging, a partir do checkout do SHA exacto pedido,
 #     reutilizando tags já publicadas sem nunca substituir uma tag existente.
 #   - Após deploy real bem-sucedido em staging (um deploy ignorado por falta de servidor
@@ -46,8 +46,8 @@ jobs:
   prepare:
     name: validate inputs & green CI gate
     runs-on: ubuntu-latest
-    # 35 min de espera pelo CI (job integration até 30 min) + margem (CTO #91).
-    timeout-minutes: 40
+    # 55 min de espera pelo CI (job integration até 50 min) + margem (CTO #91).
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read
@@ -120,13 +120,13 @@ jobs:
             echo "registry=${REGISTRY}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: require green CI on target SHA (up to 35 min)
+      - name: require green CI on target SHA (up to 55 min)
         if: steps.resolve.outputs.action == 'deploy'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TARGET_SHA: ${{ steps.resolve.outputs.sha }}
-          CI_WAIT_MAX_SECONDS: "2100"
+          CI_WAIT_MAX_SECONDS: "3300"
         run: bash scripts/ci/wait-ci-green.sh
 
   build-images:
