@@ -187,15 +187,24 @@ func TestMetricEvaluator(t *testing.T) {
 		for i := range 40 {
 			e.rule(t, fmt.Sprintf("rule %d", i), ruleOpts{interval: 15})
 		}
-		// Every cycle is cut short: over a few cycles all rules must have run.
-		for range 60 {
+		evaluated := func() int {
+			return e.count(t, `SELECT count(DISTINCT alert_rule_id) FROM metric_alert_states WHERE organization_id = $1`, e.org.ID)
+		}
+		// Every cycle is cut short, and how far it goes depends on the machine.
+		// All rules must have their turn; the last ones never would if each
+		// cycle began with the same rules.
+		cycles := 0
+		for deadline := time.Now().Add(time.Minute); evaluated() < 40 && time.Now().Before(deadline); cycles++ {
 			short, cancel := context.WithTimeout(ctx, 25*time.Millisecond)
 			_, _ = e.eval.RunCycle(short)
 			cancel()
 			e.clk.Advance(15 * time.Second)
 		}
-		if n := e.count(t, `SELECT count(DISTINCT alert_rule_id) FROM metric_alert_states WHERE organization_id = $1`, e.org.ID); n != 40 {
+		if n := evaluated(); n != 40 {
 			t.Errorf("%d of 40 rules were ever evaluated", n)
+		}
+		if cycles < 2 {
+			t.Errorf("%d cycle: none was cut short, so this proves nothing", cycles)
 		}
 	})
 

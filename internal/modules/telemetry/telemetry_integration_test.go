@@ -355,14 +355,25 @@ func TestTelemetry(t *testing.T) {
 	t.Run("retention", func(t *testing.T) { s.t = t; testRetention(t, s, a) })
 	t.Run("unavailable", func(t *testing.T) { s.t = t; testUnavailable(t, s, a) })
 	t.Run("migration", func(t *testing.T) {
-		for _, cmd := range []string{"down", "up"} {
+		tables := func() int {
+			return s.count(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = relnamespace WHERE nspname = 'public' AND relname IN ('logs', 'spans')`)
+		}
+		migrate := func(cmd string) {
+			t.Helper()
 			if err := database.Migrate(s.ctx, s.adminDSN, migrations.FS, cmd); err != nil {
 				t.Fatalf("%s: %v", cmd, err)
 			}
-			want := map[string]int{"down": 0, "up": 2}[cmd]
-			if n := s.count(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = relnamespace WHERE nspname = 'public' AND relname IN ('logs', 'spans')`); n != want {
-				t.Errorf("after %s: %d tables, want %d", cmd, n, want)
+		}
+		// Later migrations go first.
+		for steps := 0; tables() > 0; steps++ {
+			if steps == 20 {
+				t.Fatal("the tables are still there after going down 20 migrations")
 			}
+			migrate("down")
+		}
+		migrate("up")
+		if n := tables(); n != 2 {
+			t.Errorf("after up: %d tables, want 2", n)
 		}
 	})
 }
