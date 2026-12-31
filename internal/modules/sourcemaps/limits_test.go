@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,8 +14,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Yhanko/vigia/internal/modules/credentials"
+	"github.com/Yhanko/vigia/internal/platform/clock"
+	"github.com/Yhanko/vigia/internal/platform/database/sqlcgen"
 )
 
 func mapJSON(t *testing.T, mappings string, content ...string) []byte {
@@ -93,6 +98,50 @@ func TestOneBundleAtATime(t *testing.T) {
 	for range 2 { // the place is given back
 		if w := upload(); w.Code != http.StatusBadRequest {
 			t.Errorf("invalid bundle: %d", w.Code)
+		}
+	}
+}
+
+type noDatabase struct{}
+
+func (noDatabase) AuthenticateSecret(context.Context, string, string) (credentials.AuthenticatedCredential, error) {
+	return credentials.AuthenticatedCredential{}, fmt.Errorf("db.internal: %w", credentials.ErrBackendUnavailable)
+}
+
+// The client learns that something failed, not what.
+func TestInternalFailuresStayInternal(t *testing.T) {
+	pool, err := pgxpool.New(t.Context(), "postgres://vigia_app@127.0.0.1:1/vigia?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	svc := &Service{pool: pool, q: sqlcgen.New(pool), clk: clock.System{}}
+	sha := strings.Repeat("a", 40)
+	for _, c := range []struct {
+		name   string
+		auth   SecretAuthenticator
+		chunks []string
+		want   int
+	}{
+		{"credentials cannot be checked", noDatabase{}, []string{sha}, http.StatusServiceUnavailable},
+		{"the database is down", anyClient{uuid.NewString(), uuid.NewString()}, []string{sha}, http.StatusInternalServerError},
+		{"invalid chunk", anyClient{uuid.NewString(), uuid.NewString()}, []string{"x"}, http.StatusBadRequest},
+		{"too many chunks", anyClient{uuid.NewString(), uuid.NewString()}, slices.Repeat([]string{sha}, maxAssembleChunks+1), http.StatusBadRequest},
+	} {
+		h, err := NewHandler(HandlerConfig{Service: svc, Auth: c.auth, Logger: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := json.Marshal(map[string]any{"checksum": sha, "chunks": c.chunks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer key")
+		w := httptest.NewRecorder()
+		h.handleAssemble(w, r)
+		if w.Code != c.want || strings.Contains(w.Body.String(), "127.0.0.1") || strings.Contains(w.Body.String(), "db.internal") {
+			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
 		}
 	}
 }
