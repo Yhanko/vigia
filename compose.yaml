@@ -89,9 +89,11 @@ services:
       DATABASE_URL: postgresql://vigia@db:5432/vigia?sslmode=disable
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
       ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      API_KEY_PEPPER_FILE: /run/secrets/api_key_pepper
     secrets:
       - postgres_password
       - encryption_key
+      - api_key_pepper
     volumes:
       - artifacts:/var/lib/vigia/artifacts
     networks:

@@ -3,6 +3,7 @@
 package resilience_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,9 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Yhanko/vigia/internal/modules/credentials"
+	"github.com/Yhanko/vigia/internal/modules/notifications"
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/privacy"
 	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -195,18 +200,67 @@ func TestSecretRotation(t *testing.T) {
 	}
 
 	t.Run("API key pepper", func(t *testing.T) {
-		body := map[string]any{"kind": "ingest", "name": "app"}
-		_, before := create("/projects/"+project+"/credentials", body)
-		if got := ingest(before); got/100 != 2 {
+		raw, err := os.ReadFile(filepath.Join(app.Secrets, "API_KEY_PEPPER"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldPepper, newPepper := string(raw), platformtest.RandomHex(t, 32)
+		key := func(name string) string {
+			t.Helper()
+			_, secret := create("/projects/"+project+"/credentials", map[string]any{"kind": "ingest", "name": name})
+			return secret
+		}
+		hashOf := func(name string) (hash []byte) {
+			t.Helper()
+			if err := app.Admin.QueryRow(ctx, `SELECT secret_hash FROM api_credentials WHERE project_id = $1 AND name = $2`, project, name).Scan(&hash); err != nil {
+				t.Fatal(err)
+			}
+			return hash
+		}
+		used, idle := key("used"), key("idle")
+		const address = "alerts@example.com"
+		destination, _ := create("/notification-destinations/email", map[string]any{"name": "Team", "email": address})
+		var index []byte
+		oldHash, idleHash := hashOf("used"), hashOf("idle")
+		if got := ingest(used); got/100 != 2 {
 			t.Fatalf("ingest before: %d", got)
 		}
-		write("API_KEY_PEPPER", platformtest.RandomHex(t, 32))
+
+		write("API_KEY_PEPPER", newPepper+"\n"+oldPepper+"\n")
 		restart()
-		if got := ingest(before); got != 401 {
-			t.Errorf("a key of the old pepper: %d, want 401", got)
+		if got := ingest(used); got/100 != 2 {
+			t.Fatalf("a key of the previous pepper during the transition: %d", got)
 		}
-		if _, after := create("/projects/"+project+"/credentials", body); ingest(after)/100 != 2 {
-			t.Error("a new key must work: sessions survive the rotation of the pepper")
+		if got := ingest(strings.TrimSuffix(used, used[len(used)-4:]) + "0000"); got != 401 {
+			t.Errorf("a wrong key during the transition: %d, want 401", got)
+		}
+		after := key("after")
+		platformtest.Eventually(t, 30*time.Second, "the key moves to the new pepper", func() bool {
+			return bytes.Equal(hashOf("used"), credentials.HashSecret([]byte(newPepper), used))
+		})
+		if bytes.Equal(oldHash, hashOf("used")) || !bytes.Equal(idleHash, hashOf("idle")) {
+			t.Error("only the key that was used must change")
+		}
+		for range 2 {
+			if out, err := app.Command("db", "rewrap-keys"); err != nil || strings.Contains(out, address) {
+				t.Fatalf("rewrap: %v\n%s", err, out)
+			}
+		}
+		if err := app.Admin.QueryRow(ctx, `SELECT address_hmac FROM notification_destinations WHERE id = $1`, destination).Scan(&index); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(index, notifications.ComputeAddressHMAC([]byte(newPepper), port.ChannelEmail, address)) {
+			t.Error("the address is not indexed by the new pepper: its opt-out would be lost")
+		}
+
+		write("API_KEY_PEPPER", newPepper)
+		restart()
+		platformtest.Eventually(t, 70*time.Second, "the moved key works with the new pepper alone", func() bool { return ingest(used)/100 == 2 })
+		if got := ingest(after); got/100 != 2 {
+			t.Errorf("a key created during the transition: %d", got)
+		}
+		if got := ingest(idle); got != 401 {
+			t.Errorf("a key that never moved: %d, want 401", got)
 		}
 	})
 

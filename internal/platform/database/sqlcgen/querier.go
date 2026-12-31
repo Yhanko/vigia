@@ -245,6 +245,7 @@ type Querier interface {
 	RecordQuotaNotification(ctx context.Context, arg RecordQuotaNotificationParams) (int32, error)
 	RecordSoftBounce(ctx context.Context, arg RecordSoftBounceParams) (RecordSoftBounceRow, error)
 	RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error)
+	ReplaceAPICredentialHash(ctx context.Context, arg ReplaceAPICredentialHashParams) error
 	ReplaceSessionCSRFToken(ctx context.Context, arg ReplaceSessionCSRFTokenParams) (int64, error)
 	RevokeAPICredential(ctx context.Context, arg RevokeAPICredentialParams) (RevokeAPICredentialRow, error)
 	RevokeAllOrgCredentials(ctx context.Context, arg RevokeAllOrgCredentialsParams) ([]RevokeAllOrgCredentialsRow, error)

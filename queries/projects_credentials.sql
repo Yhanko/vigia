@@ -98,6 +98,13 @@ WHERE organization_id = $1
   AND revoked_at IS NULL
 RETURNING id, kind, prefix, public_key;
 
+-- name: ReplaceAPICredentialHash :exec
+UPDATE api_credentials
+SET secret_hash = sqlc.arg(new_hash)::bytea
+WHERE organization_id = $1
+  AND id = $2
+  AND secret_hash = sqlc.arg(old_hash)::bytea;
+
 -- name: TouchAPICredentialLastUsed :exec
 UPDATE api_credentials
 SET last_used_at = sqlc.arg(last_used_at)::timestamptz

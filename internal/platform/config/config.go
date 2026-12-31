@@ -71,8 +71,11 @@ type Config struct {
 	RedisPassword Secret
 
 	SessionSecret Secret
-	APIKeyPepper  Secret
-	EncryptionKey Secret
+	// APIKeyPepper is the first line of API_KEY_PEPPER_FILE. The second, if there
+	// is one, is still accepted while the pepper is being replaced (ADR-005).
+	APIKeyPepper          Secret
+	APIKeyPepperSecondary Secret
+	EncryptionKey         Secret
 
 	CORSOrigins    []string
 	TrustedProxies []netip.Prefix
@@ -276,7 +279,7 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	if cfg.SessionSecret, err = readSecretFile(getenv, "SESSION_SECRET_FILE"); err != nil {
 		return Config{}, err
 	}
-	if cfg.APIKeyPepper, err = readSecretFile(getenv, "API_KEY_PEPPER_FILE"); err != nil {
+	if cfg.APIKeyPepper, cfg.APIKeyPepperSecondary, err = ReadPepperFile(getenv); err != nil {
 		return Config{}, err
 	}
 	if cfg.EncryptionKey, err = ReadSecretFile(getenv, "ENCRYPTION_KEY_FILE"); err != nil {
@@ -551,6 +554,35 @@ func ReadSecretFile(getenv func(string) string, envKey string) (Secret, error) {
 		return "", fmt.Errorf("%s (%q) is empty", envKey, path)
 	}
 	return Secret(val), nil
+}
+
+// ReadPepperFile reads API_KEY_PEPPER_FILE: the pepper in use on the first line
+// and, while it is being replaced, another accepted one on the second.
+func ReadPepperFile(getenv func(string) string) (active, secondary Secret, err error) {
+	const name = "API_KEY_PEPPER_FILE"
+	raw, err := ReadSecretFile(getenv, name)
+	if err != nil || raw.IsEmpty() {
+		return "", "", err
+	}
+	var lines []string
+	for line := range strings.Lines(raw.Value()) {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	switch {
+	case len(lines) == 0:
+		return "", "", fmt.Errorf("%s is empty", name)
+	case len(lines) > 2:
+		return "", "", fmt.Errorf("%s must have at most two lines", name)
+	case len(lines) == 1:
+		return Secret(lines[0]), "", nil
+	case lines[0] == lines[1]:
+		return "", "", fmt.Errorf("%s has the same value twice", name)
+	case len(lines[1]) < MinKeyLength:
+		return "", "", fmt.Errorf("%s: each line must contain at least %d characters", name, MinKeyLength)
+	}
+	return Secret(lines[0]), Secret(lines[1]), nil
 }
 
 func readSecretFile(getenv func(string) string, envKey string) (Secret, error) {

@@ -108,7 +108,8 @@ Regras transversais das credenciais:
 ### Negativas / Trade-offs aceites
 - Antecipação de ADR-015 e `internal/platform/crypto` para a Fase 1.2 (necessário para encriptar segredos TOTP).
 - Semáforo de Argon2id limita throughput de logins simultâneos por instância (comportamento desejado: degradação graciosa com `503` em vez de OOM kill).
-- Rotação de `API_KEY_PEPPER` ou `SESSION_SECRET` requer suporte a `key_id`/pepper anterior durante a janela de transição (a planear na Fase 8).
+- Rotação de `API_KEY_PEPPER` *(CTO #120, 2026-12-31)*: `API_KEY_PEPPER_FILE` aceita duas linhas, a activa e a que está a sair. Uma chave aceite pela segunda é regravada com a primeira pouco depois de ser usada, e `vigia db rewrap-keys` refaz o índice dos endereços. Uma chave que não seja usada durante a transição deixa de funcionar quando a segunda linha sai.
+- Rotação de `SESSION_SECRET` termina todas as sessões, sem transição.
 
 ## 5. Riscos e mitigação
 

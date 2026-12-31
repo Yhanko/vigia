@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Yhanko/vigia/internal/modules/notifications"
+	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/privacy"
 	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
 	"github.com/Yhanko/vigia/internal/platform/config"
@@ -78,12 +83,17 @@ func runRewrapKeys() error {
 	}
 	defer pool.Close()
 
-	r := &rewrapper{pool: pool, store: store, cipher: cipher, logger: logger}
+	pepper, _, err := config.ReadPepperFile(os.Getenv)
+	if err != nil {
+		return err
+	}
+	r := &rewrapper{pool: pool, store: store, cipher: cipher, logger: logger, pepper: []byte(pepper.Value())}
 	if err := r.run(ctx); err != nil {
 		return err
 	}
 	logger.Info("encryption keys rewrapped", "active_key_id", keyring.ActiveKeyID(),
-		"checked", r.checked, "rewrapped", r.rewrapped, "missing_objects", r.missing, "unreadable", r.unreadable)
+		"checked", r.checked, "rewrapped", r.rewrapped, "missing_objects", r.missing, "unreadable", r.unreadable,
+		"addresses_indexed", r.indexed)
 	if r.unreadable > 0 {
 		return fmt.Errorf("%d values cannot be read with the keys in ENCRYPTION_KEY_FILE: do not remove any key", r.unreadable)
 	}
@@ -95,8 +105,9 @@ type rewrapper struct {
 	store  objectstore.ObjectStore
 	cipher *crypto.EnvelopeEncrypter
 	logger *slog.Logger
+	pepper []byte // API_KEY_PEPPER in use; empty leaves the address index alone
 
-	checked, rewrapped, missing, unreadable int
+	checked, rewrapped, missing, unreadable, indexed int
 }
 
 func (r *rewrapper) run(ctx context.Context) error {
@@ -112,6 +123,11 @@ func (r *rewrapper) run(ctx context.Context) error {
 	for _, c := range encryptedColumns {
 		if err := r.column(ctx, c.table, c.column, c.ownerType, c.owner); err != nil {
 			return fmt.Errorf("%s.%s: %w", c.table, c.column, err)
+		}
+	}
+	if len(r.pepper) > 0 {
+		if err := r.addresses(ctx); err != nil {
+			return fmt.Errorf("address index: %w", err)
 		}
 	}
 	for _, o := range []struct {
@@ -171,6 +187,55 @@ func (r *rewrapper) column(ctx context.Context, table, column, ownerType, owner 
 				fresh, v.ID, v.Envelope); err != nil {
 				return err
 			}
+		}
+	}
+}
+
+// addresses indexes the destinations by the pepper in use, so an opt-out or a
+// bounced email still finds them after the pepper is replaced.
+func (r *rewrapper) addresses(ctx context.Context) error {
+	type destination struct {
+		ID, Org, Channel string
+		Config, HMAC     []byte
+	}
+	after := "00000000-0000-0000-0000-000000000000"
+	for {
+		rows, err := r.pool.Query(ctx, `SELECT id::text, organization_id::text, channel, config_encrypted, address_hmac
+			FROM notification_destinations WHERE id > $1::uuid AND address_hmac IS NOT NULL AND config_encrypted IS NOT NULL
+			ORDER BY id LIMIT $2`, after, rewrapBatch)
+		if err != nil {
+			return err
+		}
+		batch, err := pgx.CollectRows(rows, pgx.RowToStructByPos[destination])
+		if err != nil {
+			return err
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		for _, d := range batch {
+			after = d.ID
+			plain, err := r.cipher.Decrypt(crypto.Scope{OwnerType: crypto.OwnerTypeOrg, OwnerID: d.Org,
+				Table: "notification_destinations", Column: "config_encrypted", RecordID: d.ID}, d.Config)
+			if err != nil {
+				continue // already counted and logged as unreadable
+			}
+			var address struct {
+				Address string `json:"address"`
+				ChatID  string `json:"chat_id"`
+			}
+			if err := json.Unmarshal(plain, &address); err != nil {
+				return fmt.Errorf("destination %s: invalid configuration", d.ID)
+			}
+			sum := notifications.ComputeAddressHMAC(r.pepper, port.Channel(d.Channel), cmp.Or(address.Address, address.ChatID))
+			if sum == nil || bytes.Equal(sum, d.HMAC) {
+				continue
+			}
+			if _, err := r.pool.Exec(ctx, `UPDATE notification_destinations SET address_hmac = $1 WHERE id = $2::uuid AND address_hmac = $3`,
+				sum, d.ID, d.HMAC); err != nil {
+				return err
+			}
+			r.indexed++
 		}
 	}
 }

@@ -502,6 +502,31 @@ func (q *Queries) LookupDSNKey(ctx context.Context, publicKey string) (LookupDSN
 	return i, err
 }
 
+const replaceAPICredentialHash = `-- name: ReplaceAPICredentialHash :exec
+UPDATE api_credentials
+SET secret_hash = $3::bytea
+WHERE organization_id = $1
+  AND id = $2
+  AND secret_hash = $4::bytea
+`
+
+type ReplaceAPICredentialHashParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ID             pgtype.UUID `json:"id"`
+	NewHash        []byte      `json:"new_hash"`
+	OldHash        []byte      `json:"old_hash"`
+}
+
+func (q *Queries) ReplaceAPICredentialHash(ctx context.Context, arg ReplaceAPICredentialHashParams) error {
+	_, err := q.db.Exec(ctx, replaceAPICredentialHash,
+		arg.OrganizationID,
+		arg.ID,
+		arg.NewHash,
+		arg.OldHash,
+	)
+	return err
+}
+
 const revokeAPICredential = `-- name: RevokeAPICredential :one
 UPDATE api_credentials
 SET revoked_at = $3::timestamptz

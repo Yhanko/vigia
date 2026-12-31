@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -47,6 +48,7 @@ type InboundHTTPHandler struct {
 	q              *sqlcgen.Queries
 	cipher         SecretCipher
 	addressPepper  []byte
+	secondPepper   []byte // nil unless the pepper is being replaced
 	health         *HealthMonitor
 	senders        map[port.Channel]port.Sender
 	verifiedSender string // Optional platform sender number for WhatsApp verified_sender binding
@@ -59,18 +61,20 @@ type InboundHTTPHandler struct {
 
 // InboundHTTPConfig configures InboundHTTPHandler.
 type InboundHTTPConfig struct {
-	Handler        port.InboundHandler
-	Pool           *pgxpool.Pool
-	Cipher         SecretCipher
-	AddressPepper  []byte
-	Health         *HealthMonitor
-	Senders        []port.Sender
-	VerifiedSender string
-	Limiter        ratelimit.Limiter
-	Targets        TargetLimiter // plan limit on destinations
-	TrustedProxies []netip.Prefix
-	Clock          clock.Clock
-	Logger         *slog.Logger
+	Handler       port.InboundHandler
+	Pool          *pgxpool.Pool
+	Cipher        SecretCipher
+	AddressPepper []byte
+	// SecondaryAddressPepper also finds addresses, while the pepper is being replaced.
+	SecondaryAddressPepper []byte
+	Health                 *HealthMonitor
+	Senders                []port.Sender
+	VerifiedSender         string
+	Limiter                ratelimit.Limiter
+	Targets                TargetLimiter // plan limit on destinations
+	TrustedProxies         []netip.Prefix
+	Clock                  clock.Clock
+	Logger                 *slog.Logger
 }
 
 // NewInboundHTTPHandler constructs a domain webhook HTTP handler for any port.InboundHandler.
@@ -106,6 +110,7 @@ func NewInboundHTTPHandler(cfg InboundHTTPConfig) (*InboundHTTPHandler, error) {
 		q:              sqlcgen.New(cfg.Pool),
 		cipher:         cfg.Cipher,
 		addressPepper:  pepper,
+		secondPepper:   bytes.Clone(cfg.SecondaryAddressPepper),
 		health:         cfg.Health,
 		senders:        senderMap,
 		verifiedSender: strings.TrimSpace(cfg.VerifiedSender),
@@ -257,18 +262,38 @@ func (h *InboundHTTPHandler) handleLinkAccount(ctx context.Context, ev port.Inbo
 	}
 }
 
+// addressHMACs are the indexes an address may be stored under.
+func (h *InboundHTTPHandler) addressHMACs(ch port.Channel, address string) [][]byte {
+	var out [][]byte
+	for _, pepper := range [][]byte{h.addressPepper, h.secondPepper} {
+		if sum := ComputeAddressHMAC(pepper, ch, address); len(sum) > 0 {
+			out = append(out, sum)
+		}
+	}
+	return out
+}
+
+// destinationsOf finds the destinations of an address, in all organizations.
+func (h *InboundHTTPHandler) destinationsOf(ctx context.Context, ev port.InboundEvent) []sqlcgen.LookupDestinationsByAddressHMACRow {
+	var out []sqlcgen.LookupDestinationsByAddressHMACRow
+	for _, sum := range h.addressHMACs(ev.Channel, ev.Address) {
+		found, err := h.q.LookupDestinationsByAddressHMAC(ctx, sqlcgen.LookupDestinationsByAddressHMACParams{
+			Channel: string(ev.Channel), AddressHmac: sum,
+		})
+		if err != nil {
+			h.logger.WarnContext(ctx, "destination lookup failed", "channel", string(ev.Channel), "error", err)
+			continue
+		}
+		out = append(out, found...)
+	}
+	return out
+}
+
 // handleOptOut disables matching destinations across ALL organizations for this
 // address (WhatsApp PARAR/STOP, Telegram /stop) and sends a confirmation message (CTO #65).
 func (h *InboundHTTPHandler) handleOptOut(ctx context.Context, ev port.InboundEvent) {
-	addrHMAC := ComputeAddressHMAC(h.addressPepper, ev.Channel, ev.Address)
-	if len(addrHMAC) == 0 {
-		return
-	}
-	matches, err := h.q.LookupDestinationsByAddressHMAC(ctx, sqlcgen.LookupDestinationsByAddressHMACParams{
-		Channel:     string(ev.Channel),
-		AddressHmac: addrHMAC,
-	})
-	if err != nil || len(matches) == 0 {
+	matches := h.destinationsOf(ctx, ev)
+	if len(matches) == 0 {
 		return
 	}
 
@@ -312,15 +337,8 @@ func (h *InboundHTTPHandler) handleOptOut(ctx context.Context, ev port.InboundEv
 // handlePermanentBounceOrComplaint disables matching email destinations across
 // organizations on hard_bounce, invalid_email, blocked, or spam complaint (ADR-019 §3.4, CTO #65).
 func (h *InboundHTTPHandler) handlePermanentBounceOrComplaint(ctx context.Context, ev port.InboundEvent) {
-	addrHMAC := ComputeAddressHMAC(h.addressPepper, ev.Channel, ev.Address)
-	if len(addrHMAC) == 0 {
-		return
-	}
-	matches, err := h.q.LookupDestinationsByAddressHMAC(ctx, sqlcgen.LookupDestinationsByAddressHMACParams{
-		Channel:     string(ev.Channel),
-		AddressHmac: addrHMAC,
-	})
-	if err != nil || len(matches) == 0 {
+	matches := h.destinationsOf(ctx, ev)
+	if len(matches) == 0 {
 		return
 	}
 
@@ -346,15 +364,8 @@ func (h *InboundHTTPHandler) handlePermanentBounceOrComplaint(ctx context.Contex
 // handleSoftBounce increments the 72-hour rolling soft-bounce counter; 5 soft
 // bounces in 72 hours automatically disable the destination (ADR-019 §3.4, CTO #65).
 func (h *InboundHTTPHandler) handleSoftBounce(ctx context.Context, ev port.InboundEvent) {
-	addrHMAC := ComputeAddressHMAC(h.addressPepper, ev.Channel, ev.Address)
-	if len(addrHMAC) == 0 {
-		return
-	}
-	matches, err := h.q.LookupDestinationsByAddressHMAC(ctx, sqlcgen.LookupDestinationsByAddressHMACParams{
-		Channel:     string(ev.Channel),
-		AddressHmac: addrHMAC,
-	})
-	if err != nil || len(matches) == 0 {
+	matches := h.destinationsOf(ctx, ev)
+	if len(matches) == 0 {
 		return
 	}
 
@@ -378,15 +389,8 @@ func (h *InboundHTTPHandler) handleSoftBounce(ctx context.Context, ev port.Inbou
 // handleUnsubscribed disables ONLY alert email subscriptions and alert destinations,
 // never touching users.email (ADR-019 §3.4, CTO #65).
 func (h *InboundHTTPHandler) handleUnsubscribed(ctx context.Context, ev port.InboundEvent) {
-	addrHMAC := ComputeAddressHMAC(h.addressPepper, ev.Channel, ev.Address)
-	if len(addrHMAC) == 0 {
-		return
-	}
-	matches, err := h.q.LookupDestinationsByAddressHMAC(ctx, sqlcgen.LookupDestinationsByAddressHMACParams{
-		Channel:     string(ev.Channel),
-		AddressHmac: addrHMAC,
-	})
-	if err != nil || len(matches) == 0 {
+	matches := h.destinationsOf(ctx, ev)
+	if len(matches) == 0 {
 		return
 	}
 
@@ -425,12 +429,16 @@ func (h *InboundHTTPHandler) handleOptInReply(ctx context.Context, ev port.Inbou
 	if strings.TrimSpace(ev.Token) == "" || strings.TrimSpace(ev.Address) == "" {
 		return
 	}
-	phoneHMAC := ComputeAddressHMAC(h.addressPepper, port.ChannelWhatsApp, ev.Address)
-	if len(phoneHMAC) == 0 {
-		return
+	var challenges []sqlcgen.LookupWhatsAppOptInByPhoneHMACRow
+	for _, phoneHMAC := range h.addressHMACs(port.ChannelWhatsApp, ev.Address) {
+		found, err := h.q.LookupWhatsAppOptInByPhoneHMAC(ctx, phoneHMAC)
+		if err != nil {
+			h.logger.WarnContext(ctx, "whatsapp opt-in lookup failed", "error", err)
+			return
+		}
+		challenges = append(challenges, found...)
 	}
-	challenges, err := h.q.LookupWhatsAppOptInByPhoneHMAC(ctx, phoneHMAC)
-	if err != nil || len(challenges) == 0 {
+	if len(challenges) == 0 {
 		return
 	}
 

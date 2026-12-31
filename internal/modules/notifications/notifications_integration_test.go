@@ -430,6 +430,7 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 	// and connection_down / connection_up updating HealthMonitor.
 	t.Run("CTO #65 real inbound event effects (opt-out, bounces, complaint, unsubscribe, opt-in, health)", func(t *testing.T) {
 		pepper := []byte("0123456789abcdef0123456789abcdef")
+		previousPepper := []byte("fedcba9876543210fedcba9876543210")
 		fc := clock.NewFake(time.Now().UTC())
 
 		waConfirmCount := atomic.Int32{}
@@ -451,10 +452,13 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		}
 
 		wh, err := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
-			Handler:        dynInbound,
-			Pool:           pool,
-			Cipher:         enc,
-			AddressPepper:  pepper,
+			Handler:       dynInbound,
+			Pool:          pool,
+			Cipher:        enc,
+			AddressPepper: pepper,
+
+			SecondaryAddressPepper: previousPepper,
+
 			Health:         healthMon,
 			Senders:        []port.Sender{waSender},
 			VerifiedSender: "+244900000000",
@@ -538,6 +542,11 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		// 5d. Multi-org opt_out (WhatsApp PARAR): disables destination in BOTH orgA and orgB + sends confirmation!
 		waOrgA := seedDest(orgA, port.ChannelWhatsApp, "+244923111222", "active")
 		waOrgB := seedDest(orgB, port.ChannelWhatsApp, "+244923111222", "active")
+		// orgB's was stored before the pepper was replaced (CTO #120).
+		if _, err := adminPool.Exec(ctx, `UPDATE notification_destinations SET address_hmac = $1 WHERE id = $2`,
+			notifications.ComputeAddressHMAC(previousPepper, port.ChannelWhatsApp, "+244923111222"), waOrgB); err != nil {
+			t.Fatal(err)
+		}
 		beforeConf := waConfirmCount.Load()
 		dispatchEvents(port.InboundEvent{Type: port.EventOptOut, Channel: port.ChannelWhatsApp, Provider: "electrosoftware", Address: "+244923111222", Reason: "whatsapp_opt_out"})
 		if stA, _ := getDestStatus(waOrgA); stA != "disabled" {

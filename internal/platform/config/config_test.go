@@ -239,3 +239,35 @@ func TestShutdownTimings(t *testing.T) {
 		}
 	}
 }
+
+func TestReadPepperFile(t *testing.T) {
+	a, b, c := strings.Repeat("a", 32), strings.Repeat("b", 32), strings.Repeat("c", 32)
+	for name, tc := range map[string]struct {
+		content, active, secondary, wantErr string
+	}{
+		"one":            {a + "\n", a, "", ""},
+		"two":            {a + "\r\n" + b + "\n", a, b, ""},
+		"blank between":  {a + "\n\n" + b, a, b, ""},
+		"three":          {a + "\n" + b + "\n" + c, "", "", "at most two lines"},
+		"same twice":     {a + "\n" + a, "", "", "twice"},
+		"short previous": {a + "\nshort", "", "", "at least"},
+		"only spaces":    {"  \n ", "", "", "empty"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "pepper")
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			active, secondary, err := ReadPepperFile(func(string) string { return path })
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), a) {
+					t.Fatalf("err = %v, want %q and no secret", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || active.Value() != tc.active || secondary.Value() != tc.secondary {
+				t.Fatalf("got %d and %d characters, err %v", len(active.Value()), len(secondary.Value()), err)
+			}
+		})
+	}
+}

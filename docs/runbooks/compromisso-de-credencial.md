@@ -22,7 +22,7 @@ investigar uma fuga confirmada custa muito mais.
 | password do PostgreSQL (`postgres_password`, `postgres_app_password`) | `secrets/*.txt` | `ALTER ROLE ... PASSWORD`, actualizar o ficheiro, `docker compose up -d` dos serviços | reinício curto |
 | password do Redis | `secrets/redis_password.txt` | actualizar o ficheiro, reiniciar `redis` e os serviços | reinício curto |
 | `session_secret` | `secrets/session_secret.txt` | gerar outro (`openssl rand -hex 32`), reiniciar a `api` | **todas as sessões terminam**; todos voltam a fazer login |
-| `api_key_pepper` | `secrets/api_key_pepper.txt` | **não rodar sem plano**; decidir com o CTO | **todos os tokens de API deixam de funcionar** e os clientes precisam de novos. Os índices `address_hmac` dos destinos também ficam inválidos: até o destino ser criado de novo, um "STOP" ou uma devolução de email não é reconhecido |
+| `api_key_pepper` | `secrets/api_key_pepper.txt` | pôr o novo na **primeira** linha e deixar o antigo na segunda (secção abaixo) | sem interrupção para as chaves usadas durante a transição; as outras deixam de funcionar no fim |
 | `encryption_key` (envelope encryption, ADR-015) | `secrets/encryption_key.txt` | pôr uma chave nova (`k2:...`) na **primeira** linha do ficheiro (a primeira é a activa; as seguintes só desencriptam), reiniciar todos os serviços, re-encriptar (secção abaixo), e só depois retirar a antiga | sem interrupção, se feito pela ordem |
 | token do bot do Telegram | secret `telegram_bot_token` | `/revoke` no `@BotFather`, novo token, reiniciar o `dispatcher` | ligações existentes mantêm-se |
 | SMTP Brevo / SES | secrets do email | revogar no painel do fornecedor, nova credencial, reiniciar o `dispatcher` | envio pára até ao reinício |
@@ -51,6 +51,34 @@ investigar uma fuga confirmada custa muito mais.
 
 Ensaiado em `tests/resilience/rotation_integration_test.go`, tal como a rotação
 de `api_key_pepper` e de `session_secret`.
+
+## Rodar o `api_key_pepper`
+
+1. Em `secrets/api_key_pepper.txt`, pôr um valor novo (`openssl rand -hex 32`)
+   na **primeira** linha e deixar o antigo na segunda. Anotar a hora e reiniciar
+   todos os serviços. Cada chave de API passa para o novo valor segundos depois
+   de ser usada.
+2. Refazer o índice dos endereços. Sem isto, um "STOP" ou uma devolução de email
+   deixaria de encontrar os destinos antigos:
+
+   ```bash
+   docker compose --profile maintenance run --rm rewrap-keys
+   ```
+
+3. Esperar que as chaves em uso passem. Ver as que faltam, com a hora do passo 1:
+
+   ```sql
+   SELECT organization_id, name, prefix, last_used_at FROM api_credentials
+   WHERE kind <> 'dsn' AND revoked_at IS NULL AND created_at < '<hora>'
+     AND (last_used_at IS NULL OR last_used_at < '<hora>');
+   ```
+
+4. Avisar os donos das que faltam: precisam de usar a chave ou de criar outra.
+   Num dia normal, esperar pelo menos uma semana. Se o valor antigo tiver sido
+   exposto **com** uma cópia da base de dados, encurtar o prazo.
+5. Só se o passo 2 terminou **sem erro**: apagar a segunda linha e reiniciar.
+   Se voltar a ser preciso rodar antes deste passo, terminar primeiro esta
+   rotação: o ficheiro aceita no máximo dois valores.
 
 ## Investigar
 

@@ -369,6 +369,7 @@ func runAPI() error {
 				Pool:                     pool,
 				Cache:                    credCache,
 				Pepper:                   []byte(cfg.APIKeyPepper.Value()),
+				SecondaryPepper:          []byte(cfg.APIKeyPepperSecondary.Value()),
 				IngestHost:               ingestHost,
 				MFARequiredForPrivileged: cfg.MFARequiredForPrivileged,
 				Clock:                    clk,
@@ -745,16 +746,17 @@ func runAPI() error {
 			httpInbound := make([]*notifications.InboundHTTPHandler, 0, len(inboundHandlers))
 			for _, ih := range inboundHandlers {
 				h, hErr := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
-					Handler:        ih,
-					Pool:           pool,
-					Cipher:         notifCipher,
-					AddressPepper:  addrPepper,
-					Senders:        inboundSenders,
-					Limiter:        limiter,
-					Targets:        quotaCheckerSvc,
-					TrustedProxies: cfg.TrustedProxies,
-					Clock:          clk,
-					Logger:         logger,
+					Handler:                ih,
+					Pool:                   pool,
+					Cipher:                 notifCipher,
+					AddressPepper:          addrPepper,
+					SecondaryAddressPepper: []byte(cfg.APIKeyPepperSecondary.Value()),
+					Senders:                inboundSenders,
+					Limiter:                limiter,
+					Targets:                quotaCheckerSvc,
+					TrustedProxies:         cfg.TrustedProxies,
+					Clock:                  clk,
+					Logger:                 logger,
 				})
 				if hErr != nil {
 					return hErr

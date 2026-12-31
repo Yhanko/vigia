@@ -166,6 +166,9 @@ type lastUsedEntry struct {
 	orgID  string
 	credID string
 	at     time.Time
+	// Set when the key was accepted by the secondary pepper.
+	oldHash, newHash []byte
+	cacheKey         string
 }
 
 // Service manages API credential lifecycle, verification, Redis caching,
@@ -175,6 +178,7 @@ type Service struct {
 	q                        *sqlcgen.Queries
 	cache                    Cache
 	pepper                   []byte
+	secondaryPepper          []byte // nil unless the pepper is being replaced
 	ingestHost               string
 	mfaRequiredForPrivileged bool
 	clk                      clock.Clock
@@ -192,6 +196,7 @@ type ServiceConfig struct {
 	Pool                     *pgxpool.Pool
 	Cache                    Cache
 	Pepper                   []byte
+	SecondaryPepper          []byte // also accepted; keys that use it move to Pepper
 	IngestHost               string
 	MFARequiredForPrivileged bool
 	Clock                    clock.Clock
@@ -205,6 +210,9 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	}
 	if len(cfg.Pepper) < 32 {
 		return nil, errors.New("credentials: pepper must be at least 32 bytes")
+	}
+	if n := len(cfg.SecondaryPepper); n > 0 && n < 32 {
+		return nil, errors.New("credentials: secondary pepper must be at least 32 bytes")
 	}
 	clk := cfg.Clock
 	if clk == nil {
@@ -226,6 +234,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		q:                        sqlcgen.New(cfg.Pool),
 		cache:                    cfg.Cache,
 		pepper:                   pepperCopy,
+		secondaryPepper:          bytes.Clone(cfg.SecondaryPepper),
 		ingestHost:               host,
 		mfaRequiredForPrivileged: cfg.MFARequiredForPrivileged,
 		clk:                      clk,
@@ -700,11 +709,16 @@ func (s *Service) AuthenticateSecret(ctx context.Context, rawKey, clientIP strin
 	if meta.ExpiresAt != nil && !meta.ExpiresAt.After(now) {
 		return AuthenticatedCredential{}, ErrInvalidCredential
 	}
+	used := lastUsedEntry{orgID: meta.OrganizationID, credID: meta.ID, at: now}
 	if !VerifySecret(s.pepper, rawKey, meta.SecretHash) {
-		return AuthenticatedCredential{}, ErrInvalidCredential
+		if len(s.secondaryPepper) == 0 || !VerifySecret(s.secondaryPepper, rawKey, meta.SecretHash) {
+			return AuthenticatedCredential{}, ErrInvalidCredential
+		}
+		used.oldHash, used.newHash = meta.SecretHash, HashSecret(s.pepper, rawKey)
+		used.cacheKey = cacheKey
 	}
 
-	s.enqueueLastUsed(meta.OrganizationID, meta.ID, now)
+	s.enqueueLastUsed(used)
 	s.checkAnomalousIP(ctx, meta.OrganizationID, meta.ID, clientIP)
 
 	return AuthenticatedCredential{
@@ -799,7 +813,7 @@ func (s *Service) AuthenticateDSN(ctx context.Context, publicKey string, expecte
 		return AuthenticatedDSN{}, ErrInvalidCredential
 	}
 
-	s.enqueueLastUsed(meta.OrganizationID, meta.ID, now)
+	s.enqueueLastUsed(lastUsedEntry{orgID: meta.OrganizationID, credID: meta.ID, at: now})
 	return *meta, nil
 }
 
@@ -810,13 +824,13 @@ func (s *Service) cacheNegativeDSN(ctx context.Context, cacheKey string) {
 	_ = s.cache.Set(ctx, cacheKey, []byte(dsnNegativeCacheSentinel), cacheTTL)
 }
 
-func (s *Service) enqueueLastUsed(orgID, credID string, now time.Time) {
+func (s *Service) enqueueLastUsed(used lastUsedEntry) {
 	s.touchMu.Lock()
 	defer s.touchMu.Unlock()
 	if len(s.pending) >= lastUsedMaxBatch {
 		return
 	}
-	s.pending[credID] = lastUsedEntry{orgID: orgID, credID: credID, at: now}
+	s.pending[used.credID] = used
 }
 
 func (s *Service) flushLoop() {
@@ -858,13 +872,32 @@ func (s *Service) flushPending(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		_ = database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
-			return s.q.WithTx(tx).TouchAPICredentialLastUsed(ctx, sqlcgen.TouchAPICredentialLastUsedParams{
+		err = database.WithTenantTx(ctx, s.pool, tid, func(tx pgx.Tx) error {
+			qtx := s.q.WithTx(tx)
+			if item.newHash != nil {
+				if err := qtx.ReplaceAPICredentialHash(ctx, sqlcgen.ReplaceAPICredentialHashParams{
+					OrganizationID: orgUUID, ID: credUUID, OldHash: item.oldHash, NewHash: item.newHash,
+				}); err != nil {
+					return err
+				}
+			}
+			return qtx.TouchAPICredentialLastUsed(ctx, sqlcgen.TouchAPICredentialLastUsedParams{
 				OrganizationID: orgUUID,
 				ID:             credUUID,
 				LastUsedAt:     pgtype.Timestamptz{Time: item.at.UTC(), Valid: true},
 			})
 		})
+		if item.newHash == nil {
+			continue
+		}
+		// last_used_at tells the operator which keys moved, so a failure must not
+		// leave it recorded without the new hash: both are in one transaction,
+		// and the next use of the key tries again.
+		if err != nil {
+			s.logger.WarnContext(ctx, "credential not moved to the new pepper", "credential_id", item.credID, "error", err)
+		} else if s.cache != nil {
+			_ = s.cache.Del(ctx, item.cacheKey)
+		}
 	}
 }
 
