@@ -235,7 +235,8 @@ func TestSecretRotation(t *testing.T) {
 			t.Errorf("a wrong key during the transition: %d, want 401", got)
 		}
 		after := key("after")
-		platformtest.Eventually(t, 30*time.Second, "the key moves to the new pepper", func() bool {
+		// The service saves the keys that were used every 30 seconds.
+		platformtest.Eventually(t, 70*time.Second, "the key moves to the new pepper", func() bool {
 			return bytes.Equal(hashOf("used"), credentials.HashSecret([]byte(newPepper), used))
 		})
 		if bytes.Equal(oldHash, hashOf("used")) || !bytes.Equal(idleHash, hashOf("idle")) {
