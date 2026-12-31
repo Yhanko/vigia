@@ -15,6 +15,7 @@ output-options:
     - integrations
     - maintenance-windows
     - metric-alert-rules
+    - on-call
     - real-time
     - silences
     - sso

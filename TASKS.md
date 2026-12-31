@@ -638,7 +638,7 @@
 - [x] Ingestão OpenTelemetry (OTLP/HTTP em `/api/v1/ingest/otel/v1/{logs,traces}`) (§7.9, §9.2)
 - [x] Aceitar `transaction`/`span` dos SDKs Sentry e logs Sentry, se fizer sentido de produto *(decidido que não por agora: ADR-006)*
 - [x] Traces/spans, sampling, service map e correlação logs ↔ erros ↔ métricas (§7.9)
-- [ ] Escalation policies e on-call (§3.2)
+- [x] Escalation policies e on-call (§3.2) *(ADR-044, `internal/modules/oncall`: `TestEscalation`, `TestSchedulesAndPolicy`, `TestRotationAcrossClockChanges`, `TestEscalationSurvivesAKilledWorker` e E2E; guia `docs/public/escalonamento-e-turnos.md`)*
 - **🔒 Blindagem de Segurança (Fase 9):**
   - [x] Redacção obrigatória em payloads OTLP/logs + limites por query + exports auditados
 

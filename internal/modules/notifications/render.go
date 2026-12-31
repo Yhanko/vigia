@@ -105,7 +105,7 @@ func RenderAlert(ch port.Channel, caps port.Capabilities, content AlertContent) 
 // subjectLabel names what the alert is about: an error or an incident.
 func (c AlertContent) subjectLabel() string {
 	switch c.TriggerType {
-	case alerts.TriggerMetric, alerts.TriggerMonitor, alerts.TriggerPlatform, alerts.TriggerRecovered:
+	case alerts.TriggerMetric, alerts.TriggerMonitor, alerts.TriggerPlatform, alerts.TriggerRecovered, alerts.TriggerEscalation:
 		return "Incidente"
 	default:
 		return "Erro"

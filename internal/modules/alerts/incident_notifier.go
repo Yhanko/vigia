@@ -22,6 +22,8 @@ const (
 	TriggerMonitor   = "monitor"
 	TriggerPlatform  = "platform"
 	TriggerRecovered = "recovered"
+	// TriggerEscalation tells the next level of the escalation (ADR-044).
+	TriggerEscalation = "escalation"
 )
 
 // IncidentNotice is what people are told about an incident that opened, still
@@ -30,7 +32,7 @@ type IncidentNotice struct {
 	Scope             incidents.Scope
 	IncidentID        uuid.UUID
 	MetricAlertRuleID *uuid.UUID        // only for metric rules
-	Trigger           string            // TriggerMetric, TriggerMonitor, TriggerPlatform or TriggerRecovered
+	Trigger           string            // one of the triggers above
 	Labels            map[string]string // of the series, matched against silences
 	Title             string
 	Severity          string
@@ -133,7 +135,7 @@ func (n *IncidentNotifier) notifyOrRecordTx(ctx context.Context, tx pgx.Tx, noti
 // ones in the caller's transaction. It returns the real-time events to publish
 // after the commit. The caller decides about silences and maintenance.
 func (n *IncidentNotifier) NotifyTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice) ([]MetricAlertStreamEvent, error) {
-	events, err := n.notifyInAppTx(ctx, tx, notice)
+	events, err := n.notifyInAppTx(ctx, tx, notice, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -166,11 +168,15 @@ func (n *IncidentNotifier) NotifyTx(ctx context.Context, tx pgx.Tx, notice Incid
 	return events, err
 }
 
-func (n *IncidentNotifier) notifyInAppTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice) ([]MetricAlertStreamEvent, error) {
+// notifyInAppTx tells the given people, or every member when users is nil.
+func (n *IncidentNotifier) notifyInAppTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice, users []uuid.UUID) ([]MetricAlertStreamEvent, error) {
 	s := notice.Scope
 	eventType, body := "incident.created", "Incident needs attention."
-	if notice.Trigger == TriggerRecovered {
+	switch notice.Trigger {
+	case TriggerRecovered:
 		eventType, body = "incident.resolved", "Incident recovered."
+	case TriggerEscalation:
+		eventType, body = "incident.escalated", "You are on call: nobody acknowledged this incident yet."
 	}
 	rows, err := tx.Query(ctx, `
 		INSERT INTO in_app_notifications (
@@ -179,10 +185,10 @@ func (n *IncidentNotifier) notifyInAppTx(ctx context.Context, tx pgx.Tx, notice 
 		)
 		SELECT uuidv7(), m.organization_id, m.user_id, $2, $3, $4, $5, $6, $7, $8
 		FROM memberships m
-		WHERE m.organization_id = $1 AND m.status = 'active'
+		WHERE m.organization_id = $1 AND m.status = 'active' AND ($9::uuid[] IS NULL OR m.user_id = ANY($9))
 		RETURNING id, user_id
 	`, s.OrganizationID, s.ProjectID, notice.IncidentID, eventType, notice.Severity, notice.Title, body,
-		incidentPath(s.OrganizationID, notice.IncidentID))
+		incidentPath(s.OrganizationID, notice.IncidentID), users)
 	if err != nil {
 		return nil, fmt.Errorf("insert in-app notifications: %w", err)
 	}
@@ -222,7 +228,45 @@ func (n *IncidentNotifier) enqueueExternalTx(ctx context.Context, tx pgx.Tx, not
 	if err != nil {
 		return 0, 0, err
 	}
+	return n.enqueueTargetsTx(ctx, tx, q, notice, targets)
+}
 
+// SharedDestination is an integration of the organization (webhook, Slack, Teams).
+type SharedDestination = sqlcgen.ListActiveSharedDestinationsRow
+
+// EscalateTx tells one level of an escalation: some people, inside the
+// application and wherever they get their alerts, and some integrations. The
+// caller vouches for them. It returns how many deliveries were queued and how
+// many the hourly limit stopped. Unlike NotifyTx, an error is returned: the
+// engine rolls the step back and repeats it.
+func (n *IncidentNotifier) EscalateTx(ctx context.Context, tx pgx.Tx, notice IncidentNotice, people []uuid.UUID, integrations []SharedDestination) (queued, limited int, events []MetricAlertStreamEvent, err error) {
+	if n.enqueuer == nil {
+		return 0, 0, nil, errors.New("alerts: escalation needs a notification queue")
+	}
+	notice.Trigger = TriggerEscalation
+	if len(people) > 0 {
+		if events, err = n.notifyInAppTx(ctx, tx, notice, people); err != nil {
+			return 0, 0, nil, err
+		}
+	}
+	q := sqlcgen.New(tx)
+	recipients := make([]recipient, len(people))
+	for i := range people {
+		recipients[i] = recipient{ID: pgUUID(&people[i])}
+	}
+	targets, err := deliveryTargetsTx(ctx, q, pgUUID(&notice.Scope.OrganizationID), recipients, false)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	for _, d := range integrations {
+		targets = append(targets, destinationTarget(d.ID, d.Channel, d.OwnerUserID))
+	}
+	queued, limited, err = n.enqueueTargetsTx(ctx, tx, q, notice, targets)
+	return queued, limited, events, err
+}
+
+func (n *IncidentNotifier) enqueueTargetsTx(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, notice IncidentNotice, targets []deliveryTarget) (queued, limited int, err error) {
+	orgID := pgUUID(&notice.Scope.OrganizationID)
 	environment := ""
 	if notice.Scope.EnvironmentID != nil {
 		if err := tx.QueryRow(ctx, `SELECT name FROM environments WHERE organization_id = $1 AND id = $2`,

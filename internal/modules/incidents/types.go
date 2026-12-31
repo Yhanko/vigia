@@ -43,6 +43,9 @@ const (
 	EventNotificationSent       = "notification_sent"
 	EventNotificationFailed     = "notification_failed"
 	EventNotificationSuppressed = "notification_suppressed"
+	EventEscalated              = "escalated"
+	EventEscalationSkipped      = "escalation_skipped"
+	EventEscalationEnded        = "escalation_ended"
 )
 
 var (

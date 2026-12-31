@@ -3,6 +3,7 @@ package alerts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -102,13 +103,48 @@ func (s *SourceIncidents) RecoverTx(ctx context.Context, tx pgx.Tx, orgID uuid.U
 }
 
 func (s *SourceIncidents) notice(inc incidents.Incident, at time.Time) IncidentNotice {
+	return NoticeOf(inc, s.trigger, at)
+}
+
+// NoticeOf describes an incident that is already stored.
+func NoticeOf(inc incidents.Incident, trigger string, at time.Time) IncidentNotice {
 	n := IncidentNotice{
 		Scope:      incidents.Scope{OrganizationID: uuid.MustParse(inc.OrganizationID), ProjectID: uuid.MustParse(inc.ProjectID)},
-		IncidentID: uuid.MustParse(inc.ID), Trigger: s.trigger, Title: inc.Title, Severity: inc.Severity, OccurredAt: at,
+		IncidentID: uuid.MustParse(inc.ID), Trigger: trigger, Title: inc.Title, Severity: inc.Severity, OccurredAt: at,
 	}
 	if inc.EnvironmentID != nil {
 		env := uuid.MustParse(*inc.EnvironmentID)
 		n.Scope.EnvironmentID = &env
 	}
 	return n
+}
+
+// IncidentSuppressionTx is SuppressionTx for an incident that is already
+// stored. It finds the rule and the labels that silences are matched against.
+func IncidentSuppressionTx(ctx context.Context, tx pgx.Tx, inc incidents.Incident, at time.Time) (string, error) {
+	notice := NoticeOf(inc, "", at)
+	source := uuid.MustParse(inc.SourceID)
+	switch inc.SourceType {
+	case incidents.SourcePlatform:
+		notice.MetricAlertRuleID = &source
+	case incidents.SourceAlertRule:
+		notice.MetricAlertRuleID = &source
+		rows, err := tx.Query(ctx, `SELECT scope_key, labels FROM metric_alert_states WHERE organization_id = $1 AND alert_rule_id = $2`,
+			notice.Scope.OrganizationID, source)
+		if err != nil {
+			return "", fmt.Errorf("labels of the incident: %w", err)
+		}
+		var key string
+		var labels map[string]string
+		if _, err := pgx.ForEachRow(rows, []any{&key, &labels}, func() error {
+			if ruleDedupKey(source, key) == inc.DedupKey {
+				notice.Labels = labels
+			}
+			labels = nil
+			return nil
+		}); err != nil {
+			return "", fmt.Errorf("labels of the incident: %w", err)
+		}
+	}
+	return SuppressionTx(ctx, tx, notice.Scope, notice.MetricAlertRuleID, notice.Labels, at)
 }

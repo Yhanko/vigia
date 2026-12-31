@@ -17,6 +17,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/collectors"
 	"github.com/Yhanko/vigia/internal/modules/incidents"
+	"github.com/Yhanko/vigia/internal/modules/oncall"
 	"github.com/Yhanko/vigia/internal/modules/sso"
 	"github.com/Yhanko/vigia/internal/modules/stream"
 )
@@ -157,6 +158,13 @@ func TestSchemasMatchTheCode(t *testing.T) {
 		"SSODomainRequest":        {value: sso.DomainRequest{}},
 		"SSOStartRequest":         {value: sso.StartRequest{}},
 		"SSOExchangeRequest":      {value: sso.ExchangeRequest{}},
+		"EscalationPolicy":        {value: oncall.Policy{}, response: true},
+		"EscalationLevel":         {value: oncall.Level{}, response: true},
+		"EscalationTarget":        {value: oncall.Target{}, response: true},
+		"OnCallScheduleRequest":   {value: oncall.ScheduleInput{}, response: true},
+		"OnCallSchedule":          {value: oncall.Schedule{}, response: true},
+		"OnCallOverrideRequest":   {value: oncall.OverrideInput{}, response: true},
+		"OnCallOverride":          {value: oncall.Override{}, response: true},
 		"InAppNotification":       {value: stream.InAppNotification{}, response: true},
 	} {
 		s, ok := schemas[name]

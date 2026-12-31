@@ -32,11 +32,13 @@ import (
 	modmetrics "github.com/Yhanko/vigia/internal/modules/metrics"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
+	"github.com/Yhanko/vigia/internal/modules/oncall"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/privacy"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
 	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
+	"github.com/Yhanko/vigia/internal/modules/stream"
 	modtelemetry "github.com/Yhanko/vigia/internal/modules/telemetry"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
@@ -1803,6 +1805,15 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 				&river.PeriodicJobOpts{RunOnStart: false},
 			))
 		}
+		var live oncall.Publisher
+		if rdb != nil { // the broker only publishes here: it has nothing to shut down
+			live = alertStreamAdapter{broker: stream.NewBroker(rdb, clock.System{}, logger), logger: logger}
+		}
+		escalation, err := addEscalationWorker(workers, pool, workerInsertClient, live, logger)
+		if err != nil {
+			return fmt.Errorf("%s: %w", serviceName, err)
+		}
+		periodicJobs = append(periodicJobs, escalation)
 	case jobs.RoleDispatcher:
 		workers = river.NewWorkers()
 		senders, sErr := defaultProviderRegistry().BuildSenders(cfg, OSProviderEnv())

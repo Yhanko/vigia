@@ -3,11 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { useIncidents, useMembers } from "../lib/queries";
 import {
+  formatEscalation,
   formatIncidentEvent,
   formatIncidentSource,
   formatIncidentStatus,
   formatSeverity,
 } from "../utils/format";
+import { Escalation } from "./Escalation";
 import { SilencesAndMaintenance } from "./SilencesAndMaintenance";
 import {
   Badge,
@@ -269,7 +271,11 @@ function IncidentDetail({
                         </div>
                         {ev.body && (
                           <p className="whitespace-pre-wrap break-words text-slate-300">
-                            {ev.body}
+                            {formatEscalation(
+                              ev.event_type,
+                              ev.metadata,
+                              memberName,
+                            ) || ev.body}
                           </p>
                         )}
                       </li>
@@ -424,6 +430,7 @@ export function IncidentsView({
         </div>
       </div>
       <SilencesAndMaintenance orgId={orgId} projectId={projectId} />
+      <Escalation orgId={orgId} />
     </div>
   );
 }

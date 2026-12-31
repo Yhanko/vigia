@@ -16,6 +16,10 @@ type deliveryTarget struct {
 	user pgtype.UUID
 }
 
+func destinationTarget(id pgtype.UUID, channel string, user pgtype.UUID) deliveryTarget {
+	return deliveryTarget{key: "dest:" + id.String() + ":" + channel, user: user}
+}
+
 func (t deliveryTarget) recipientID() string {
 	if !t.user.Valid {
 		return ""
@@ -36,7 +40,7 @@ func deliveryTargetsTx(ctx context.Context, qtx *sqlcgen.Queries, orgID pgtype.U
 	add := func(id pgtype.UUID, channel string, user pgtype.UUID) {
 		if !seen[id] {
 			seen[id] = true
-			out = append(out, deliveryTarget{key: "dest:" + id.String() + ":" + channel, user: user})
+			out = append(out, destinationTarget(id, channel, user))
 		}
 	}
 	for _, r := range recipients {

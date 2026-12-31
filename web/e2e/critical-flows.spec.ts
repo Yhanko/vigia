@@ -87,6 +87,27 @@ test("from the first sign-up to a resolved incident", async ({
     await expect(page.getByText("Destino de email criado.")).toBeVisible();
   });
 
+  await test.step("puts somebody on call and turns on the escalation", async () => {
+    await openTab(page, "Incidentes");
+    const area = page.getByRole("region", { name: "Escalonamento e turnos" });
+    await area.getByRole("button", { name: "Novo turno" }).click();
+    const shift = area.getByRole("form", { name: "Novo turno" });
+    await shift.getByLabel("Nome do turno").fill("Primário");
+    await shift.getByLabel("Primeiro dia").fill("2026-01-05");
+    await shift
+      .getByLabel("Acrescentar pessoa ao turno")
+      .selectOption({ label: "Pessoa de teste" });
+    await shift.getByRole("button", { name: "Guardar turno" }).click();
+    await expect(area.getByText("De serviço: Pessoa de teste")).toBeVisible();
+    await area.getByLabel("Escalonamento ligado").check();
+    await area.getByRole("button", { name: "Acrescentar nível" }).click();
+    await area
+      .getByLabel("Acrescentar quem avisar")
+      .selectOption({ label: "Primário" });
+    await area.getByRole("button", { name: "Guardar escalonamento" }).click();
+    await expect(area.getByText("Escalonamento guardado.")).toBeVisible();
+  });
+
   await test.step("a rule opens an incident, seen without reloading", async () => {
     await openTab(page, "Alertas");
     const form = page.getByRole("form", { name: "Nova regra de métrica" });
@@ -121,6 +142,9 @@ test("from the first sign-up to a resolved incident", async ({
     await page.goto(incidentPath); // still signed in
     const incident = page.getByRole("article", { name: "Incidente" });
     await expect(incident).toContainText("CPU alta");
+    await expect(
+      incident.getByText(/Nível 1, volta 1. Pessoas: Pessoa de teste/),
+    ).toBeVisible({ timeout: 70_000 });
     await incident.getByRole("button", { name: "Reconhecer" }).click();
     await expect(page.getByText("Incidente reconhecido.")).toBeVisible();
     await incident.getByLabel("Nova nota").fill(`A investigar ${EVIL}`);

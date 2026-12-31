@@ -1647,6 +1647,97 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/organizations/{orgId}/escalation-policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the escalation policy. It is disabled until somebody saves one */
+    get: operations["getEscalationPolicy"];
+    /**
+     * Replace the escalation policy
+     * @description Owners and administrators only. Incidents that are already being escalated follow the new policy from their next step.
+     */
+    put: operations["saveEscalationPolicy"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/on-call-schedules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the on-call schedules, with who is on call now */
+    get: operations["listOnCallSchedules"];
+    put?: never;
+    /** Create an on-call schedule */
+    post: operations["createOnCallSchedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/on-call-schedules/{scheduleId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace an on-call schedule. Its replacements stay */
+    put: operations["updateOnCallSchedule"];
+    post?: never;
+    /** Delete a schedule that the escalation policy does not use */
+    delete: operations["deleteOnCallSchedule"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/on-call-schedules/{scheduleId}/overrides": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Replace who is on call for a time. The last one created wins */
+    post: operations["addOnCallOverride"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/on-call-schedules/{scheduleId}/overrides/{overrideId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete a replacement */
+    delete: operations["deleteOnCallOverride"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/silences": {
     parameters: {
       query?: never;
@@ -3516,7 +3607,10 @@ export interface components {
         | "issue_linked"
         | "notification_sent"
         | "notification_failed"
-        | "notification_suppressed";
+        | "notification_suppressed"
+        | "escalated"
+        | "escalation_skipped"
+        | "escalation_ended";
       /** Format: uuid */
       actor_user_id?: string;
       body: string;
@@ -3539,6 +3633,93 @@ export interface components {
     LinkIncidentIssueRequest: {
       /** Format: uuid */
       issue_id: string;
+    };
+    /** @description Who is told, level by level, while nobody acknowledges an incident. */
+    EscalationPolicy: {
+      enabled: boolean;
+      /** @enum {string} */
+      min_severity: "info" | "warning" | "critical";
+      /** @description How many times all the levels are told again. */
+      repeat_count: number;
+      levels: components["schemas"]["EscalationLevel"][];
+    };
+    EscalationLevel: {
+      /** @description How long this level has to acknowledge before the next one is told. */
+      wait_minutes: number;
+      targets: components["schemas"]["EscalationTarget"][];
+    };
+    EscalationTarget: {
+      /**
+       * @description A destination is a webhook, Slack or Teams integration of the organization.
+       * @enum {string}
+       */
+      type: "user" | "schedule" | "destination";
+      /** Format: uuid */
+      id: string;
+    };
+    OnCallScheduleRequest: {
+      name: string;
+      /** @description IANA name, as Africa/Luanda. */
+      timezone: string;
+      /** @enum {string} */
+      rotation: "daily" | "weekly";
+      /** @description Local time when the next person takes over. */
+      handover_time: string;
+      /**
+       * Format: date
+       * @description First shift of the first person. A weekly rotation changes on this day of the week.
+       */
+      start_date: string;
+      /** @description The people, in the order of the rotation. */
+      participants: string[];
+    };
+    OnCallSchedule: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** @description IANA name, as Africa/Luanda. */
+      timezone: string;
+      /** @enum {string} */
+      rotation: "daily" | "weekly";
+      /** @description Local time when the next person takes over. */
+      handover_time: string;
+      /**
+       * Format: date
+       * @description First shift of the first person. A weekly rotation changes on this day of the week.
+       */
+      start_date: string;
+      /** @description The people, in the order of the rotation. */
+      participants: string[];
+      /** @description Replacements that have not finished, oldest first. */
+      overrides: components["schemas"]["OnCallOverride"][];
+      /**
+       * Format: uuid
+       * @description Absent when nobody is on call.
+       */
+      on_call_user_id?: string;
+      /** Format: date-time */
+      next_handover_at: string;
+    };
+    OnCallScheduleListResponse: {
+      items: components["schemas"]["OnCallSchedule"][];
+    };
+    OnCallOverrideRequest: {
+      /** Format: uuid */
+      user_id: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
+    };
+    OnCallOverride: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      user_id: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
     };
     Silence: {
       /** Format: uuid */
@@ -4057,6 +4238,10 @@ export interface components {
     DestinationIDPath: string;
     /** @description Incident UUID. */
     IncidentIDPath: string;
+    /** @description On-call schedule UUID. */
+    ScheduleIDPath: string;
+    /** @description Replacement UUID. */
+    OverrideIDPath: string;
     /** @description Silence UUID. */
     SilenceIDPath: string;
     /** @description Maintenance window UUID. */
@@ -8294,6 +8479,273 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["Incident"];
         };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getEscalationPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Escalation policy */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EscalationPolicy"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  saveEscalationPolicy: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EscalationPolicy"];
+      };
+    };
+    responses: {
+      /** @description Escalation policy saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EscalationPolicy"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listOnCallSchedules: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description On-call schedules */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnCallScheduleListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createOnCallSchedule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnCallScheduleRequest"];
+      };
+    };
+    responses: {
+      /** @description Schedule created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnCallSchedule"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  updateOnCallSchedule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description On-call schedule UUID. */
+        scheduleId: components["parameters"]["ScheduleIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnCallScheduleRequest"];
+      };
+    };
+    responses: {
+      /** @description Schedule replaced */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnCallSchedule"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteOnCallSchedule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description On-call schedule UUID. */
+        scheduleId: components["parameters"]["ScheduleIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Schedule deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  addOnCallOverride: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description On-call schedule UUID. */
+        scheduleId: components["parameters"]["ScheduleIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnCallOverrideRequest"];
+      };
+    };
+    responses: {
+      /** @description Replacement created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnCallOverride"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteOnCallOverride: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description On-call schedule UUID. */
+        scheduleId: components["parameters"]["ScheduleIDPath"];
+        /** @description Replacement UUID. */
+        overrideId: components["parameters"]["OverrideIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Replacement deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];

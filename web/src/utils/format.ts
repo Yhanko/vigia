@@ -103,6 +103,8 @@ export function formatTriggerType(triggerType: string): string {
       return "Aviso do Vigia";
     case "recovered":
       return "Recuperação";
+    case "escalation":
+      return "Escalonamento";
     default:
       return triggerType;
   }
@@ -290,9 +292,49 @@ export function formatIncidentEvent(type: string): string {
       return "Falha ao notificar";
     case "notification_suppressed":
       return "Notificações não enviadas";
+    case "escalated":
+      return "Escalonamento: nível avisado";
+    case "escalation_skipped":
+      return "Escalonamento: nível sem ninguém para avisar";
+    case "escalation_ended":
+      return "Escalonamento terminado";
     default:
       return type;
   }
+}
+
+const ESCALATION_REASONS: Record<string, string> = {
+  exhausted: "Todos os níveis foram avisados e ninguém reconheceu.",
+  policy_disabled: "O escalonamento foi desligado.",
+  silenced: "À espera do fim de um silêncio.",
+  maintenance: "À espera do fim de uma manutenção.",
+  person_left: "pessoa que já não está na organização",
+  empty_shift: "turno sem ninguém",
+  schedule_removed: "turno apagado",
+  destination_removed: "integração desligada",
+  hourly_limit: "limite de avisos por hora",
+  unknown_target: "alvo desconhecido",
+};
+
+// formatEscalation describes a step of the escalation from its metadata, or
+// returns "" for any other entry of the timeline.
+export function formatEscalation(
+  type: string,
+  meta: Record<string, unknown>,
+  nameOf: (userId: string) => string,
+): string {
+  if (type === "escalation_ended" || meta.channel === "escalation") {
+    return ESCALATION_REASONS[String(meta.reason)] ?? "";
+  }
+  if (type !== "escalated" && type !== "escalation_skipped") return "";
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const people = list(meta.user_ids).map(nameOf);
+  const missing = list(meta.missing).map((m) => ESCALATION_REASONS[m] ?? m);
+  return [
+    `Nível ${String(meta.level)}, volta ${String(meta.round)}`,
+    ...(people.length ? [`Pessoas: ${people.join(", ")}`] : []),
+    ...(missing.length ? [`Sem aviso: ${missing.join(", ")}`] : []),
+  ].join(". ");
 }
 
 export function formatIncidentSource(type: string): string {

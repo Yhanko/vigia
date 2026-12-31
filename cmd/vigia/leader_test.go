@@ -20,7 +20,7 @@ var (
 var workerKinds = map[string]bool{
 	"ProcessErrorEventArgs": true, "EvaluateSpikesArgs": true, "AssembleBundleArgs": true,
 	"RetentionSweepArgs": true, "FlushUsageArgs": true, "ProcessRequestArgs": true, "CleanupArgs": true,
-	"ScheduleArgs": true, "MonitorRetentionArgs": true,
+	"ScheduleArgs": true, "MonitorRetentionArgs": true, "EscalateArgs": true,
 	"ProcessLogsArgs": true, "ProcessSpansArgs": true, "TelemetryRetentionArgs": true,
 	"ProcessMetricBatchArgs": true, "ProcessTelemetryEventBatchArgs": true, "TelemetryRetentionSweepArgs": true,
 }

@@ -78,6 +78,10 @@ var exportSections = []exportSection{
 		FROM silences WHERE organization_id = $1 ORDER BY created_at`},
 	{"maintenance_window", "maintenance_windows", `SELECT id, project_id, environment_id, title, description, starts_at, ends_at, created_by, cancelled_at, created_at
 		FROM maintenance_windows WHERE organization_id = $1 ORDER BY created_at`},
+	{"escalation_policy", "escalation_policies", `SELECT enabled, min_severity, repeat_count, levels, updated_at FROM escalation_policies WHERE organization_id = $1`},
+	{"oncall_schedule", "oncall_schedules", `SELECT id, name, timezone, rotation, handover_time, start_date, participants, created_at, updated_at
+		FROM oncall_schedules WHERE organization_id = $1 ORDER BY created_at`},
+	{"oncall_override", "oncall_overrides", `SELECT id, schedule_id, user_id, starts_at, ends_at, created_at FROM oncall_overrides WHERE organization_id = $1 ORDER BY created_at`},
 	{"in_app_notification", "in_app_notifications", `SELECT id, user_id, project_id, incident_id, event_type, severity, title, body, read_at, created_at
 		FROM in_app_notifications WHERE organization_id = $1 ORDER BY created_at`},
 	{"collector", "collectors", `SELECT id, project_id, environment_id, name, kind, output_kind, enabled, interval_seconds, timeout_seconds, config, last_run_at, disabled_reason,
@@ -94,6 +98,7 @@ var notExported = map[string]string{
 	"artifact_bundles":          "transient upload state",
 	"artifact_chunks":           "transient upload state",
 	"data_requests":             "the requests themselves, visible in the API",
+	"incident_escalations":      "internal state; the steps are in the incident timeline",
 	"issue_event_ids":           "deduplication keys of the exported events",
 	"quota_notifications":       "internal ledger of quota warnings",
 	"telegram_link_tokens":      "hashes of single-use tokens",

@@ -38,6 +38,8 @@ const (
 	// PermTelemetryRead covers logs, traces and the service map (ADR-022 §3.4).
 	PermTelemetryRead   Permission = "telemetry:read"
 	PermCollectorManage Permission = "collector:manage"
+	// PermOnCallManage covers the escalation policy and the shifts (ADR-044).
+	PermOnCallManage Permission = "oncall:manage"
 	// PermSSOManage is the owner's alone (ADR-040 §3.6).
 	PermSSOManage Permission = "sso:manage"
 )
@@ -50,7 +52,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermTelemetryRead: {},
 		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {}, PermProjectPrivacy: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
-		PermAuditRead: {}, PermDataExport: {}, PermDataErase: {}, PermCollectorManage: {}, PermSSOManage: {},
+		PermAuditRead: {}, PermDataExport: {}, PermDataErase: {}, PermCollectorManage: {}, PermSSOManage: {}, PermOnCallManage: {},
 	},
 	RoleAdmin: {
 		PermOrgRead: {}, PermOrgUpdate: {},
@@ -59,7 +61,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermTelemetryRead: {},
 		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {}, PermProjectPrivacy: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
-		PermAuditRead: {}, PermDataErase: {}, PermCollectorManage: {},
+		PermAuditRead: {}, PermDataErase: {}, PermCollectorManage: {}, PermOnCallManage: {},
 	},
 	RoleMember: {
 		PermOrgRead:       {},

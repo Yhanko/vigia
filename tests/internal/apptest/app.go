@@ -211,6 +211,12 @@ func (p *Process) Stop() {
 	}
 }
 
+// Kill ends the process without any warning, as a crash does.
+func (p *Process) Kill() {
+	_ = p.cmd.Process.Kill()
+	<-p.done
+}
+
 func tail(b []byte, n int) []byte { return b[max(0, len(b)-n):] }
 
 func freePort(t *testing.T) string {

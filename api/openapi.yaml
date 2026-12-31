@@ -4301,6 +4301,259 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/escalation-policy:
+    get:
+      operationId: getEscalationPolicy
+      summary: Get the escalation policy. It is disabled until somebody saves one
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: Escalation policy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EscalationPolicy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    put:
+      operationId: saveEscalationPolicy
+      summary: Replace the escalation policy
+      description: >
+        Owners and administrators only. Incidents that are already being escalated follow the new policy from their next step.
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EscalationPolicy"
+      responses:
+        "200":
+          description: Escalation policy saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EscalationPolicy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/on-call-schedules:
+    get:
+      operationId: listOnCallSchedules
+      summary: List the on-call schedules, with who is on call now
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: On-call schedules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnCallScheduleListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    post:
+      operationId: createOnCallSchedule
+      summary: Create an on-call schedule
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnCallScheduleRequest"
+      responses:
+        "201":
+          description: Schedule created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnCallSchedule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/on-call-schedules/{scheduleId}:
+    put:
+      operationId: updateOnCallSchedule
+      summary: Replace an on-call schedule. Its replacements stay
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ScheduleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnCallScheduleRequest"
+      responses:
+        "200":
+          description: Schedule replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnCallSchedule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+    delete:
+      operationId: deleteOnCallSchedule
+      summary: Delete a schedule that the escalation policy does not use
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ScheduleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Schedule deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/on-call-schedules/{scheduleId}/overrides:
+    post:
+      operationId: addOnCallOverride
+      summary: Replace who is on call for a time. The last one created wins
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ScheduleIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnCallOverrideRequest"
+      responses:
+        "201":
+          description: Replacement created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnCallOverride"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/on-call-schedules/{scheduleId}/overrides/{overrideId}:
+    delete:
+      operationId: deleteOnCallOverride
+      summary: Delete a replacement
+      tags:
+        - on-call
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ScheduleIDPath"
+        - $ref: "#/components/parameters/OverrideIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "204":
+          description: Replacement deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/silences:
     get:
       operationId: listSilences
@@ -5653,6 +5906,24 @@ components:
       in: path
       required: true
       description: Incident UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    ScheduleIDPath:
+      name: scheduleId
+      in: path
+      required: true
+      description: On-call schedule UUID.
+      schema:
+        type: string
+        format: uuid
+        x-go-type: string
+    OverrideIDPath:
+      name: overrideId
+      in: path
+      required: true
+      description: Replacement UUID.
       schema:
         type: string
         format: uuid
@@ -9088,7 +9359,7 @@ components:
           format: uuid
         event_type:
           type: string
-          enum: [opened, reopened, acknowledged, resolved, assigned, note, issue_linked, notification_sent, notification_failed, notification_suppressed]
+          enum: [opened, reopened, acknowledged, resolved, assigned, note, issue_linked, notification_sent, notification_failed, notification_suppressed, escalated, escalation_skipped, escalation_ended]
         actor_user_id:
           type: string
           format: uuid
@@ -9140,6 +9411,208 @@ components:
         issue_id:
           type: string
           format: uuid
+
+    EscalationPolicy:
+      type: object
+      description: Who is told, level by level, while nobody acknowledges an incident.
+      additionalProperties: false
+      required:
+        - enabled
+        - min_severity
+        - repeat_count
+        - levels
+      properties:
+        enabled:
+          type: boolean
+        min_severity:
+          type: string
+          enum: [info, warning, critical]
+        repeat_count:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: How many times all the levels are told again.
+        levels:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EscalationLevel"
+
+    EscalationLevel:
+      type: object
+      additionalProperties: false
+      required:
+        - wait_minutes
+        - targets
+      properties:
+        wait_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: How long this level has to acknowledge before the next one is told.
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EscalationTarget"
+
+    EscalationTarget:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - id
+      properties:
+        type:
+          type: string
+          enum: [user, schedule, destination]
+          description: A destination is a webhook, Slack or Teams integration of the organization.
+        id:
+          type: string
+          format: uuid
+
+    OnCallScheduleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - timezone
+        - rotation
+        - handover_time
+        - start_date
+        - participants
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        timezone:
+          type: string
+          description: IANA name, as Africa/Luanda.
+        rotation:
+          type: string
+          enum: [daily, weekly]
+        handover_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: Local time when the next person takes over.
+        start_date:
+          type: string
+          format: date
+          description: First shift of the first person. A weekly rotation changes on this day of the week.
+        participants:
+          type: array
+          description: The people, in the order of the rotation.
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+
+    OnCallSchedule:
+      type: object
+      required:
+        - id
+        - name
+        - timezone
+        - rotation
+        - handover_time
+        - start_date
+        - participants
+        - overrides
+        - next_handover_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        timezone:
+          type: string
+          description: IANA name, as Africa/Luanda.
+        rotation:
+          type: string
+          enum: [daily, weekly]
+        handover_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: Local time when the next person takes over.
+        start_date:
+          type: string
+          format: date
+          description: First shift of the first person. A weekly rotation changes on this day of the week.
+        participants:
+          type: array
+          description: The people, in the order of the rotation.
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        overrides:
+          type: array
+          description: Replacements that have not finished, oldest first.
+          items:
+            $ref: "#/components/schemas/OnCallOverride"
+        on_call_user_id:
+          type: string
+          format: uuid
+          description: Absent when nobody is on call.
+        next_handover_at:
+          type: string
+          format: date-time
+
+    OnCallScheduleListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OnCallSchedule"
+
+    OnCallOverrideRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - user_id
+        - starts_at
+        - ends_at
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+
+    OnCallOverride:
+      type: object
+      required:
+        - id
+        - user_id
+        - starts_at
+        - ends_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
 
     Silence:
       type: object

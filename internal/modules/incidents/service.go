@@ -105,16 +105,17 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 
 	// 1. Check for an already-active (open or acknowledged) incident with the same dedup_key.
 	var existingID uuid.UUID
+	var status, before, after string
 	err := tx.QueryRow(ctx, `
-		SELECT id
+		SELECT id, status, severity
 		FROM incidents
 		WHERE organization_id = $1
 		  AND dedup_key = $2
 		  AND status IN ('open', 'acknowledged')
 		FOR UPDATE
-	`, in.OrganizationID, dedupKey).Scan(&existingID)
+	`, in.OrganizationID, dedupKey).Scan(&existingID, &status, &before)
 	if err == nil {
-		_, uErr := tx.Exec(ctx, `
+		if uErr := tx.QueryRow(ctx, `
 			UPDATE incidents
 			SET last_occurred_at = GREATEST(last_occurred_at, $3),
 			    occurrence_count = occurrence_count + 1,
@@ -125,8 +126,15 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 			    END,
 			    updated_at = now()
 			WHERE organization_id = $1 AND id = $2
-		`, in.OrganizationID, existingID, occurredAt, sev)
-		return existingID, false, uErr
+			RETURNING severity
+		`, in.OrganizationID, existingID, occurredAt, sev).Scan(&after); uErr != nil {
+			return uuid.Nil, false, fmt.Errorf("update incident: %w", uErr)
+		}
+		if status == StatusOpen && after != before {
+			// It got worse: the policy may only cover it now.
+			return existingID, false, startEscalationTx(ctx, tx, in.OrganizationID, existingID, after, false, s.clk.Now())
+		}
+		return existingID, false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, fmt.Errorf("lookup active incident: %w", err)
@@ -163,7 +171,7 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 			if eErr := appendEventTx(ctx, tx, in.OrganizationID, resolvedID, EventReopened, nil, "Incident reopened on recurring condition.", map[string]any{"source_type": in.SourceType}); eErr != nil {
 				return uuid.Nil, false, eErr
 			}
-			return resolvedID, false, nil
+			return resolvedID, false, startEscalationTx(ctx, tx, in.OrganizationID, resolvedID, sev, true, s.clk.Now())
 		}
 		if rErr != nil && !errors.Is(rErr, pgx.ErrNoRows) {
 			return uuid.Nil, false, fmt.Errorf("lookup resolved incident: %w", rErr)
@@ -198,7 +206,7 @@ func (s *Service) Open(ctx context.Context, tx pgx.Tx, in OpenInput) (uuid.UUID,
 	}); err != nil {
 		return uuid.Nil, false, err
 	}
-	return newID, true, nil
+	return newID, true, startEscalationTx(ctx, tx, in.OrganizationID, newID, sev, true, s.clk.Now())
 }
 
 // Recover resolves an active incident matching (organization_id, dedup_key)

@@ -232,6 +232,15 @@ type Environment struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type EscalationPolicy struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Enabled        bool               `json:"enabled"`
+	MinSeverity    string             `json:"min_severity"`
+	RepeatCount    int16              `json:"repeat_count"`
+	Levels         []byte             `json:"levels"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type InAppNotification struct {
 	ID             pgtype.UUID        `json:"id"`
 	OrganizationID pgtype.UUID        `json:"organization_id"`
@@ -268,6 +277,17 @@ type Incident struct {
 	OccurrenceCount int64              `json:"occurrence_count"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type IncidentEscalation struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	IncidentID     pgtype.UUID        `json:"incident_id"`
+	Status         string             `json:"status"`
+	Level          int16              `json:"level"`
+	Round          int16              `json:"round"`
+	NextAt         pgtype.Timestamptz `json:"next_at"`
+	Held           bool               `json:"held"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
 type IncidentEvent struct {
@@ -565,6 +585,29 @@ type NotificationSubscription struct {
 	Enabled         bool               `json:"enabled"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type OncallOverride struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	ScheduleID     pgtype.UUID        `json:"schedule_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	StartsAt       pgtype.Timestamptz `json:"starts_at"`
+	EndsAt         pgtype.Timestamptz `json:"ends_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type OncallSchedule struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Name           string             `json:"name"`
+	Timezone       string             `json:"timezone"`
+	Rotation       string             `json:"rotation"`
+	HandoverTime   string             `json:"handover_time"`
+	StartDate      pgtype.Date        `json:"start_date"`
+	Participants   []pgtype.UUID      `json:"participants"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Organization struct {

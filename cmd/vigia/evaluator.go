@@ -22,6 +22,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/credentials"
 	"github.com/Yhanko/vigia/internal/modules/incidents"
+	"github.com/Yhanko/vigia/internal/modules/oncall"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/stream"
 	"github.com/Yhanko/vigia/internal/platform/clock"
@@ -115,6 +116,12 @@ func initPhase4API(
 		return nil, err
 	}
 
+	onCallSvc, err := oncall.NewService(pool, orgSvc, clk)
+	if err != nil {
+		return nil, err
+	}
+	onCallHandler := oncall.NewHandler(onCallSvc, trustedProxies, logger)
+
 	var credAuth credentials.Authenticator
 	if credSvc != nil {
 		credAuth = credSvc
@@ -136,6 +143,7 @@ func initPhase4API(
 		mountStream: streamHandler.MountStream,
 		mountV1: func(v1 chi.Router) {
 			incHandler.Mount(v1)
+			onCallHandler.Mount(v1)
 			streamHandler.MountAuthenticated(v1)
 			if alertHandler != nil {
 				alertHandler.MountMetricRuleRoutes(v1)

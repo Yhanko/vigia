@@ -119,6 +119,8 @@ func newTenant(t *testing.T, app *apptest.App, slug string) tenant {
 	create("silenceId", org+"/silences", bodies(tn)["createSilence"])
 	create("windowId", org+"/maintenance-windows", bodies(tn)["createMaintenanceWindow"])
 	create("collectorId", project+"/collectors", bodies(tn)["createCollector"])
+	create("scheduleId", org+"/on-call-schedules", bodies(tn)["createOnCallSchedule"])
+	create("overrideId", org+"/on-call-schedules/{scheduleId}/overrides", bodies(tn)["addOnCallOverride"])
 	create("requestId", org+"/data-exports", nil)
 	create("domainId", org+"/sso/domains", map[string]any{"domain": slug + ".example"})
 	insert("issueId", `INSERT INTO issues (id, organization_id, project_id, grouping_version, fingerprint, title, culprit, level, status, first_seen, last_seen)
@@ -148,6 +150,8 @@ func bodies(tn tenant) map[string]any {
 	}}}
 	metricRule := m{"name": "CPU", "operator": ">", "threshold": 90, "query": m{"version": 1, "metric": "cpu", "aggregation": "avg", "window": "5m"}}
 	keys := browserKeys()
+	schedule := m{"name": "Primary", "timezone": "Africa/Luanda", "rotation": "weekly", "handover_time": "09:00",
+		"start_date": "2026-01-05", "participants": []any{tn.owner.UserID}}
 	return map[string]any{
 		"updateOrganization":            m{"name": "Taken over"},
 		"deleteOrganization":            m{"confirmSlug": "victim"},
@@ -188,6 +192,11 @@ func bodies(tn tenant) map[string]any {
 			"name": "ERP", "kind": "http_get_json", "output_kind": "events", "interval_seconds": 300, "timeout_seconds": 10, "enabled": false,
 			"config": m{"url": "https://example.com/items", "cursor_field": "$.at", "tiebreaker_field": "$.id", "mapping": m{"title": "$.title"}},
 		},
+		"saveEscalationPolicy": m{"enabled": true, "min_severity": "info", "repeat_count": 0,
+			"levels": []any{m{"wait_minutes": 5, "targets": []any{m{"type": "user", "id": tn.ids["memberUserId"]}}}}},
+		"createOnCallSchedule":      schedule,
+		"updateOnCallSchedule":      schedule,
+		"addOnCallOverride":         m{"user_id": tn.owner.UserID, "starts_at": from, "ends_at": to},
 		"updateCollector":           m{"name": "Changed"},
 		"addSSODomain":              m{"domain": "new.example"},
 		"saveSSOConnection":         m{"protocol": "oidc", "default_role": "viewer", "oidc_issuer": "https://idp.example", "oidc_client_id": "x", "oidc_client_secret": "x"},
@@ -388,7 +397,13 @@ func TestAPIWalk(t *testing.T) {
 			"project of a window":          {"POST", org + "/maintenance-windows", with("createMaintenanceWindow", m{"project_id": victim.ids["projectId"]})},
 			"issue of an incident":         {"POST", org + "/incidents/" + attacker.ids["incidentId"] + "/link-issue", m{"issue_id": victim.ids["issueId"]}},
 			"assignee of an incident":      {"POST", org + "/incidents/" + attacker.ids["incidentId"] + "/assign", m{"assigned_to": victim.ids["memberUserId"]}},
-			"assignee of an issue":         {"POST", org + "/issues/" + attacker.ids["issueId"] + "/assign", m{"userId": victim.ids["memberUserId"]}},
+			"person of a schedule":         {"POST", org + "/on-call-schedules", with("createOnCallSchedule", m{"name": "Other", "participants": []any{victim.ids["memberUserId"]}})},
+			"person of a replacement": {"POST", org + "/on-call-schedules/" + attacker.ids["scheduleId"] + "/overrides",
+				with("addOnCallOverride", m{"user_id": victim.ids["memberUserId"]})},
+			"person of the escalation": {"PUT", org + "/escalation-policy", bodies(victim)["saveEscalationPolicy"]},
+			"schedule of the escalation": {"PUT", org + "/escalation-policy", with("saveEscalationPolicy", m{
+				"levels": []any{m{"wait_minutes": 5, "targets": []any{m{"type": "schedule", "id": victim.ids["scheduleId"]}}}}})},
+			"assignee of an issue": {"POST", org + "/issues/" + attacker.ids["issueId"] + "/assign", m{"userId": victim.ids["memberUserId"]}},
 		} {
 			status, raw := attacker.owner.Do(t, c.method, c.path, c.body)
 			if status/100 != 4 || status == 429 {
