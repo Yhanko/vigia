@@ -85,15 +85,15 @@
 | Comando que nunca correu documentado como funcional | Só documentar o que foi executado e verificado |
 
 ### ✅ Checklist pré-PR (obrigatória, copiar para a descrição do PR)
-- [ ] Li a tarefa, a secção do README e o código afectado; a solução cumpre os critérios de aceitação
-- [ ] SOLID respeitado; handler fino, lógica em serviço, dependências injectadas, interfaces pequenas do lado do consumidor
-- [ ] Código limpo: nomes claros, funções curtas, sem duplicação, sem código morto, comentários do porquê
-- [ ] Erros todos tratados e com contexto; nenhum segredo ou detalhe interno em respostas ou logs
-- [ ] Testes: caso feliz, casos-limite, casos maliciosos/negativos e cross-tenant quando aplicável
-- [ ] `gofmt`, `go vet`, `golangci-lint run ./...`, `go test -race ./...` e `govulncheck ./...` verdes **localmente**
-- [ ] Security Gate e Definition of Done cumpridos
-- [ ] README/OpenAPI/ADR/runbooks actualizados se o comportamento mudou
-- [ ] Estado no TASKS.md actualizado com honestidade (`[x]` ou `[~]` com o que falta)
+- Li a tarefa, a secção do README e o código afectado; a solução cumpre os critérios de aceitação
+- SOLID respeitado; handler fino, lógica em serviço, dependências injectadas, interfaces pequenas do lado do consumidor
+- Código limpo: nomes claros, funções curtas, sem duplicação, sem código morto, comentários do porquê
+- Erros todos tratados e com contexto; nenhum segredo ou detalhe interno em respostas ou logs
+- Testes: caso feliz, casos-limite, casos maliciosos/negativos e cross-tenant quando aplicável
+- `gofmt`, `go vet`, `golangci-lint run ./...`, `go test -race ./...` e `govulncheck ./...` verdes **localmente**
+- Security Gate e Definition of Done cumpridos
+- README/OpenAPI/ADR/runbooks actualizados se o comportamento mudou
+- Estado no TASKS.md actualizado com honestidade (`[x]` ou `[~]` com o que falta)
 
 **Legenda:** `[x]` Concluído (cumpre o Security Gate **e** a DoD) · `[~]` Em curso / parcial · `[ ]` Pendente · `⚠` dependência ou risco · 🧭 CTO revê · 👔 decisão/acção do CEO
 
@@ -128,35 +128,26 @@
 |---|---|---|---|
 | 0 | Discovery, arquitectura e contratos | `[x]` (porta aprovada em 2026-11-26) | Scope aprovado, ADRs da fase seguinte escritos, riscos listados |
 | 1 | Fundação do backend (auth, orgs, projectos, credenciais, CI) | `[x]` (porta aprovada pelo CTO e autorizada pelo CEO em 2026-11-27; branch protection adiada para o go-live) | Auth + isolamento de tenant em E2E; pipeline verde; backup/restore testado |
-| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[~]` go-live bloqueado (2.9) | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
-| 3 | Métricas e ingestão de telemetria | `[~]` aberta — Gemini | Load test base aprovado; sobrecarga documentada; retenção validada |
-| 4 | Alertas de métricas, incidentes e tempo real (SSE) | `[~]` aberta — Gemini | E2E ingest → alerta → incidente → notificação |
-| 5 | Canais adicionais: webhooks e Web Push | `[~]` aberta — Gemini | Suite SSRF base aprovada; assinatura HMAC verificável |
-| 6 | Pull collectors | `[~]` aberta — Gemini | Suite SSRF completa; revisão de segurança dedicada |
-| 7 | Uptime e dashboards | `[~]` aberta — Dev B | Falha/recuperação provadas; SSRF coberto |
-| 8 | Hardening e escala | `[~]` aberta — Dev B | Checklist de produção (§22) aprovado; riscos residuais aceites por escrito |
-| 9 | Logs e traces (pós-V1) | `[~]` aberta — Dev B | Só se houver necessidade real |
-| 10 | Expansão (pós-V1) | `[~]` aberta — CTO | Orientada por uso |
+| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[~]` código feito; falta o Lançamento | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
+| 3 | Métricas e ingestão de telemetria | `[~]` código feito; falta a verificação final do CTO | Load test base aprovado; sobrecarga documentada; retenção validada |
+| 4 | Alertas de métricas, incidentes e tempo real (SSE) | `[~]` código feito; falta a verificação final do CTO | E2E ingest → alerta → incidente → notificação |
+| 5 | Canais adicionais: webhooks e Web Push | `[~]` código feito; falta a verificação final do CTO | Suite SSRF base aprovada; assinatura HMAC verificável |
+| 6 | Pull collectors | `[~]` código feito; falta a verificação final do CTO | Suite SSRF completa; revisão de segurança dedicada |
+| 7 | Uptime e dashboards | `[~]` código feito; falta a verificação final do CTO | Falha/recuperação provadas; SSRF coberto |
+| 8 | Hardening e escala | `[~]` código feito; falta a verificação final do CTO | Checklist de produção (§22) aprovado; riscos residuais aceites por escrito |
+| 9 | Logs e traces (pós-V1) | `[~]` código feito; falta a verificação final do CTO | Só se houver necessidade real |
+| 10 | Expansão (pós-V1) | `[~]` código feito; falta a verificação final do CTO | Orientada por uso |
 
 **A V1 = fases 0–8 (§3).** As fases executam-se pela ordem da tabela; não implementar módulos em paralelo (§20.1), salvo a excepção do CEO de 2026-12-30 para as Fases 3 a 10.
 
 ---
 
-## 🎯 Próximos passos imediatos (ordem recomendada)
+## 🎯 Próximos passos
 
-**👔 CEO (começar já — têm prazos externos que não dependem do código):**
-1. **WhatsApp:** criar o Meta Business Manager da Yhanko e iniciar a **verificação da empresa** (pode levar dias a semanas); escolher o número de telefone dedicado (não pode estar em uso noutra conta WhatsApp) e o nome de exibição. Decidir orçamento mensal para mensagens (a Meta cobra por mensagem de template).
-2. **Email:** escolher o domínio de envio (ex.: `alerts.<domínio>`) para configurar SPF/DKIM/DMARC.
-3. **Legal:** termos de serviço, política de privacidade e enquadramento na lei angolana de protecção de dados (Lei n.º 22/11) antes do go-live (2.9).
-4. Responder às perguntas da §24.2 (público inicial, SaaS vs self-hosted, retenção default, volume esperado).
+O código das Fases 0 a 10 está feito. O que falta está em duas secções, no fim deste ficheiro:
 
-**Desenvolvedor (Gemini) — Fase 1 (activa), sempre na branch `development`:**
-1. O que falta da 1.1, pela ordem da lista (`ADMIN_PORT`, pool da BD, testes de integração com `testcontainers-go`, `oapi-codegen`, lint da spec).
-2. 1.2 → 1.3 → 1.4, pela ordem; o `internal/platform/crypto` (ADR-015) é a primeira tarefa da 1.2.
-3. Em paralelo, só documentos: os ADRs que contam para a porta da Fase 1 (003, 004, 009, 017) 🧭.
-4. Relatório no fim de cada sessão, com os commits por rever; nada é publicado sem aprovação do CTO.
-
-**👔 CEO, no GitHub:** branch protection em `staging` e `main` (4 jobs do CI obrigatórios, sem push directo excepto o fast-forward aprovado).
+- **[Lançamento](#-lançamento):** o que só se faz no servidor ou fora do código.
+- **[Futuro](#-futuro-só-com-procura):** o que só se faz se houver procura.
 
 ---
 
@@ -173,20 +164,22 @@
 
 ## ✅ Definition of Done (§21) — aplica-se a cada funcionalidade
 
-- [ ] Endpoint/schema descrito em `api/openapi.yaml` e código gerado sem diferenças (`oapi-codegen`, `sqlc`)
-- [ ] Testes unit + integração (`//go:build integration`, `testcontainers-go`) + E2E se for fluxo crítico (§15.2)
-- [ ] Logging estruturado, métricas e tracing do módulo (§14.1)
-- [ ] Erros mapeados para códigos do catálogo de erros; rate limits e quotas considerados
-- [ ] Migrations seguras (expand/contract, §16.3) e com `Down` revisto
-- [ ] UI com estados de loading/erro/vazio (a partir da Fase 2)
-- [ ] Documentação e runbooks actualizados; feature flag/rollback considerados
-- [ ] Deploy em staging + smoke test (a partir do go-live da Fase 2; antes disso, ambiente Compose)
+- Endpoint/schema descrito em `api/openapi.yaml` e código gerado sem diferenças (`oapi-codegen`, `sqlc`)
+- Testes unit + integração (`//go:build integration`, `testcontainers-go`) + E2E se for fluxo crítico (§15.2)
+- Logging estruturado, métricas e tracing do módulo (§14.1)
+- Erros mapeados para códigos do catálogo de erros; rate limits e quotas considerados
+- Migrations seguras (expand/contract, §16.3) e com `Down` revisto
+- UI com estados de loading/erro/vazio (a partir da Fase 2)
+- Documentação e runbooks actualizados; feature flag/rollback considerados
+- Deploy em staging + smoke test (a partir do go-live da Fase 2; antes disso, ambiente Compose)
 
 ---
 
 ## Fase 0 — Discovery, Arquitectura e Contratos
 
 ### 0.1 Feito
+> **Provas:** README §§1–6 e §26, `TestLoadFromDefaultsAndSecretFile`, `TestProdComposeHardening`.
+
 - [x] Visão, objectivos, princípios de engenharia e escopo V1 (§§1–3)
 - [x] Estrutura de pastas do monorepo (§6)
 - [x] Esqueleto inicial do backend Go (`cmd/vigia`, `config`, `httpserver`) (§26.1)
@@ -241,16 +234,19 @@
 ## Fase 1 — Fundação do Backend
 
 ### 1.0 CI mínimo (antecipado — pré-requisito do Security Gate) (§16.1)
+> **Provas:** `.github/workflows/ci.yml`, `.golangci.yml`, `.github/dependabot.yml`.
+
 > ⚠ O TASKS original punha o CI na 1.4, mas a Regra de Ouro exige `gosec`/`govulncheck` em **cada** módulo. Tem de existir antes da 1.2.
 
 - [x] `.github/workflows/ci.yml`: `gofmt -l`, `go vet`, `go mod tidy` sem diferenças, `golangci-lint` v2.15.0, `go test -race`, `govulncheck`, `gitleaks` (histórico completo), testes no container, build da imagem, `docker compose config` — *5 jobs verdes no GitHub Actions*
 - [x] `.golangci.yml`: `gosec`, `errcheck`, `bodyclose`, `noctx`, `errorlint`, `rowserrcheck`, `sqlclosecheck`, `forbidigo` (`http.Get`/`http.DefaultClient`/`fmt.Print` proibidos fora do CLI), `goimports`
 - [x] Fronteiras (§4.5): `depguard` impede `internal/platform` de importar `internal/modules` e proíbe `math/rand`, `log`, `io/ioutil`, `github.com/pkg/errors`. Entre módulos, a regra é estrutural: o código privado de cada módulo vive em `internal/modules/<x>/internal/` e o compilador do Go impede outros módulos de o importar
 - [x] Dependabot (`gomod`, `github-actions`, `docker`) com `cooldown` de 7 dias (§11.6)
-- [ ] *(movido para o go-live 2.9 por decisão do CEO em 2026-11-27 — não bloqueia a Fase 1)* **Branch protection** em `staging` e `main`: 5 jobs (`lint`, `test`, `integration`, `security`, `docker`) obrigatórios, bloquear force-push e eliminação; **não** activar "Require a pull request" (o fluxo é por fast-forward de commits já verdes em `development`, e o GitHub aceita o push porque o mesmo SHA já tem os checks) — *acção manual 👔 no GitHub*
 - [x] `sqlc diff` e `oapi-codegen` sem diferenças no CI (quando houver código gerado; ver 1.1)
 
 ### 1.1 Fundação da plataforma (`platform/` + CLI)
+> **Provas:** `TestLoadFromFailFastOutsideDevelopment`, `TestSecretRedaction`, `TestNewLogger`, `TestFake`, `TestDatabaseIntegration`, `TestIdentityQueriesIntegration`, `TestSecurityHardening`, `TestRouterRecoversPanicsWithHeaders`, `TestDecodeJSON`, `TestCursorRoundTripAndTamperRejection`, `TestIdempotencyMiddleware_PrincipalIsolationAndOptOut_CTO32`, `TestAdminHandlerAndReadinessChecks`, `TestCORSAllowlist`, `TestRoutesAreDocumented`.
+
 - [x] `internal/platform/config`: validação de env + segredos via `*_FILE` (§5.1, §26.4)
   - [x] Parsing/validação de `APP_ENV`, `PORT`, `APP_URL`, `LOG_LEVEL`, `DATABASE_URL`, limites, `*_FILE`
   - [x] **Fail-fast fora de `development`:** `staging`/`production` exigem `DATABASE_URL`, `REDIS_ADDR`, `SESSION_SECRET_FILE`, `API_KEY_PEPPER_FILE`, `ENCRYPTION_KEY_FILE` (≥ 32 caracteres); `production` exige `APP_URL` e origens CORS em `https`
@@ -291,6 +287,8 @@
   - [x] Healthcheck do CLI com `context` e timeout (sem `client.Get` sem contexto)
 
 ### 1.2 Identity, Organizations, RBAC e Audit
+> **Provas:** `TestEncryptDecryptRoundTripAndConfidentiality`, `TestSessionLifecycleRotationCSRFExpiryAndNoSecretLeaks`, `TestEmailVerificationAndPasswordResetFlow`, `TestMFASetupVerifyTwoStepLoginRecoveryAndReauth`, `TestRegisterAndLoginAntiEnumerationAndValidation`, `TestRateLimitBeforeHashAndAccountIPLockoutIsolation`, `TestRBACPermissionMatrixAndAntiEscalation`, `TestEmailVerificationGuards_CTO27`, `TestOrgDeletionRevokesCredentials_CTO28`, `TestSMTPMailerMailpitIntegration`, `TestFase1SecuritySuite`.
+
 - [x] `internal/platform/crypto`: envelope encryption AES-256-GCM (DEK por registo, KEK de `ENCRYPTION_KEY_FILE`, `key_id` para rotação) conforme ADR-015 *(aprovado pelo CTO em 2026-11-26; normalização de UUIDs aplicada)* 🧭
 - [x] Migration: `users`, `sessions`, `organizations`, `memberships`, `invitations`, `teams`, `team_members`, `audit_logs` (§8.2) com índices a começar pelo tenant e `UNIQUE` da §8.6 *(migrations `00002`–`00004`, `EnsureRoles` SCRAM-SHA-256, RLS e teste-guarda no catálogo; aprovado pelo CTO em 2026-11-27 com os pendentes 9–13 fechados)* 🧭
 - [x] Padrão de repositório tenant-scoped (tipo `TenantID` obrigatório nas assinaturas) (§11.1) *(`database.TenantID` e `database.WithTenantTx`; aprovado pelo CTO em 2026-11-27)* 🧭
@@ -313,6 +311,8 @@
   - [x] `audit_logs` sem passwords, tokens, cookies nem segredos; tabela sem `UPDATE`/`DELETE` para o utilizador da aplicação
 
 ### 1.3 Projects, Environments e API Credentials
+> **Provas:** `TestGenerateParseAndVerifySecretKeys`, `TestAuthMiddlewareScopeSeparation`, `TestCredentialsAndHighRiskReauth_CTO29`, `TestDSNLookupAndInvalidationIntegration`, `TestFase1SecuritySuite`, `TestTenantIsolationCatalog`.
+
 - [x] Migration: `projects`, `environments`, `api_credentials` (§8.2) *(`00006_projects_environments_credentials.sql` com RLS fail-closed e `lookup_api_credential_by_prefix`)*
 - [x] `projects`: CRUD projects e environments (`is_protected`) (§9.2)
 - [x] `credentials`: CSPRNG ≥ 256 bits (`vg_ing_<prefix>_<secret>`, `vg_cli_<prefix>_<secret>`), HMAC-SHA256 com pepper, lookup por prefixo, tempo constante, scopes, expiração, rotação com overlap e revogação imediata (§10.1–10.2)
@@ -328,6 +328,8 @@
   - [x] Testes cross-tenant em todos os endpoints de projects, environments e credentials
 
 ### 1.4 Validação e saída da Fase 1
+> **Provas:** `TestFase1SecuritySuite`, `TestFase1EndToEndJourney`, `TestDatabaseIntegration`, `TestEncryptedBackupRestore_CTO31`, `ci.yml`.
+
 - [x] Suite automatizada **cross-tenant** para todos os recursos sensíveis (`tests/security/`) (§11.1, §11.9)
 - [x] Testes de revogação imediata e de não-exposição de segredos em logs/respostas (§11.9)
 - [x] **E2E** (`tests/e2e/`): signup/login/MFA, organização + membros, projecto + ambiente, criar/revogar key, trilha de auditoria, negativo cross-tenant (§15.2 #1–4, #12–13)
@@ -347,6 +349,8 @@
 > **Pré-requisitos:** Fase 1 concluída (auth, orgs, RBAC, projectos, credenciais, audit, CI); ADR-003, 004, 009, 015, 017 aprovados.
 
 ### 2.0 Fundações partilhadas do MVP
+> **Provas:** `TestRiverThroughputBenchmark_ADR004`, `TestRiverAtomicityAndGracefulShutdown`, `TestLeaderKnowsEveryJobKind`, `TestScrubEventMapRemovesAllSensitiveFields`, `TestQuotasIntegration`, `TestGoProcessesHaveHeapLimitAndGracefulStop`.
+
 - [x] Fila durável **River** (ADR-004): migrations do River no goose (`00009_river_jobs.sql`), filas `ingest`/`alerts`/`notifications`/`maintenance`, subcomandos `vigia worker` e `vigia dispatcher` com graceful shutdown e concorrência limitada; benchmark do ADR-004 §6 (`internal/platform/jobs/jobs_benchmark_test.go`) (§4.4, §13.6)
 - [x] Jobs periódicos (agregados de uso `quotas.flush_usage` e base para retenção/alertas) como `PeriodicJobs` do River com eleição de líder dentro do `vigia worker` — **sem** subcomando `vigia scheduler` no MVP (ADR-004 §3.2)
 - [x] `internal/platform/redaction`: regras partilhadas de scrubbing (lista da §2.3, Luhn, BI/SSN, Bearer/Basic, Vigia keys, URL/headers, IP /24 e /48, RE2-only com limite de 64 KiB) e testes (§11.4, §17.3)
@@ -354,6 +358,8 @@
 - [x] Serviços `worker` e `dispatcher` no `compose.yaml`
 
 ### 2.1 Projectos e DSN compatível com Sentry
+> **Provas:** `TestDSNLookupAndInvalidationIntegration`, `TestDSNRejectedOnEveryAPIV1Route`, `TestFase2SentrySDKEndToEnd`; ecrã de privacidade do projecto em `1bbcff9`.
+
 - [x] `projects.public_id`: identificador **numérico** aleatório de 53 bits com `UNIQUE` (migração `00006`, retry ×3 em colisão)
 - [x] Novo tipo de credencial `dsn` em `api_credentials` (ADR-005): chave pública de 32 hex, `SECURITY DEFINER lookup_dsn_key` (`00011`), cache Redis 60s com invalidação imediata em revogação/rotação/delete de projecto ou org
 - [x] Formato do DSN: `https://<public_key>@<host>/<public_id>` usando `INGEST_PUBLIC_URL`; `GET /projects/:id/credentials` devolve o DSN pronto a copiar
@@ -362,6 +368,8 @@
   - [x] Chave DSN rejeitada em todas as rotas protegidas `/api/v1/*` (teste dinâmico `TestDSNRejectedOnEveryAPIV1Route` a percorrer o router chi real)
 
 ### 2.2 Ingestão compatível com os SDKs Sentry *(aprovada pelo CTO, 2026-11-28)*
+> **Provas:** `TestIngestionAuthPrecedenceAndNegativeCases`, `TestCompressionCodecsAndZipBombs`, `TestEnvelopeSecurityLimitsAndRedaction`, `TestRateLimitQuotaAndBackpressureHeaders`, `TestDedupReleasedAndQuotaRefunded_CTO37_41`, `TestAPIV1MiddlewaresDoNotBlockIngestion`, `TestRecordedSDKEnvelopes`, `BenchmarkIngestion20KiB`, `FuzzParseEnvelope`, `FuzzParseSentryAuth`.
+
 > Implementar a partir da documentação pública do protocolo (develop.sentry.dev → SDK development). **Não copiar código do servidor Sentry.**
 
 - [x] Rotas fora de `/api/v1`: `POST`/`OPTIONS /api/{public_id}/envelope/` e `/store/` (com e sem barra final); `CORSMiddleware` e `MaxBytesMiddleware` movidos para o grupo `/api/v1` (com teste de regressão)
@@ -383,6 +391,8 @@
   - [x] Tenant/projecto/ambiente derivados **só** da chave DSN validada
 
 ### 2.3 Processamento: issues, agrupamento e privacidade *(aprovada pelo CTO, 2026-11-28; pendentes #46–#55 fechados)*
+> **Provas:** `TestComputeGroupingV1`, `TestIssuesProcessingLifecycleRetentionAndDisk_CTO43f`, `TestHypertableRLSAndPrivateChunkSchema_CTO43`, `TestIssueEventsDiskMeasurement_CTO52`, `TestFase2SentrySDKEndToEnd`.
+
 - [x] Migrations `issues`, `issue_events` e `issue_event_ids` (`00012_issues_and_events.sql`): `issue_events` em hypertable TimescaleDB com chunks diários no schema privado `vigia_event_chunks` (`REVOKE ALL FROM PUBLIC`), RLS `ENABLE` + `FORCE`, sem columnstore, `payload`/`tags` em TOAST `lz4` (ADR-003 §7.4, CTO #43)
 - [x] Fingerprint `v1` (`internal/modules/issues/grouping.go`): tipo de excepção + frames `in_app` normalizados (sem caminhos absolutos, sem hashes de build JS, sem números de linha/coluna), fallback para mensagem normalizada (UUIDs, hex, números, emails, IPs, query strings), suporte a `fingerprint` customizado com `{{ default }}` (ADR-017 §3.9)
 - [x] Lifecycle `unresolved | resolved | ignored` com **regressão** (`resolved` → `regressed` se `received_at > resolved_at`; `ignored` nunca reabre) + worker River `ingestion.process_error_event` registado em `cmd/vigia` (CTO #42)
@@ -405,6 +415,8 @@
 - [x] Releases: lista por projecto, `first_seen` por release, regressão por release *(`GET .../releases`, "resolver na release": CTO #73)*
 
 ### 2.5 Alertas de erro
+> **Provas:** `TestErrorAlertsEndToEndWithFakeClock`, `TestMatchesEventFilters`, `TestFase2AlertToThreeChannelsEndToEnd`.
+
 - [x] Migrations `alert_rules` (versão simplificada para erros) e estado por regra/issue
 - [x] Tipos de regra no MVP: **novo issue**, **regressão**, **pico** (N eventos em M minutos para um issue ou projecto); filtros por ambiente, nível mínimo e tags (§7.8)
 - [x] "Novo issue" e "regressão" avaliados no `worker` na mesma transacção que cria/reabre o issue, com escrita na **outbox** (§4.3); "pico" avaliado pelo `scheduler` com janela deslizante
@@ -414,6 +426,8 @@
 - [x] Testes com relógio injectável (`clock.Fake`) para janelas e cooldowns
 
 ### 2.6 Motor de notificações
+> **Provas:** `TestNotificationsDomainDispatcherInboundAndCTO61`, `TestCircuitBreakerAndQuietHours`, `TestRenderAlertHeaderSanitizationHTMLAndMaxBodyRunes`, `TestJobResilience`.
+
 - [x] Migrations `notification_policies`, `notification_destinations`, `notification_subscriptions`, `notifications` (§8.2); **sem** `notification_outbox`: a outbox é o job do River inserido na mesma transacção (ADR-004 §3.3) *(verificado pelo CTO, 2026-11-28)*
 - [x] Subcomando `vigia dispatcher` (cliente River só com a fila `notifications`): backoff exponencial + jitter, máximo de tentativas, DLQ, idempotency key por notificação, timeout e circuit breaker por canal; estados `pending | sent | failed | suppressed` (§7.7) *(verificado pelo CTO, 2026-11-28)*
 - [x] Interface de canal (adapter) única: `Send(ctx, destination, message) (providerMessageID, error)` com classificação de erros (retentável / permanente / destino inválido) *(porta `port.Sender` do ADR-020, com `porttest`)*
@@ -424,14 +438,14 @@
 - [x] Testes de falha simulada (provider em baixo, 429, timeout), retries, DLQ e idempotência (nenhum duplicado após retry) *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.7 Canais: Email, Telegram e WhatsApp *(efeitos dos eventos e API feitos: CTO #65, #66, #68; o WhatsApp em produção espera pelo host confirmado da ElectroSoftware, ADR-018 §7)*
+> **Provas:** `TestSMTPContract`, `TestBrevoInboundContract`, `TestTelegramBotAPIContract`, `TestTelegramBotAPIInboundContract`, `TestElectroSoftwareSenderContract`, `TestElectroSoftwareInboundContract`, `TestElectroSoftwareADR018Safeguards`, `TestFase2AlertToThreeChannelsEndToEnd`.
+
 **Email**
 - [x] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques *(eventos em `/integrations/email/brevo/events`, efeitos reais: CTO #65)*
 - [x] Guia de SPF/DKIM/DMARC para o domínio de envio *(`docs/runbooks/email-dns-spf-dkim-dmarc.md`)*
-- [ ] 👔 Conta Brevo e publicação/validação dos registos no DNS do domínio
 
 **Telegram** (Bot API — gratuito, sem aprovação; primeiro canal de mensagens a entregar)
 - [x] Suporte ao bot do Telegram com token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`) *(código e Docker secret prontos)*
-- [ ] 👔 Bot da Yhanko criado no `@BotFather`
 - [x] Ligação de conta: botão "Ligar Telegram" gera link `https://t.me/<bot>?start=<token>` (token CSPRNG, uso único, expira em 10 min, guardado como hash) → o webhook recebe `/start <token>` e associa o `chat_id` ao utilizador *(verificado pelo CTO, 2026-11-28)*
 - [x] Suporte a grupos: adicionar o bot ao grupo e usar `/link <token>` para associar o grupo a um projecto (permissão `notification_policy:manage`) *(verificado pelo CTO, 2026-11-28)*
 - [x] Webhook `POST /integrations/telegram/webhook` com validação do header `X-Telegram-Bot-Api-Secret-Token` (segredo próprio, comparação em tempo constante) *(rota final `/integrations/telegram/botapi/webhook`, ADR-020 §3.6)*
@@ -455,6 +469,8 @@
   - [x] Prevenção de header injection em emails e de injecção de markup em Telegram/WhatsApp *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.8 Frontend mínimo (`web/`)
+> **Provas:** testes de `web/src` no CI e `web/e2e/critical-flows.spec.ts`.
+
 - [x] Bootstrap: Vite + React + TypeScript + Tailwind + TanStack Query + React Hook Form + Zod, `pnpm` com lockfile, tipos gerados do OpenAPI (`openapi-typescript`), CI do frontend (format, lint, type-check, testes) (§5.1, §16.1) *(verificado pelo CTO, 2026-11-28)*
 - [x] Serviço `web` no `compose.yaml` (§16.5) *(verificado pelo CTO, 2026-11-28)*
 - [x] Autenticação (registo, login, MFA, recuperação), organization switcher, membros e convites *(verificado pelo CTO, 2026-11-28)*
@@ -478,22 +494,16 @@
 - [x] E2E: SDK envia erro → issue → regra "novo issue" → notificação por email, Telegram e WhatsApp (sandbox) → resolver → regressão → nova notificação *(`dda5b48`, verde no CI de `906fa6e`; encontrou e corrigiu os alertas que só iam para o email, `0aed77a`)*
 - [x] Load test da ingestão Sentry (rajadas de um SDK em loop de erros) com backpressure `429` + `X-Sentry-Rate-Limits` comprovado *(`dda5b48`, verde no CI de `906fa6e`)*
 - [x] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP) *(`docs/public/`, `d63cd3d`)*
-- [ ] **Go-live mínimo** (subconjunto da Fase 8, ADR-010):
-  - [ ] **Branch protection** em `staging` e `main` activa (adiada da Fase 1 por decisão do CEO em 2026-11-27) — *acção manual 👔 no GitHub*
+- **Go-live mínimo** (subconjunto da Fase 8, ADR-010); o que falta está em [Lançamento](#-lançamento):
   - [x] Configuração de produção com Docker Compose, TLS 1.2+ automático (Caddy), firewall, BD e Redis sem portas públicas *(`compose.prod.yaml`, `infrastructure/docker/caddy/Caddyfile`, `infrastructure/host/firewall-ufw.sh`; ADR-010 aprovado; verificada pelo CTO em 2026-12-30)*
-  - [ ] 👔 VPS aprovisionado, com esta configuração instalada
   - [x] Graceful shutdown e resource limits (CPU/memória/processos) em todos os processos: `api`, `worker`, `scheduler`, `dispatcher` (§22) *(`df6d833`; o `scheduler` não existe desde o ADR-004 (River); limites guardados por `tests/deploy`)*
   - [x] Pipeline de deploy com imagem por SHA, smoke test e rollback *(`.github/workflows/deploy.yml`, `scripts/deploy.sh`, `scripts/smoke-test.sh`; ensaio completo com deploy, rollback automático e manual verificado pelo CTO em 2026-12-30; #96 confirmado)*
-  - [ ] Ensaio de deploy e rollback no servidor de staging, com dados sintéticos *(depende do VPS)*
   - [x] Backups automáticos encriptados + **restore testado** *(`f90b98c`; serviço `backup` com `age`, restore no teste de integração, verde no CI de `906fa6e`)*
   - [x] `/metrics` e `/health/*` só na rede interna; monitorização mínima da ingestão, fila, dispatcher e entregas por canal *(`df6d833`; métricas na porta de administração 9090, nunca publicada; os alertas sobre elas entram com o canal de alerta externo)*
   - [x] **Canal de alerta externo independente** para a própria plataforma (§14.3): script, workflow e runbook *(`infrastructure/monitoring/external-watchdog.sh`, `.github/workflows/external-watchdog.yml`, `docs/runbooks/alerta-externo.md`; revisto com o ADR-010)*
-  - [ ] 👔 Segredos e URL do alerta externo configurados no GitHub, e alerta de teste recebido
   - [x] Runbooks: API em baixo, BD em baixo, backlog da fila, falha de fornecedor de notificação, abuso de ingestão, compromisso de credencial, exposição de dados de tenant *(2026-12-01: `docs/runbooks/`; os comandos de rollback e do alerta externo entram com o ADR-010 e o canal de alerta externo)*
   - [x] Scan de imagem (Trivy) e SBOM *(2026-12-01: job `docker` do CI, Trivy 0.69.3 nas imagens `vigia` e `vigia-backup`, falha em HIGH/CRITICAL com correcção; SBOM CycloneDX como artefacto; aceitações em `.trivyignore`)*
-  - [ ] Revisão de segurança 🧭
-  - [ ] 👔 Termos de serviço, política de privacidade e processo de pedidos de eliminação de dados publicados
-  - [ ] 👔 Parecer jurídico sobre a transferência de dados para fora de Angola (autorização da APD, Lei n.º 22/11) e, se necessário, pedido de autorização feito (pergunta 10)
+  - [x] Revisão de segurança *(`docs/security/revisao-pre-lancamento.md`)*
 
 ### 2.10 SDK Go próprio (logo a seguir ao go-live, por decisão do CEO) 🧭
 > Só começa depois de a 2.9 estar fechada; não bloqueia o lançamento. Os clientes Go continuam a poder usar o `sentry-go` com o DSN do Vigia.
@@ -503,11 +513,12 @@
 - [x] Redacção local, fila limitada em memória, batching, retry com backoff e respeito por `429` + `X-Sentry-Rate-Limits`; nunca bloqueia nem derruba a aplicação do cliente *(#88, #93 e #95 fechados e confirmados pelo CTO em 2026-12-30; CTO #82–#84 corrigidos e verificados com `-race` em Go 1.27.5 e Go 1.24.13, `golangci-lint` e `govulncheck`: snapshot/serialização na captura, `recover` total e isolamento por lote, divisão de lotes > 900 KiB em múltiplos envelopes, `DroppedCount` explícito, `Recover` relançando `http.ErrAbortHandler` após início da resposta, redacção alinhada com o servidor incluindo DB URLs, `password=...`, structs e `http.Header` com comparação por palavra em `pin`/`nif`/`bi`)*
 - [x] Testes de contrato contra a ingestão real (`tests/contract/`), testes de resiliência (plataforma em baixo, lenta, 429) e `-race` *(`tests/contract/gosdk/gosdk_contract_test.go` contra `ingestion.Handler` e `issues.ComputeGrouping`, `sdks/go/sdk_test.go` com `-race` e step no `ci.yml`)*
 - [x] Documentação e exemplos do SDK Go *(`sdks/go/README.md` e `sdks/go/examples/http-server/main.go`)*
-- [ ] Publicação com versionamento semântico (tags `sdks/go/vX.Y.Z`): criar a tag `sdks/go/v0.1.0` 🧭
 
 ---
 
 ## Fase 3 — Métricas e Ingestão de Telemetria
+
+> **Provas:** `TestPhase3MetricsAndTelemetryEvents_Integration`, `TestParseAndValidateMetricBatch_SecurityAndValidation`, `TestParseAndValidateEventBatch_SecurityAndRedaction`, `TestValidateQueryRequest_AntiDoS`, `TestIngestHandler_AuthZipBombQuotaAndBackpressure`, `TestIdempotencyKeyNeverLosesData`, `FuzzParseMetricBatch`, `FuzzParseTelemetryEventBatch`; exemplo de envio em `examples/metrics-exporter`.
 
 > ⚠ §17: retenção, privacidade e quotas de métricas definidas **antes** de abrir esta ingestão (ADR-007, ADR-009). Reutiliza fila, worker, redaction e quotas da Fase 2.
 
@@ -521,7 +532,7 @@
 - [x] `metrics`: `GET /api/v1/metrics/query`, `/metrics/history`, `/metrics/names` com limites de intervalo (`≤ 31 d`), `step` mínimo (`1m` ≤ 24 h, `10m` ≤ 7 d, `1h` ≤ 31 d), máximo 50 séries e 1 500 pontos/série, `statement_timeout` 3 s (§9.2, ADR-007)
 - [x] Cache de leitura Redis com prefixo de tenant e TTL curto (§13.7)
 - [x] Métricas de host/aplicação/BD/infra da §7.4: exemplos de envio (script/exporter) (§7.4, §24.2 #7)
-- [x] Load test base + comportamento sob sobrecarga + validação da retenção (§15.4, §20.1)
+- [x] Comportamento sob sobrecarga e validação da retenção (§15.4, §20.1) *(`TestPhase3MetricsAndTelemetryEvents_Integration`, pontos 3 e 4; o load test a 1 000 pontos/s está em [Lançamento](#-lançamento))*
 - [x] E2E: ingerir métricas (§15.2 #5)
 - **🔒 Blindagem de Segurança (Fase 3):**
   - [x] Gzip-bomb, profundidade de JSON e itens por batch + testes negativos
@@ -535,6 +546,8 @@
 ---
 
 ## Fase 4 — Alertas de Métricas, Incidentes e Tempo Real (SSE)
+
+> **Provas:** `TestPhase4_AlertsIncidentsSilencesAndSSE_E2E`, `TestMetricEvaluator`, `TestMetricRuleManagement`, `TestMetricQueryDefinitionValidation_NoSQL`, `TestEvaluateTransition_StateMachineLifecycle`, `FuzzEvaluateTransition`, `TestSuppressionIsAudited`, `TestADR011_AllMandatoryValidations`, `TestRevalidation`, `TestCredentialOnlyGetsEventsOfItsProject`.
 
 - [x] Migrations: `alert_state` completo, `incidents`, `incident_events`, `silences`, `maintenance_windows` (§8.2)
 - [x] Regras de métricas: query versionada, dry-run, máquina de estados (`Normal → Pending → Firing → Resolved`), `last_evaluation_error`/`consecutive_errors`, `noDataBehavior` (§7.5)
@@ -561,11 +574,12 @@
 
 ## Fase 5 — Canais Adicionais: Webhooks e Web Push
 
+> **Provas:** `TestSSRFBlockedAddressesTable`, `TestPhase5_WebhooksAndWebPush_Integration`, `TestWebhookSender_SignVerifyRotateAndSSRF`, `TestWebPushSender_NoPII_SSRF_AndAutoRemove410`, guia `docs/public/webhooks-slack-discord-teams.md`.
+
 - [x] `internal/platform/ssrf`: cliente HTTP seguro (resolução DNS + validação de IP antes de ligar, ligar ao IP validado, bloqueio de loopback/RFC1918/link-local/multicast/metadata/IPv6/ofuscados, revalidação por redirect, limites) + suite SSRF base (§11.2) *(implementado em `internal/platform/ssrf/` com dialer `pgx`, `FuzzValidateURL` e processo `vigia fetcher` + `DOCKER-USER` em PASSO 0, ADR-012 §3.1–3.2)*
 - [x] Webhooks de saída: Challenge-Echo, HMAC-SHA256 (`timestamp + "." + body`), `X-Vigia-Event-Id`/`X-Vigia-Timestamp`/`X-Vigia-Signature`, segredo encriptado com rotação; Slack/Discord/Teams documentados como destinos webhook (§7.7)
 - [x] Endpoints `POST /notification-destinations/:id/verify` e `/test` para webhooks (§9.2)
 - [x] Web Push (VAPID via `webpush-go`) com service worker no frontend; remoção de subscriptions inválidas (§7.7)
-- [ ] SMS (opcional, se o CEO decidir) via fornecedor local, com quota (§12)
 - **🔒 Blindagem de Segurança (Fase 5):**
   - [x] Todos os webhooks pelo cliente `ssrf`; subscriptions Web Push encriptadas; previews sem PII; rate limit por destino
 
@@ -584,14 +598,16 @@
 - **🔒 Blindagem de Segurança (Fase 6 — Alto Risco):**
   - [x] Suite SSRF completa: loopback, RFC1918, link-local, `169.254.169.254`, IPv4-mapped IPv6, octal/hex/decimal, DNS rebinding, redirects *(implementada em `internal/platform/ssrf/ssrf_test.go` + `FuzzValidateURL`, PASSO 0, ADR-012 §6.1)*
   - [x] `db_readonly`: nunca SQL arbitrário; transacção `READ ONLY`, views dedicadas; host da BD externa validado contra SSRF *(verificado em `TestValidatePGIdentifierAndBuildSafeReadOnlyQuery` e `TestPhase6_PullCollectors_ADR012_Integration`: rejeição de superuser/`BYPASSRLS`/write, neutralização de `PG*`, `statement_timeout`, `MaxReadBytes` e `ssrf.NewPGXDialer`)*
-  - [x] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers *(envelope AES-256-GCM vinculada a `org+collector`, `has_credentials` apenas na API, re-entry obrigatório ao alterar host/porta, `worker` sem `egress`, `fetcher` em `egress` sem portas + `infrastructure/host/firewall-docker-user.sh`)*
+  - [x] Credenciais externas encriptadas, nunca devolvidas nem logadas; egress policy nos containers *(envelope AES-256-GCM vinculada a `org+collector`, `has_credentials` apenas na API, re-entry obrigatório ao alterar host/porta, `worker` sem `egress`, `fetcher` em `egress` sem portas + `infrastructure/host/firewall-docker-egress.sh`)*
   - [x] Redacção e política de dados proibidos aplicadas aos dados importados **antes** de entrarem no pipeline (§7.2, §17.3) *(validado em `TestPullHTTPGetJSON_SSRFRedactionLimitsAndOverlap` e `TestPhase6_PullCollectors_ADR012_Integration`)*
   - [x] Limites de concorrência, tamanho de resposta e timeout por tenant (§7.2) *(max 10 collectors/org, 2 concorrentes/org, 5 MiB HTTP descomprimido, 10 MiB wire PG, profundidade JSON 16, timeout 1–30s)*
-  - [ ] **Revisão de segurança dedicada** (critério de saída) *(🧭 pendente revisão dedicada do CTO, `docs/plans/fases-3-a-10.md` §6.2 / ADR-012 §6.6)*
+  - [x] **Revisão de segurança dedicada** (critério de saída) *(`docs/security/revisao-pre-lancamento.md` §2, correcções em `a152bf9`)*
 
 ---
 
 ## Fase 7 — Uptime Checks e Dashboards
+
+> **Provas:** `TestMonitorsIntegration`, `TestStateMachine`, `TestProbe`, `TestProductionProberIsBlockedFromInternalAddresses`, `TestDashboardsIntegration`; região única no README §7.3.
 
 - [x] Migrations: `monitors`, `monitor_check_results` (retenção própria) (§8.2)
 - [x] `monitors`: HTTP/HTTPS (`GET`/`HEAD`) via cliente `ssrf`, `expectedStatuses`/`expectedContent`, retries, N falhas / M sucessos, uptime com timezone e exclusão de manutenção (§7.3) *(as janelas de manutenção da Fase 4 já contam)*
@@ -611,30 +627,32 @@
 
 > O go-live mínimo já aconteceu na 2.9. Esta fase leva a plataforma ao nível do Checklist de Produção completo (§22).
 
-- [~] OpenTelemetry Go SDK + `GET /metrics` com todas as métricas da §14.1; dogfooding (erros do Vigia enviados para o próprio Vigia via SDK Sentry Go) (§14.3) *(métricas, traces e envio de erros feitos e testados; falta criar o projecto que recebe os erros do próprio Vigia em staging)*
-- [~] Dashboard de SLOs e alertas internos (§14.4) *(stack de monitorização e regras no repositório; falta correr no VPS e receber um alerta real)*
-- [~] Rolling/canary, feature flags para mudanças de risco (§16.2) *(`FEATURES_DISABLED` feito e testado; canary precisa de uma segunda instância no VPS)*
-- [~] PgBouncer e limites de pool por processo; réplicas de leitura se necessário (§13.7, §13.9) *(limites por processo e PgBouncer opcional para a `api`; réplicas de leitura não são necessárias com as medições actuais)*
+- [x] OpenTelemetry Go SDK + `GET /metrics` com as métricas da §14.1, e envio dos erros do Vigia para o próprio Vigia (§14.3) *(`TestMetricsOnlyOnAdminListener`, `TestHTTPMiddlewareSpan`, `TestSelfReporter`)*
+- [x] Dashboard de SLOs e alertas internos (§14.4) *(`compose.monitoring.yaml`, `TestMonitoringComposeIsPrivate`, `TestAlertRunbooksExist`)*
+- [x] Feature flags para mudanças de risco (§16.2) *(`FEATURES_DISABLED`, `TestGateOnlyTouchesItsRoutes`)*
+- [x] PgBouncer opcional e limites de pool por processo (§13.7, §13.9) *(`TestDatabasePoolsFitMaxConnections`, `TestPgBouncerKeepsTenantsApart`)*
 - [x] Separação de processos conforme medições (ingestion → worker → evaluator → dispatcher) (§4.4) *(separados, excepto `ingestion`: `docs/architecture/slos-capacity.md` §2.3 diz porquê e quando o fazer)*
-- [~] Restantes runbooks da §14.5 + processo de resposta a incidentes e template de postmortem (§14.6) *(runbooks escritos; falta ensaiá-los em staging)*
-- [~] Workflows completos de export e delete, retenção por plano, retenção de audit logs separada (§17.2) *(exportação, apagamento e purga feitos e testados; prazos legais por confirmar com o parecer jurídico)*
-- [~] Resiliência/chaos: worker morto, Redis/Postgres fora, failover, poison messages, backlog, relógio dessincronizado, rate limit de fornecedores (§15.3) *(queda e regresso de Redis, PostgreSQL e worker com tráfego, sem perdas nem duplicados: `tests/resilience/outage_integration_test.go`; faltam o failover e a repetição em staging)*
-- [~] Performance e baseline de capacidade com `pprof`/benchmarks (§13, §15.4) *(baseline em `docs/architecture/slos-capacity.md` §2.2; falta repetir no VPS)*
+- [x] Restantes runbooks da §14.5, processo de resposta a incidentes e modelo de postmortem (§14.6) *(`docs/runbooks/`)*
+- [x] Exportação e eliminação de dados, retenção por plano e dos registos de auditoria (§17.2) *(`TestDataLifecycle`, `TestExportNeverSelectsSecrets`)*
+- [x] Resiliência: queda e regresso de Redis, PostgreSQL e worker com tráfego, sem perdas nem duplicados (§15.3) *(`TestOutages`, `TestJobResilience`, `TestEscalationSurvivesAKilledWorker`)*
+- [x] Baseline de capacidade e perfis com `pprof` (§13, §15.4) *(`docs/architecture/slos-capacity.md` §2.2, `docs/runbooks/desempenho.md`)*
 - [x] Revisão integral do isolamento de tenants (§20.1) *(catálogo da BD em `tests/security/tenant_isolation_integration_test.go`; `api_walk_integration_test.go` chama cada operação do OpenAPI como outra organização, viewer, anónimo e página forjada; fora as rotas de SSO, CTO #100)*
 - [x] Quotas por plano aplicadas a todos os recursos da §17.1 (monitores, regras, projectos, membros, destinos, collectors, concorrência de queries…) *(CTO #107, #111, #115)*
-- [~] Requisitos legais documentados e revistos (lei angolana de protecção de dados, residência de dados) (§17.3) *(`docs/security/requisitos-legais.md`; falta a revisão do jurista)*
+- [x] Requisitos legais documentados (§17.3) *(`docs/security/requisitos-legais.md`)*
 - **🔒 Blindagem de Segurança (Fase 8 — Auditoria Final):**
-  - [~] DAST/pentest em staging (OWASP API Top 10: BOLA, BOPLA, BFLA, SSRF, rate limiting, misconfiguration) *(BOLA/BFLA/CSRF automatizados no percurso da API e scan local com o ZAP (baseline e API) sem falhas, depois de corrigir a versão do nginx; falta staging)*
-  - [~] TLS 1.2+ verificado em todos os pontos de entrada; rotação de segredos ensaiada (pepper, KEK, tokens de fornecedores); backups encriptados com acesso restrito *(rotação de KEK, pepper e sessão ensaiada em `tests/resilience/rotation_integration_test.go`, com o novo `vigia db rewrap-keys` e sem interromper as chaves em uso; faltam TLS e tokens de fornecedores no VPS)*
-  - [~] Scan de imagens (Trivy/Docker Scout), SBOM, `govulncheck`, `gosec` e secret scanning verdes *(verdes nas três imagens do Vigia, no código e em `web/`; as de terceiros são analisadas todas as semanas em `image-scan.yml`, que não bloqueia: Caddy, Redis e TimescaleDB ainda têm falhas por corrigir na origem)*
-  - [~] Checklist de Produção (§22) aprovado e **riscos residuais aceites por escrito** 👔🧭 *(estado de cada ponto no README §22; faltam os que dependem do VPS e as assinaturas)*
+  - [x] BOLA, BFLA e CSRF verificados em cada operação da API, e scan local com o ZAP *(`TestAPIWalk`, `TestTenantIsolationCatalog`; ZAP corrido à mão, sem falhas depois de corrigir a versão do nginx)*
+  - [x] Rotação de KEK, pepper e sessão sem interromper as chaves em uso *(`TestSecretRotation`)*
+  - [x] TLS 1.2+ e backups encriptados, em containers *(`TestCaddyfileRealBehavior`, `TestAutomaticEncryptedBackup`)*
+  - [x] Trivy, SBOM, `govulncheck`, `gosec` e gitleaks no CI; imagens de terceiros todas as semanas, sem bloquear *(`ci.yml`, `image-scan.yml`, `TestThirdPartyImageScan`)*
 
 ---
 
 ## Fase 9 — Logs Estruturados e Traces (Pós-V1)
 
+> **Provas:** `TestTelemetry`, `TestRecordedSDKs`, `TestRequestLimits`, `TestRedactionInEveryField`, `TestSampling`, `FuzzDecodeProtobuf`, guia `docs/public/enviar-logs-e-traces.md`.
+
 - [x] ADR-006 e ADR-022 aprovados
-- [x] Hypertable `logs` + `POST /api/v1/ingest/logs` com pesquisa limitada por tempo e resultado (§7.9, §8.3) *(`TestTelemetry`; falta a medição com 5 milhões de linhas do ADR-022 §6)*
+- [x] Hypertable `logs` + `POST /api/v1/ingest/logs` com pesquisa limitada por tempo e resultado (§7.9, §8.3) *(`TestTelemetry`; 5 milhões de linhas medidas com `TestFiveMillionRows`, resultados no ADR-022 §6)*
 - [x] Ingestão OpenTelemetry (OTLP/HTTP em `/api/v1/ingest/otel/v1/{logs,traces}`) (§7.9, §9.2)
 - [x] Aceitar `transaction`/`span` dos SDKs Sentry e logs Sentry, se fizer sentido de produto *(decidido que não por agora: ADR-006)*
 - [x] Traces/spans, sampling, service map e correlação logs ↔ erros ↔ métricas (§7.9)
@@ -647,11 +665,66 @@
 ## Fase 10 — Expansão (Pós-V1) *(implementação do Gemini revista e corrigida pelo CTO em 2026-12-31)*
 
 - [x] SDKs próprios adicionais (Node ou outros; o de Go está na 2.10) **só se** surgir necessidade que os SDKs Sentry não cobrem; se for feito: redacção local, fila limitada, batching, retry/backoff, non-blocking, testes de resiliência e publicação no npm com provenance (§19); host agent em Go (§3.3) *(agente de host em `agents/host`, módulo sem dependências, ADR-042; contrato com a API provado em `tests/contract/hostagent`. SDK Node só com procura: ADR-043)*
-- [~] Session replay, profiling e performance compatíveis com SDKs Sentry, se houver procura *(critério de decisão e requisitos de privacidade/masking documentados em `docs/architecture/phase10-expansion-criteria.md`; não implementado sem procura real, conforme `docs/plans/fases-3-a-10.md` §4.6)*
-- [~] Evolução para ClickHouse se as medições provarem os limites do TimescaleDB (§4.2, §8.5) *(interface `TelemetryStore` abstraída na Fase 3; limiares mensuráveis e desenho obrigatório de isolamento multi-tenant documentados em `docs/architecture/phase10-expansion-criteria.md`; não implementado sem medições, conforme `docs/plans/fases-3-a-10.md` §4.6)*
-- [~] SSO/OIDC/SAML enterprise; push mobile (FCM/APNs) com apps nativas; integrações nativas Slack/Teams (§3.3, §12) *(SSO OIDC e SAML em `internal/modules/sso`, ADR-040, com ecrãs e guia `docs/public/entrar-com-sso.md`; Slack e Teams em `internal/modules/notifications/providers`, ADR-041; push mobile fica para quando houver apps nativas, ADR-043)*
+- [x] SSO OIDC e SAML *(`internal/modules/sso`, ADR-040, `TestSingleSignOn`, guia `docs/public/entrar-com-sso.md`)*
+- [x] Slack e Teams nativos *(`internal/modules/notifications/providers`, ADR-041, `TestAlertReachesEveryChannel`)*
 - **🔒 Blindagem de Segurança (Fase 10):**
   - [x] Validação rigorosa de assinaturas/claims OIDC/SAML; mTLS opcional para agents; isolamento de tenant no ClickHouse *(ADR-040 §6: testes em `internal/modules/sso/oidc`, `internal/modules/sso/saml` e `TestSingleSignOn`, com PostgreSQL e Redis reais; mTLS em `agents/host/internal/config`; o isolamento no ClickHouse é requisito do ADR-043, sem implementação)*
+
+---
+
+## 🚀 Lançamento
+
+> Só se faz no servidor ou fora do código. 👔 é do CEO, 🧭 é do CTO. Cada ponto fica `[x]` com a data e o resultado.
+
+**Publicação**
+- [ ] 🧭 Verificação final do trabalho do Dev B e promoção `development` → `staging` → `main`, com o CI verde em cada uma
+- [ ] 👔 Protecção das branches `staging` e `main` no GitHub: jobs `lint`, `test`, `integration`, `security` e `docker` obrigatórios, sem force-push nem eliminação, sem "Require a pull request"
+- [ ] 🧭 Publicar o SDK Go: `git tag sdks/go/v0.1.0 && git push origin sdks/go/v0.1.0`
+
+**Servidor**
+- [ ] 👔 VPS aprovisionado (mínimo em `docs/architecture/slos-capacity.md` §2) e segredos criados como em `secrets/README.md`
+- [ ] Firewall: `infrastructure/host/firewall-ufw.sh` e `infrastructure/host/firewall-docker-egress.sh`, verificada como em `docs/runbooks/egress-firewall.md` §3
+- [ ] Deploy em staging: `VIGIA_DOMAIN=<domínio> bash scripts/deploy.sh deploy <sha>`, seguido de `BASE_URL=https://<domínio> CHECK_DOCKER=1 bash scripts/smoke-test.sh`
+- [ ] Ensaio de rollback com dados sintéticos: `VIGIA_DOMAIN=<domínio> bash scripts/deploy.sh rollback`
+- [ ] TLS 1.2+ confirmado de fora: `openssl s_client -connect <domínio>:443 -tls1_1` tem de falhar e `-tls1_2` tem de ligar
+- [ ] Restore de um backup do servidor: `docs/runbooks/postgres-backup-restore.md` §3 e `scripts/verify-restore.sh`
+
+**Fornecedores**
+- [ ] 👔 Conta Brevo e registos SPF, DKIM e DMARC: `docs/runbooks/email-dns-spf-dkim-dmarc.md` §§2–4 e §7
+- [ ] 👔 Bot da Yhanko no `@BotFather`, com o token em `telegram_bot_token` (`secrets/README.md`)
+- [ ] 👔 WhatsApp: número dedicado e host confirmado por escrito pela ElectroSoftware, `docs/runbooks/whatsapp-electrosoftware.md` §2
+- [ ] Rotação dos tokens dos fornecedores ensaiada: `docs/runbooks/compromisso-de-credencial.md`
+
+**Monitorização**
+- [ ] 👔 Segredos e URL do alerta externo no GitHub, e alerta de teste recebido: `docs/runbooks/alerta-externo.md` §§2–3
+- [ ] Prometheus e alertas internos ligados, com um alerta real recebido: `docs/runbooks/monitorizacao-interna.md`, "Activar"
+- [ ] Projecto que recebe os erros do próprio Vigia: `docs/runbooks/monitorizacao-interna.md`, "Erros da plataforma no próprio Vigia"
+
+**Medições e ensaios**
+- [ ] Teste de carga no servidor (CTO #53): `go test -v -tags=benchmark -count=1 -timeout=20m -run TestIngestionAndIssuesLoadBenchmark_CTO53 ./tests/e2e/...`; comparar com `docs/architecture/slos-capacity.md` §2.2. Aceite com login P95 abaixo de 300 ms e a fila a zero em 10 minutos; numa máquina de desenvolvimento o disco não deixou cumprir o primeiro. No mesmo servidor, repetir também `TestFiveMillionRows` (ADR-022 §6)
+- [ ] Load test de métricas a 1 000 pontos/s (`docs/architecture/slos-capacity.md` §4), com `examples/metrics-exporter`
+- [ ] Repetir em staging a queda de Redis, PostgreSQL e worker, e ensaiar o failover: `docs/runbooks/bd-em-baixo.md` e `docs/runbooks/saturacao-de-workers.md`
+- [ ] Ensaio de um incidente do princípio ao fim: `docs/runbooks/resposta-a-incidentes.md`
+- [ ] DAST em staging: `docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://<domínio>` e a lista da `docs/security/revisao-pre-lancamento.md` §5
+- [ ] Imagens de terceiros sem falhas por corrigir: último resumo do workflow `image-scan`
+
+**Legal e aprovação**
+- [ ] 👔 Termos de serviço, política de privacidade e processo de eliminação de dados publicados (`docs/security/requisitos-legais.md`)
+- [ ] 👔 Parecer jurídico sobre a transferência de dados para fora de Angola (Lei n.º 22/11) e sobre os prazos de retenção; pedido à APD, se for preciso
+- [ ] 👔🧭 Checklist de produção (README §22) aprovado e riscos aceites por escrito
+
+---
+
+## 🔭 Futuro (só com procura)
+
+> Não são tarefas abertas. Critérios de decisão em `docs/adr/043-phase10-conditional-items.md` e `docs/architecture/phase10-expansion-criteria.md`.
+
+- **SMS** por um fornecedor local, com quota (§12).
+- **Session replay e profiling** compatíveis com os SDKs Sentry.
+- **ClickHouse**, se as medições mostrarem o limite do TimescaleDB; a interface `TelemetryStore` já existe.
+- **Push mobile** (FCM/APNs), quando houver apps nativas.
+- **Deploy canary**, quando houver uma segunda instância.
+- **Réplicas de leitura**, se a leitura passar a ser o limite.
 
 ---
 
