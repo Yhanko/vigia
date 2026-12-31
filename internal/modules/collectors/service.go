@@ -1,6 +1,7 @@
 package collectors
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -561,6 +562,12 @@ func (s *Service) TestCollector(ctx context.Context, tid database.TenantID, acto
 	if err := s.authorizeManage(ctx, tid, actor, false); err != nil {
 		return nil, err
 	}
+	// A test runs in the api process, with the same limit as the other runs.
+	release, ok := s.acquireOrgConcurrencySlot(ctx, tid.String())
+	if !ok {
+		return nil, ErrBusy
+	}
+	defer release()
 	loaded, err := s.loadForExecution(ctx, tid, collectorID)
 	if err != nil {
 		return nil, err
@@ -896,19 +903,27 @@ func (s *Service) validateKindConfig(kind string, raw json.RawMessage, hasCreds 
 	switch kind {
 	case KindHTTPGetJSON:
 		var cfg HTTPGetJSONConfig
-		if err := json.Unmarshal(raw, &cfg); err != nil {
+		if err := decodeKnown(raw, &cfg); err != nil {
 			return fmt.Errorf("%w: invalid http_get_json config", ErrInvalidInput)
 		}
 		return ValidateHTTPGetJSONConfig(cfg, hasCreds, s.requireHTTPS)
 	case KindDBReadOnly:
 		var cfg DBReadOnlyConfig
-		if err := json.Unmarshal(raw, &cfg); err != nil {
+		if err := decodeKnown(raw, &cfg); err != nil {
 			return fmt.Errorf("%w: invalid db_readonly config", ErrInvalidInput)
 		}
 		return ValidateDBReadOnlyConfig(cfg)
 	default:
 		return fmt.Errorf("%w: unknown kind", ErrInvalidInput)
 	}
+}
+
+// decodeKnown refuses fields that do not exist: what is stored can be read by
+// every member, and a password in the wrong place would be stored too.
+func decodeKnown(raw json.RawMessage, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
 }
 
 func targetHostOrPortChanged(kind string, oldRaw, newRaw []byte) bool {

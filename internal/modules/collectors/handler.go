@@ -196,6 +196,9 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Collector not found.")
 	case errors.Is(err, ErrQuotaExceeded):
 		httpserver.WriteError(w, r, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Maximum number of collectors reached for this organization.")
+	case errors.Is(err, ErrBusy):
+		w.Header().Set("Retry-After", "10")
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many collectors of this organization are running. Try again shortly.")
 	case errors.Is(err, ErrServiceUnavailable):
 		w.Header().Set("Retry-After", "5")
 		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Collector service temporarily unavailable.")

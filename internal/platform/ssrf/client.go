@@ -121,7 +121,9 @@ func newClient(opts Options, testOpts TestOptions) (*Client, error) {
 		DisableKeepAlives:     true, // never share keep-alive connections across tenants
 		DisableCompression:    true, // we decompress explicitly to bound decompressed bytes
 		MaxIdleConns:          0,
-		ForceAttemptHTTP2:     false,
+		// The default, 10 MiB, is more than a whole response may have.
+		MaxResponseHeaderBytes: 64 << 10,
+		ForceAttemptHTTP2:      false,
 	}
 
 	urlOpts := URLOptions{

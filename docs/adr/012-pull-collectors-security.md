@@ -46,8 +46,8 @@ Em produção, o `worker` está só na rede `backend` (`internal: true`), **sem 
 - Os testes locais precisam de loopback: a excepção entra só por construtor, a partir de código de teste. Não existe variável de ambiente que a active.
 
 ### 3.3 `http_get_json`
-- Só `GET`, `https` obrigatório quando há credenciais, sem redirects quando há credenciais. Timeout de 10 s por defeito (máximo 30 s), resposta ≤ 5 MiB, profundidade JSON ≤ 16.
-- Headers permitidos: `Accept`, `Authorization`, `X-API-Key` e `X-*` próprios do cliente. Recusados: `Host`, `Cookie`, hop-by-hop, `X-Forwarded-*`, `Metadata*`, `X-aws-*`, `X-Google-*` e valores com CR/LF.
+- Só `GET`, `https` obrigatório quando há credenciais, sem redirects quando há credenciais. Timeout de 10 s por defeito (máximo 30 s), resposta ≤ 5 MiB, profundidade JSON ≤ 16 e no máximo 250 000 valores (5 MiB de valores pequenos ocupam mais de 100 MiB depois de lidos).
+- Headers permitidos: `Accept`, `Authorization`, `X-API-Key` e `X-*` próprios do cliente. Recusados: `Host`, `Cookie`, hop-by-hop, `X-Forwarded-*`, `Metadata*`, `X-aws-*`, `X-Google-*` e valores com CR/LF. Um segredo entra só nas credenciais cifradas: na configuração, que todos os membros lêem, um header ou parâmetro do URL com nome de segredo é recusado, tal como um campo desconhecido.
 - **Mapping:** subconjunto próprio de JSONPath (`$.a.b`, `[n]`, `[*]`), sem filtros, scripts nem recursão `..`, com máximo de 32 campos.
 
 ### 3.4 `db_readonly`
@@ -73,7 +73,7 @@ Em produção, o `worker` está só na rede `backend` (`internal: true`), **sem 
 ### 3.6 Credenciais, permissões e auditoria
 - Segredos cifrados com o `EnvelopeEncrypter` (ADR-015), ligados à organização e ao collector. A API devolve só `hasCredentials`. Mudar o host ou a porta obriga a enviar a credencial de novo, para que ninguém a desvie para outro servidor.
 - `collector:manage` só para `owner` e `admin`, com reautenticação ao criar ou alterar credenciais e destinos. Criação, alteração, `/test`, `/run` e eliminação auditadas sem segredos.
-- `/test` devolve no máximo 3 itens já mapeados e **redigidos**, nunca a resposta original. Limite de 10 por minuto por organização, somado ao `/run`.
+- `/test` devolve no máximo 3 itens já mapeados e **redigidos**, nunca a resposta original. Limite de 10 por minuto por organização, somado ao `/run`. O `/test` corre na `api` e conta para as 2 execuções simultâneas da organização.
 
 ### 3.7 Limites e falhas
 - Plano beta: **10 collectors por organização**, intervalo mínimo de **60 s**, **2** execuções simultâneas por organização e **10** no total. Os dados contam para as quotas de métricas e eventos.

@@ -455,6 +455,9 @@ func TestHTTPCollectorCursor(t *testing.T) {
 		if err := worker.Work(ctx, job); !errors.As(err, &snooze) {
 			t.Errorf("busy: got %v, want the job to be postponed", err)
 		}
+		if _, err := e.svc.TestCollector(ctx, e.org.Tenant(), e.actor, id); !errors.Is(err, ErrBusy) {
+			t.Errorf("a test beyond the limit of runs: got %v, want ErrBusy", err)
+		}
 		for _, free := range release {
 			free()
 		}

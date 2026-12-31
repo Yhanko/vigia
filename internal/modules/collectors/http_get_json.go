@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Yhanko/vigia/internal/modules/metrics"
+	"github.com/Yhanko/vigia/internal/platform/redaction"
 	"github.com/Yhanko/vigia/internal/platform/ssrf"
 )
 
@@ -87,6 +88,15 @@ func ValidateHTTPGetJSONConfig(cfg HTTPGetJSONConfig, hasCreds, requireHTTPS boo
 	for k, v := range cfg.Headers {
 		if err := ValidateHTTPHeader(k, v); err != nil {
 			return err
+		}
+		// The configuration is stored as it is and every member can read it.
+		if redaction.IsSensitiveKey(k) {
+			return fmt.Errorf("%w: header %q carries a secret: send it in credentials", ErrInvalidInput, k)
+		}
+	}
+	for k := range u.Query() {
+		if redaction.IsSensitiveKey(k) {
+			return fmt.Errorf("%w: the parameter %q of the url carries a secret: send it in credentials", ErrInvalidInput, k)
 		}
 	}
 	if cfg.ItemsPath != "" {
@@ -191,6 +201,11 @@ func PullHTTPGetJSON(
 			return PullResult{}, "TOO_LARGE", err
 		}
 		return PullResult{}, classifySSRFCode(err), err
+	}
+	// Five MiB of small values take more than a hundred once decoded, and every
+	// organization shares the memory of the fetcher.
+	if tooManyValues(body) {
+		return PullResult{}, "TOO_LARGE", errors.New("collectors: the JSON document has too many values")
 	}
 	if err := metrics.CheckJSONDepth(body, MaxJSONDepth); err != nil {
 		return PullResult{}, "JSON_INVALID", err
@@ -318,6 +333,18 @@ func PullHTTPGetJSON(
 		}
 	}
 	return res, "", nil
+}
+
+// tooManyValues counts what separates or opens values, also inside strings,
+// without decoding anything.
+func tooManyValues(body []byte) bool {
+	n := 0
+	for _, c := range body {
+		if c == ',' || c == '[' || c == '{' {
+			n++
+		}
+	}
+	return n > maxJSONValues
 }
 
 // insideOverlap tells whether an item up to the cursor is recent enough to

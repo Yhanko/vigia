@@ -34,7 +34,7 @@ GRANT SELECT ON telemetry.audit_summary_v TO vigia_reader;
 
 - Método `GET` exclusivamente; **HTTPS obrigatório** e **redirects proibidos** quando existem credenciais.
 - Resposta ≤ 5 MiB, profundidade JSON ≤ 16, timeout ≤ 30 s.
-- **Headers permitidos:** `Accept`, `Authorization`, `X-API-Key` e cabeçalhos próprios `X-*`. Rejeitados: `Host`, `Cookie`, hop-by-hop, `X-Forwarded-*`, `Metadata*`, `X-aws-*`, `X-Google-*`.
+- **Headers permitidos:** `Accept` e cabeçalhos próprios `X-*`. Um segredo (`Authorization`, `X-API-Key`, …) vai sempre em **Credenciais**, que ficam cifradas; na configuração, que todos os membros podem ler, ou no endereço é recusado. Rejeitados: `Host`, `Cookie`, hop-by-hop, `X-Forwarded-*`, `Metadata*`, `X-aws-*`, `X-Google-*`.
 - **Subconjunto seguro de JSONPath:** apenas `$.a.b`, `[n]` e `[*]`, até 32 campos mapeados (sem filtros `[?...]`, scripts nem `..`).
 
 ## 3. Quotas, cursor e falhas

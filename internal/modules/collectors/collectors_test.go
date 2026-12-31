@@ -134,6 +134,35 @@ func TestValidateHTTPGetJSONConfig(t *testing.T) {
 		t.Fatalf("expected error for redirects with creds, got %v", err)
 	}
 
+	// Every member reads the configuration: secrets go in the credentials.
+	for _, h := range []string{"Authorization", "authorization ", "X-API-Key", "X-Auth-Token"} {
+		c := base
+		c.Headers = map[string]string{h: "tok"}
+		if err := ValidateHTTPGetJSONConfig(c, false, true); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("secret in header %q: %v", h, err)
+		}
+	}
+	plain := base
+	plain.Headers = map[string]string{"X-Tenant-Hint": "prod"}
+	plain.URL += "?page_size=100"
+	if err := ValidateHTTPGetJSONConfig(plain, false, true); err != nil {
+		t.Errorf("header and parameter without secrets: %v", err)
+	}
+	inURL := base
+	inURL.URL += "?api_key=tok"
+	if err := ValidateHTTPGetJSONConfig(inURL, false, true); !errors.Is(err, ErrInvalidInput) || strings.Contains(err.Error(), "tok") {
+		t.Errorf("secret in the url: %v", err)
+	}
+	s := &Service{}
+	for kind, raw := range map[string]string{
+		KindHTTPGetJSON: `{"url":"https://api.example.com","cursor_field":"$.id","mapping":{"title":"$.t"},"token":"x"}`,
+		KindDBReadOnly:  `{"engine":"postgres","host":"db.example.com","port":5432,"database":"d","username":"u","schema":"s","view":"v","columns":["a"],"cursor_column":"a","tiebreaker_column":"a","password":"x"}`,
+	} {
+		if err := s.validateKindConfig(kind, []byte(raw), false); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s with a secret in an unknown field: %v", kind, err)
+		}
+	}
+
 	// Userinfo in URL forbidden.
 	userInfo := base
 	userInfo.URL = "https://user:pass@api.example.com/v1/events"
@@ -294,6 +323,8 @@ func TestPullHTTPGetJSON_SSRFRedactionLimitsAndOverlap(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			// > 5 MiB body
 			_, _ = w.Write([]byte(`{"data":"` + strings.Repeat("A", int(MaxHTTPResponseBytes)+1024) + `"}`))
+		case "/many":
+			_, _ = w.Write([]byte("[" + strings.Repeat("0,", int(MaxHTTPResponseBytes)/2-8) + "0]"))
 		case "/deep":
 			w.Header().Set("Content-Type", "application/json")
 			// Depth 20 > 16
@@ -356,6 +387,12 @@ func TestPullHTTPGetJSON_SSRFRedactionLimitsAndOverlap(t *testing.T) {
 	}, nil, "", "")
 	if err == nil || code != "TOO_LARGE" {
 		t.Fatalf("expected TOO_LARGE for >5 MiB response, got code=%q err=%v", code, err)
+	}
+
+	// A small body with millions of values would fill the memory of the fetcher.
+	_, code, err = PullHTTPGetJSON(ctx, testClient, "col-1", HTTPGetJSONConfig{URL: ts.URL + "/many", Mapping: map[string]string{"title": "$.a"}}, nil, "", "")
+	if err == nil || code != "TOO_LARGE" {
+		t.Fatalf("millions of values: code=%q err=%v", code, err)
 	}
 
 	// 2c. Depth >16 -> JSON_INVALID.

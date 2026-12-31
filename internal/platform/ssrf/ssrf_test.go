@@ -68,6 +68,8 @@ func TestSSRFBlockedAddressesTable(t *testing.T) {
 		{"ipv6 ULA fc00", "http://[fc00::1]/", ssrf.CodeBlockedAddress},
 		{"ipv6 ULA fd00", "http://[fd12:3456:789a::1]/", ssrf.CodeBlockedAddress},
 		{"ipv6 multicast", "http://[ff02::1]/", ssrf.CodeBlockedAddress},
+		{"ipv6 documentation 3fff", "http://[3fff::1]/", ssrf.CodeBlockedAddress},
+		{"ipv6 segment routing", "http://[5f00::1]/", ssrf.CodeBlockedAddress},
 		{"ipv6 documentation", "http://[2001:db8::1]/", ssrf.CodeBlockedAddress},
 
 		// IPv4 embedded in IPv6: mapped, compatible, NAT64, 6to4, Teredo

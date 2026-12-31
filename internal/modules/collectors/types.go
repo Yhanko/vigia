@@ -48,6 +48,7 @@ const (
 	MaxHTTPResponseBytes      int64 = 5 << 20  // 5 MiB
 	MaxDBReadBytes            int64 = 10 << 20 // 10 MiB
 	MaxJSONDepth                    = 16
+	maxJSONValues                   = 250_000
 	MaxMappingFields                = 32
 	MaxDBRowLimit                   = 1000
 	DefaultDBRowLimit               = 200

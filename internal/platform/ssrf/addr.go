@@ -50,6 +50,8 @@ var blockedPrefixes = mustParsePrefixes(
 	"2001:20::/28",   // ORCHIDv2
 	"2001:db8::/32",  // Documentation (RFC 3849)
 	"2002::/16",      // 6to4 (RFC 3056)
+	"3fff::/20",      // Documentation (RFC 9637)
+	"5f00::/16",      // Segment routing (RFC 9602)
 	"fc00::/7",       // Unique Local Addresses (ULA)
 	"fe80::/10",      // Link-local
 	"fec0::/10",      // Deprecated site-local
