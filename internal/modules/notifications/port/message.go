@@ -11,6 +11,7 @@ type Channel string
 const (
 	ChannelEmail    Channel = "email"
 	ChannelTelegram Channel = "telegram"
+	ChannelDiscord  Channel = "discord"
 	ChannelWhatsApp Channel = "whatsapp"
 	ChannelWebhook  Channel = "webhook"
 	ChannelWebPush  Channel = "webpush"
@@ -63,6 +64,16 @@ type OutboundMessage struct {
 	HTMLBody        string
 	TriggeredAt     time.Time
 	Metadata        map[string]string
+	// Actions are questions to the person, as buttons. Only adapters that are
+	// also a Responder can bring the answer back; the others ignore them.
+	Actions []Action
+}
+
+// Action is one button. Its ID comes back as the Token of an EventAction.
+type Action struct {
+	ID      string // at most 100 characters
+	Label   string
+	Primary bool
 }
 
 // SendResult captures the provider-neutral outcome of a successful Send call.

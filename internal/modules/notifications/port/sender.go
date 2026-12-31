@@ -36,3 +36,11 @@ type InboundHandler interface {
 	Verify(r *http.Request, body []byte) error
 	Parse(body []byte) ([]InboundEvent, error)
 }
+
+// Responder is an optional port for an InboundHandler whose provider shows the
+// answer to the request to the person who caused it, and waits only a moment
+// for it. All customers of such a provider arrive from its few addresses.
+type Responder interface {
+	// Respond encodes the answer. reply is nil when the request had no events.
+	Respond(body []byte, reply *InboundReply) (json []byte, err error)
+}
