@@ -128,8 +128,10 @@ test("from the first sign-up to a resolved incident", async ({
       .getByRole("button", { name: /CPU alta/ });
     await expect(incident).toBeVisible({ timeout: 55_000 });
     await expect(incident).toContainText("<img src=x");
+    // The person is on call too: the first level of the escalation, which can
+    // come at the same moment, is a second notification.
     await expect(
-      page.getByRole("button", { name: /Notificações 1 por ler/ }),
+      page.getByRole("button", { name: /Notificações [12] por ler/ }),
     ).toBeVisible();
   });
 
