@@ -96,7 +96,7 @@ export async function register(
 export async function signIn(page: Page, account: Account) {
   await page.getByLabel("Email").fill(account.email);
   await page.getByLabel("Palavra-passe").fill(account.password);
-  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   if (account.totpSecret) {
     await page.getByLabel(/Código de 6 dígitos/).fill(await nextCode(account));
     await page.getByRole("button", { name: "Confirmar MFA" }).click();
