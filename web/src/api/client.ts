@@ -1,8 +1,12 @@
+import type { components } from "./schema";
+
 // Cookie-only API client for Vigia (TASKS 2.8 security gate).
 // Session cookies are HttpOnly (never stored in Web Storage); state-changing
 // requests attach X-CSRF-Token. The API returns that token in the body of the
 // sign-in, MFA, refresh and reauth responses; it is kept in memory only, so a
-// page reload needs a new sign-in (hasCSRFToken).
+// reloaded page asks for another one (renewCSRFToken).
+
+type Schemas = components["schemas"];
 
 export interface APIErrorPayload {
   error?: {
@@ -118,10 +122,41 @@ export function hasCSRFToken(): boolean {
   return Boolean(csrfToken || readCSRFCookie());
 }
 
+const CSRF_PATH = "/api/v1/auth/csrf";
+
+let renewal: Promise<Schemas["CSRFTokenResponse"]> | null = null;
+
+// Each new token replaces the last one, so simultaneous callers share a request.
+export function renewCSRFToken(): Promise<Schemas["CSRFTokenResponse"]> {
+  renewal ??= send<Schemas["CSRFTokenResponse"]>(CSRF_PATH, {
+    method: "POST",
+  }).finally(() => {
+    renewal = null;
+  });
+  return renewal;
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  try {
+    return await send<T>(path, init);
+  } catch (err) {
+    // Another tab of this session took a new token. The API refuses before it
+    // does anything, so the request can be sent again, once.
+    if (
+      !(err instanceof APIError && err.code === "CSRF_INVALID") ||
+      !hasCSRFToken()
+    ) {
+      throw err;
+    }
+    await renewCSRFToken();
+    return send<T>(path, init);
+  }
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   if (!headers.has("Accept")) {

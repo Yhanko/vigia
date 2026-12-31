@@ -132,6 +132,27 @@ func (h *Handler) AuthLogout(w http.ResponseWriter, r *http.Request, _ api.AuthL
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// AuthCSRF handles POST /api/v1/auth/csrf (accepts full or mfa_pending session).
+// The page has no token yet, so the Origin header is what stops other sites.
+func (h *Handler) AuthCSRF(w http.ResponseWriter, r *http.Request) {
+	if !isAllowedOrigin(r.Header.Get("Origin"), h.allowedOrigins) {
+		httpserver.WriteError(w, r, http.StatusForbidden, "CSRF_INVALID", "Invalid or missing request origin.")
+		return
+	}
+	active, ok := ActiveSessionFromContext(r.Context())
+	if !ok {
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
+		return
+	}
+	token, err := h.svc.RenewCSRFToken(r.Context(), active)
+	if err != nil {
+		h.writeServiceError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, http.StatusOK, api.CSRFTokenResponse{CsrfToken: token, MfaRequired: active.MFAPending})
+}
+
 // AuthRefresh handles POST /api/v1/auth/refresh.
 func (h *Handler) AuthRefresh(w http.ResponseWriter, r *http.Request, _ api.AuthRefreshParams) {
 	active, ok := ActiveSessionFromContext(r.Context())

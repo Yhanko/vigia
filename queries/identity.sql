@@ -188,6 +188,12 @@ VALUES (
     $11
 );
 
+-- name: ReplaceSessionCSRFToken :execrows
+UPDATE sessions
+SET csrf_token_hash = sqlc.arg(csrf_token_hash)::bytea
+WHERE id = $1
+  AND revoked_at IS NULL;
+
 -- name: RevokeSession :execrows
 UPDATE sessions
 SET revoked_at = sqlc.arg(revoked_at)::timestamptz

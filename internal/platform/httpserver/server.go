@@ -40,6 +40,9 @@ type Options struct {
 	APIRateLimit func(http.Handler) http.Handler
 	// APIAuth optionally wraps the /api/v1 route group with session and CSRF middleware.
 	APIAuth func(http.Handler) http.Handler
+	// APIPrincipalRateLimit optionally wraps the /api/v1 route group AFTER APIAuth,
+	// so it can count by session (CTO #118).
+	APIPrincipalRateLimit func(http.Handler) http.Handler
 	// APIIdempotency optionally wraps the /api/v1 route group AFTER APIAuth to
 	// enforce principal-scoped Idempotency-Key semantics on creation POSTs (CTO #32).
 	APIIdempotency func(http.Handler) http.Handler
@@ -129,6 +132,9 @@ func NewHandler(opts Options) http.Handler {
 			}
 			if opts.APIAuth != nil {
 				v1.Use(opts.APIAuth)
+			}
+			if opts.APIPrincipalRateLimit != nil {
+				v1.Use(opts.APIPrincipalRateLimit)
 			}
 			if opts.APIIdempotency != nil {
 				v1.Use(opts.APIIdempotency)

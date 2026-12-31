@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,10 +25,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/Yhanko/vigia/internal/modules/identity/password"
+	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/tests/internal/platformtest"
 )
@@ -46,6 +49,7 @@ type App struct {
 	adminEnv []string
 	ctx      context.Context
 	requests atomic.Uint32
+	counters *redis.Client
 }
 
 // Start prepares the databases and the binary. No process runs yet.
@@ -96,6 +100,8 @@ func Start(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	a.Postgres, a.Redis = newLink(t, pgAddr), newLink(t, redisAddr)
+	a.counters = redis.NewClient(&redis.Options{Addr: redisAddr})
+	t.Cleanup(func() { _ = a.counters.Close() })
 
 	secrets := t.TempDir()
 	a.Secrets, a.Objects = secrets, t.TempDir()
@@ -233,9 +239,12 @@ func Status(url string) int {
 // Client is a browser signed in as one user.
 type Client struct {
 	UserID string
-	app    *App
-	http   *http.Client
-	csrf   string
+	// From is the address the requests come from. When it is empty, each comes
+	// from another one, and no request limit hides what a test wants to see.
+	From string
+	app  *App
+	http *http.Client
+	csrf string
 }
 
 // Anonymous returns a client without a session.
@@ -278,13 +287,13 @@ func (a *App) NewUser(t *testing.T, orgID, role string) *Client {
 		t.Fatal(err)
 	}
 	status, body := c.Do(t, "POST", "/auth/login", map[string]any{"email": email, "password": secret})
-	var session struct {
+	var signedIn struct {
 		CSRFToken string `json:"csrfToken"`
 	}
-	if err := json.Unmarshal(body, &session); err != nil || status != 200 || session.CSRFToken == "" {
+	if err := json.Unmarshal(body, &signedIn); err != nil || status != 200 || signedIn.CSRFToken == "" {
 		t.Fatalf("sign in: %d %s", status, body)
 	}
-	c.csrf = session.CSRFToken
+	c.csrf = signedIn.CSRFToken
 	return c
 }
 
@@ -293,6 +302,17 @@ func (c *Client) WithoutCSRF() *Client {
 	forged := *c
 	forged.csrf = ""
 	return &forged
+}
+
+func (a *App) forgetSessionLimits(t *testing.T) {
+	t.Helper()
+	keys, err := a.counters.Keys(a.ctx, "*api:session:*").Result()
+	if err == nil && len(keys) > 0 {
+		err = a.counters.Del(a.ctx, keys...).Err()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Do sends a request to a path below /api/v1. A nil body sends none.
@@ -311,10 +331,15 @@ func (c *Client) Do(t *testing.T, method, path string, body any) (int, []byte) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Origin", c.app.URL)
-	// Each request comes from another address, so the limit per address does not
-	// hide what a test wants to see.
-	n := c.app.requests.Add(1)
-	req.Header.Set("X-Forwarded-For", fmt.Sprintf("198.18.%d.%d", n>>8&0xff, n&0xff))
+	from := c.From
+	if from == "" {
+		n := c.app.requests.Add(1)
+		from = fmt.Sprintf("198.18.%d.%d", n>>8&0xff, n&0xff)
+		if n%100 == 0 {
+			c.app.forgetSessionLimits(t)
+		}
+	}
+	req.Header.Set("X-Forwarded-For", from)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -331,4 +356,17 @@ func (c *Client) Do(t *testing.T, method, path string, body any) (int, []byte) {
 		t.Fatalf("%s %s: %v", method, path, err)
 	}
 	return resp.StatusCode, raw
+}
+
+// UseCSRF replaces the token of the page, after the API returned another.
+func (c *Client) UseCSRF(token string) { c.csrf = token }
+
+// SetSessionCookie replaces the session by any value.
+func (c *Client) SetSessionCookie(t *testing.T, value string) {
+	t.Helper()
+	u, err := url.Parse(c.app.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.http.Jar.SetCookies(u, []*http.Cookie{{Name: session.CookieNameDev, Value: value, Path: "/"}})
 }

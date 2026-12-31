@@ -65,6 +65,7 @@ func (s e2eAPIServer) AuthLogin(w http.ResponseWriter, r *http.Request)    { s.i
 func (s e2eAPIServer) AuthLogout(w http.ResponseWriter, r *http.Request, p api.AuthLogoutParams) {
 	s.id.AuthLogout(w, r, p)
 }
+func (s e2eAPIServer) AuthCSRF(w http.ResponseWriter, r *http.Request) { s.id.AuthCSRF(w, r) }
 func (s e2eAPIServer) AuthRefresh(w http.ResponseWriter, r *http.Request, p api.AuthRefreshParams) {
 	s.id.AuthRefresh(w, r, p)
 }

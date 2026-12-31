@@ -341,6 +341,18 @@ func (m *memStore) RevokeSession(_ context.Context, sessionID string, revokedAt 
 	return nil
 }
 
+func (m *memStore) ReplaceSessionCSRFToken(_ context.Context, sessionID string, csrfTokenHash []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, exists := m.sessions[sessionID]
+	if _, revoked := m.revoked[sessionID]; revoked || !exists {
+		return identity.ErrSessionExpired
+	}
+	s.CSRFTokenHash = csrfTokenHash
+	m.sessions[sessionID] = s
+	return nil
+}
+
 func (m *memStore) RotateSession(_ context.Context, oldSessionID string, next identity.SessionRecord, revokedAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -478,6 +490,7 @@ func (s testAPIServer) AuthLogin(w http.ResponseWriter, r *http.Request) { s.h.A
 func (s testAPIServer) AuthLogout(w http.ResponseWriter, r *http.Request, p api.AuthLogoutParams) {
 	s.h.AuthLogout(w, r, p)
 }
+func (s testAPIServer) AuthCSRF(w http.ResponseWriter, r *http.Request) { s.h.AuthCSRF(w, r) }
 func (s testAPIServer) AuthRefresh(w http.ResponseWriter, r *http.Request, p api.AuthRefreshParams) {
 	s.h.AuthRefresh(w, r, p)
 }
@@ -1300,5 +1313,97 @@ func TestReauthPerSessionLockout_CTO35(t *testing.T) {
 	okRec := h.doJSON(http.MethodPost, "/api/v1/auth/reauth", `{"password":"`+pass+`"}`, h.origin, "203.0.113.60", ck2, sessResp2.CsrfToken)
 	if okRec.Code != http.StatusOK {
 		t.Fatalf("reauth success after 3 failures = %d (%s), want 200", okRec.Code, okRec.Body.String())
+	}
+}
+
+// TestRenewCSRFToken: a reloaded page gets another token for its session, and
+// nothing else about the session changes (CTO #119).
+func TestRenewCSRFToken(t *testing.T) {
+	h := newHarness(t, "production")
+	const pass, ip = "vG9!xQ2#mK7$pR4@zN", "198.51.100.2"
+	_ = h.doJSON(http.MethodPost, "/api/v1/auth/register",
+		`{"email":"rita@example.com","name":"Rita","password":"`+pass+`"}`, h.origin, "198.51.100.1", nil, "")
+	login := func() (*http.Cookie, string) {
+		t.Helper()
+		rec := h.doJSON(http.MethodPost, "/api/v1/auth/login", `{"email":"rita@example.com","password":"`+pass+`"}`, h.origin, ip, nil, "")
+		var res struct{ CSRFToken string }
+		if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || res.CSRFToken == "" || len(rec.Result().Cookies()) != 1 {
+			t.Fatalf("login = %d", rec.Code)
+		}
+		return rec.Result().Cookies()[0], res.CSRFToken
+	}
+	renew := func(origin string, ck *http.Cookie) *httptest.ResponseRecorder {
+		return h.doJSON(http.MethodPost, "/api/v1/auth/csrf", "", origin, ip, ck, "")
+	}
+	token := func(rec *httptest.ResponseRecorder, wantMFA bool) string {
+		t.Helper()
+		var res api.CSRFTokenResponse
+		if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || rec.Code != http.StatusOK || res.CsrfToken == "" || res.MfaRequired != wantMFA {
+			t.Fatalf("renew = (%d, %+v)", rec.Code, res)
+		}
+		return res.CsrfToken
+	}
+	only := func() identity.SessionRecord {
+		t.Helper()
+		for id, s := range h.store.sessions {
+			if _, revoked := h.store.revoked[id]; !revoked {
+				return s
+			}
+		}
+		t.Fatal("no live session")
+		return identity.SessionRecord{}
+	}
+
+	ck, first := login()
+	before := only()
+	h.clk.Advance(time.Hour)
+	for name, tc := range map[string]struct {
+		origin string
+		cookie *http.Cookie
+		status int
+	}{
+		"another site":   {"https://evil.example", ck, http.StatusForbidden},
+		"no origin":      {"", ck, http.StatusForbidden},
+		"opaque origin":  {"null", ck, http.StatusForbidden},
+		"no session":     {h.origin, nil, http.StatusUnauthorized},
+		"unknown cookie": {h.origin, &http.Cookie{Name: ck.Name, Value: "invented"}, http.StatusUnauthorized},
+	} {
+		if rec := renew(tc.origin, tc.cookie); rec.Code != tc.status || strings.Contains(rec.Body.String(), "csrfToken") {
+			t.Errorf("%s: (%d, %s), want %d", name, rec.Code, rec.Body.String(), tc.status)
+		}
+	}
+	if after := only(); !bytes.Equal(after.CSRFTokenHash, before.CSRFTokenHash) {
+		t.Fatal("a refused request changed the token")
+	}
+
+	rec := renew(h.origin, ck)
+	if len(rec.Result().Cookies()) != 0 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("headers = %v: no new cookie, and never cached", rec.Header())
+	}
+	second := token(rec, false)
+	after := only()
+	if after.ID != before.ID || !after.ExpiresAt.Equal(before.ExpiresAt) || !after.LastAuthAt.Equal(before.LastAuthAt) || !after.AbsoluteExpiresAt.Equal(before.AbsoluteExpiresAt) {
+		t.Errorf("the session changed: %+v, was %+v", after, before)
+	}
+	if rec := h.doJSON(http.MethodPost, "/api/v1/auth/logout", "", h.origin, ip, ck, first); rec.Code != http.StatusForbidden {
+		t.Errorf("the old token = %d, want 403", rec.Code)
+	}
+	if rec := h.doJSON(http.MethodPost, "/api/v1/auth/logout", "", h.origin, ip, ck, second); rec.Code != http.StatusNoContent {
+		t.Errorf("the new token = %d, want 204", rec.Code)
+	}
+	if rec := renew(h.origin, ck); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a signed-out session = %d, want 401", rec.Code)
+	}
+
+	u := h.store.users["rita@example.com"]
+	u.MFAEnabled = true
+	h.store.users[u.Email], h.store.usersID[u.ID] = u, u
+	pending, _ := login()
+	mfa := token(renew(h.origin, pending), true)
+	if rec := h.doJSON(http.MethodPost, "/api/v1/auth/refresh", "", h.origin, ip, pending, mfa); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a session waiting for MFA must open nothing else: %d", rec.Code)
+	}
+	if rec := h.doJSON(http.MethodPost, "/api/v1/auth/logout", "", h.origin, ip, pending, mfa); rec.Code != http.StatusNoContent {
+		t.Errorf("sign out while waiting for MFA = %d, want 204", rec.Code)
 	}
 }

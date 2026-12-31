@@ -118,8 +118,7 @@ test("from the first sign-up to a resolved incident", async ({
       owner.email,
       /\/organizations\/[\w-]+\/incidents\/[\w-]+/,
     );
-    await page.goto(incidentPath);
-    await signIn(page, owner);
+    await page.goto(incidentPath); // still signed in
     const incident = page.getByRole("article", { name: "Incidente" });
     await expect(incident).toContainText("CPU alta");
     await incident.getByRole("button", { name: "Reconhecer" }).click();
@@ -142,7 +141,6 @@ test("from the first sign-up to a resolved incident", async ({
     await signIn(stranger, account);
     await createOrganization(stranger, `Outra ${run}`);
     await stranger.goto(incidentPath);
-    await signIn(stranger, account);
     await expect(stranger.getByRole("alert").first()).toContainText(
       "não tens acesso",
     );

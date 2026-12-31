@@ -78,6 +78,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/csrf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Replace the CSRF token of the current session
+     * @description For a page that was reloaded and lost the token it kept in memory. The previous token stops working. The session, its cookie, its expiry and its last authentication do not change. Requires an allowed Origin, and no X-CSRF-Token. A session waiting for MFA receives a token that only completes MFA or signs out.
+     */
+    post: operations["authCSRF"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/refresh": {
     parameters: {
       query?: never;
@@ -2265,6 +2285,12 @@ export interface components {
       /** Format: date-time */
       expiresAt: string;
     };
+    CSRFTokenResponse: {
+      /** @description CSRF token to send in the X-CSRF-Token header on subsequent state-changing requests. */
+      csrfToken: string;
+      /** @description Whether the session still has to complete MFA. */
+      mfaRequired: boolean;
+    };
     VerifyEmailRequest: {
       token: string;
     };
@@ -4185,6 +4211,54 @@ export interface operations {
         };
       };
       /** @description Missing or invalid Origin or CSRF token (`CSRF_INVALID`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      /** @description Error response */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  authCSRF: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description New CSRF token */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CSRFTokenResponse"];
+        };
+      };
+      /** @description Missing, expired, or revoked session (`UNAUTHENTICATED`, `SESSION_EXPIRED`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing or invalid Origin (`CSRF_INVALID`) */
       403: {
         headers: {
           [name: string]: unknown;

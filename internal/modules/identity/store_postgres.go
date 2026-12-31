@@ -526,6 +526,22 @@ func (s *PostgresStore) RevokeSession(ctx context.Context, sessionID string, rev
 	return nil
 }
 
+// ReplaceSessionCSRFToken changes only the CSRF token of a live session.
+func (s *PostgresStore) ReplaceSessionCSRFToken(ctx context.Context, sessionID string, csrfTokenHash []byte) error {
+	id, err := toPGUUID(sessionID)
+	if err != nil {
+		return err
+	}
+	affected, err := s.q.ReplaceSessionCSRFToken(ctx, sqlcgen.ReplaceSessionCSRFTokenParams{ID: id, CsrfTokenHash: csrfTokenHash})
+	if err != nil {
+		return fmt.Errorf("replace csrf token: %w", err)
+	}
+	if affected == 0 {
+		return ErrSessionExpired
+	}
+	return nil
+}
+
 func (s *PostgresStore) RotateSession(ctx context.Context, oldSessionID string, next SessionRecord, revokedAt time.Time) error {
 	oldID, err := toPGUUID(oldSessionID)
 	if err != nil {

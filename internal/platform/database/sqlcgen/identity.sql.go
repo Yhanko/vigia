@@ -524,6 +524,26 @@ func (q *Queries) MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVe
 	return err
 }
 
+const replaceSessionCSRFToken = `-- name: ReplaceSessionCSRFToken :execrows
+UPDATE sessions
+SET csrf_token_hash = $2::bytea
+WHERE id = $1
+  AND revoked_at IS NULL
+`
+
+type ReplaceSessionCSRFTokenParams struct {
+	ID            pgtype.UUID `json:"id"`
+	CsrfTokenHash []byte      `json:"csrf_token_hash"`
+}
+
+func (q *Queries) ReplaceSessionCSRFToken(ctx context.Context, arg ReplaceSessionCSRFTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replaceSessionCSRFToken, arg.ID, arg.CsrfTokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeAllUserSessions = `-- name: RevokeAllUserSessions :execrows
 UPDATE sessions
 SET revoked_at = $2::timestamptz

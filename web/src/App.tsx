@@ -5,6 +5,7 @@ import {
   APIError,
   getErrorMessage,
   hasCSRFToken,
+  renewCSRFToken,
 } from "./api/client";
 import { AuthView } from "./components/AuthView";
 import { IssuesView } from "./components/IssuesView";
@@ -93,12 +94,28 @@ export function App() {
   const qc = useQueryClient();
   const timeZone = getUserTimeZone();
 
+  // A reloaded page has the session cookie, but lost its CSRF token.
+  const sessionQ = useQuery({
+    queryKey: ["session"],
+    queryFn: async () => {
+      const session = await renewCSRFToken();
+      if (session.mfaRequired) setMFAPending(true);
+      return session;
+    },
+    enabled: !ssoResult && !hasCSRFToken(),
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
   const orgsQ = useQuery({
     queryKey: ["organizations"],
     queryFn: () =>
       apiFetch<Schemas["OrganizationSummaryListResponse"]>(
         "/api/v1/organizations",
       ),
+    enabled: hasCSRFToken() && !mfaPending,
     retry: false,
   });
 
@@ -191,11 +208,35 @@ export function App() {
     );
   }
 
-  // A session without its CSRF token (after a page reload) could read but
-  // neither change anything nor sign out, so it needs a new sign-in.
+  if (sessionQ.isFetching && !hasCSRFToken()) {
+    return (
+      <main className="min-h-screen bg-slate-950 p-6">
+        <LoadingState message="A abrir a tua sessão…" />
+      </main>
+    );
+  }
+  // Only the API may say that there is no session: a network failure must not
+  // look like a sign-out.
   if (
-    (orgsQ.error instanceof APIError && orgsQ.error.status === 401) ||
-    (orgsQ.isSuccess && !hasCSRFToken())
+    sessionQ.isError &&
+    !hasCSRFToken() &&
+    !(sessionQ.error instanceof APIError && sessionQ.error.status === 401)
+  ) {
+    return (
+      <main className="min-h-screen bg-slate-950 p-6">
+        <ErrorState
+          message={getErrorMessage(
+            sessionQ.error,
+            "Não foi possível abrir a tua sessão.",
+          )}
+          onRetry={() => void sessionQ.refetch()}
+        />
+      </main>
+    );
+  }
+  if (
+    !hasCSRFToken() ||
+    (orgsQ.error instanceof APIError && orgsQ.error.status === 401)
   ) {
     return <AuthView onAuthenticated={authenticated} />;
   }

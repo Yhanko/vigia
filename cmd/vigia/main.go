@@ -228,22 +228,33 @@ func runAPI() error {
 
 	clk := clock.System{}
 	var (
-		limiter        *ratelimit.RedisLimiter
-		apiRateLimitMW func(http.Handler) http.Handler
+		limiter          *ratelimit.RedisLimiter
+		apiRateLimitMW   func(http.Handler) http.Handler
+		apiSessionRateMW func(http.Handler) http.Handler
 	)
 	if rdb != nil {
 		limiter, err = ratelimit.NewRedisLimiter(rdb, clk)
 		if err != nil {
 			return err
 		}
+		// Before authentication, a high limit per address protects the session
+		// lookup. After it, each session has its own count, and public routes
+		// have the same low limit per address (CTO #118).
 		apiRateLimitMW = ratelimit.Middleware(ratelimit.MiddlewareOptions{
 			Limiter:        limiter,
-			KeyPrefix:      "api",
-			Limit:          120,
+			KeyPrefix:      "api:address",
+			Limit:          1200,
 			Window:         time.Minute,
-			FailClosed:     false,
 			TrustedProxies: cfg.TrustedProxies,
 			Logger:         logger,
+		})
+		apiSessionRateMW = ratelimit.Middleware(ratelimit.MiddlewareOptions{
+			Limiter:   limiter,
+			KeyPrefix: "api",
+			Key:       identity.RateLimitKey(cfg.TrustedProxies),
+			Limit:     120,
+			Window:    time.Minute,
+			Logger:    logger,
 		})
 	}
 
@@ -779,21 +790,22 @@ func runAPI() error {
 	}
 
 	srv := httpserver.New(httpserver.Options{
-		Port:              cfg.Port,
-		Version:           version,
-		Commit:            commit,
-		Logger:            logger,
-		CORSOrigins:       cfg.CORSOrigins,
-		MaxBodyBytes:      cfg.APIMaxBodyBytes,
-		HSTS:              cfg.AppEnv == "production",
-		APIRateLimit:      apiRateLimitMW,
-		APIAuth:           apiAuthMW,
-		APIIdempotency:    apiIdempotencyMW,
-		APIServer:         composedAPI,
-		MountIngestion:    mountIngestion,
-		MountIntegrations: mountIntegrations,
-		MountV1:           mountV1,
-		Metrics:           obs.httpMiddleware(reg),
+		Port:                  cfg.Port,
+		Version:               version,
+		Commit:                commit,
+		Logger:                logger,
+		CORSOrigins:           cfg.CORSOrigins,
+		MaxBodyBytes:          cfg.APIMaxBodyBytes,
+		HSTS:                  cfg.AppEnv == "production",
+		APIRateLimit:          apiRateLimitMW,
+		APIPrincipalRateLimit: apiSessionRateMW,
+		APIAuth:               apiAuthMW,
+		APIIdempotency:        apiIdempotencyMW,
+		APIServer:             composedAPI,
+		MountIngestion:        mountIngestion,
+		MountIntegrations:     mountIntegrations,
+		MountV1:               mountV1,
+		Metrics:               obs.httpMiddleware(reg),
 	})
 	drain := &httpserver.Drain{}
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
@@ -906,6 +918,15 @@ func (s compositeAPIServer) AuthLogout(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	s.identity.AuthLogout(w, r, params)
+}
+
+func (s compositeAPIServer) AuthCSRF(w http.ResponseWriter, r *http.Request) {
+	if s.identity == nil {
+		w.Header().Set("Retry-After", "5")
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Authentication service unavailable.")
+		return
+	}
+	s.identity.AuthCSRF(w, r)
 }
 
 func (s compositeAPIServer) AuthRefresh(w http.ResponseWriter, r *http.Request, params api.AuthRefreshParams) {

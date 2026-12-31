@@ -128,6 +128,7 @@ type Store interface {
 	GetActiveSessionByTokenHash(ctx context.Context, tokenHash []byte, now time.Time) (ActiveSession, error)
 	GetPendingMFASessionByTokenHash(ctx context.Context, tokenHash []byte, now time.Time) (ActiveSession, error)
 	RevokeSession(ctx context.Context, sessionID string, revokedAt time.Time) error
+	ReplaceSessionCSRFToken(ctx context.Context, sessionID string, csrfTokenHash []byte) error
 	RotateSession(ctx context.Context, oldSessionID string, next SessionRecord, revokedAt time.Time) error
 	SetUserPendingMFASecret(ctx context.Context, userID string, encrypted []byte, now time.Time) error
 	ActivateMFA(ctx context.Context, userID, oldSessionID string, step int64, recoveryTokens []UserTokenRecord, next SessionRecord, now time.Time) error
@@ -668,6 +669,21 @@ func (s *Service) Logout(ctx context.Context, active ActiveSession, meta Request
 	}
 	s.recordAudit(ctx, "user", active.UserID, "auth.logout", "session", active.ID, "success", meta, nil)
 	return nil
+}
+
+// RenewCSRFToken gives a page that lost its CSRF token, because it was reloaded,
+// another one. The session itself, its expiry and its last sign-in stay as they
+// are. A session still waiting for MFA gets a token that only MFA and sign-out
+// accept, because the session itself is accepted nowhere else.
+func (s *Service) RenewCSRFToken(ctx context.Context, active ActiveSession) (string, error) {
+	token, hash, err := s.sessions.NewCSRFToken()
+	if err != nil {
+		return "", fmt.Errorf("renew csrf token: %w", err)
+	}
+	if err := s.store.ReplaceSessionCSRFToken(ctx, active.ID, hash); err != nil {
+		return "", fmt.Errorf("renew csrf token: %w", err)
+	}
+	return token, nil
 }
 
 // Refresh rotates the session token and CSRF token, extending the sliding 7-day

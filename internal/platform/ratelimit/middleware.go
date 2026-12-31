@@ -15,8 +15,10 @@ const failClosedRetryAfterSeconds = "5"
 
 // MiddlewareOptions configures the HTTP rate-limiting middleware.
 type MiddlewareOptions struct {
-	Limiter        Limiter
-	KeyPrefix      string
+	Limiter   Limiter
+	KeyPrefix string
+	// Key names who is counted. Without it, the client address is.
+	Key            func(*http.Request) string
 	Limit          int
 	Window         time.Duration
 	FailClosed     bool
@@ -24,7 +26,7 @@ type MiddlewareOptions struct {
 	Logger         *slog.Logger
 }
 
-// Middleware enforces a per-IP sliding-window rate limit, emitting standard
+// Middleware enforces a sliding-window rate limit, per IP unless Key says otherwise, emitting standard
 // RateLimit-* and Retry-After headers and the API error envelope on 429.
 // When Redis is unavailable: FailClosed=true returns 503 + Retry-After (auth
 // routes); FailClosed=false logs a warning and allows the request (status).
@@ -41,7 +43,13 @@ func Middleware(opts MiddlewareOptions) func(http.Handler) http.Handler {
 				return
 			}
 
-			key := opts.KeyPrefix + ":" + httpserver.ClientIP(r, opts.TrustedProxies)
+			var who string
+			if opts.Key != nil {
+				who = opts.Key(r)
+			} else {
+				who = httpserver.ClientIP(r, opts.TrustedProxies)
+			}
+			key := opts.KeyPrefix + ":" + who
 			res, err := opts.Limiter.Allow(r.Context(), key, opts.Limit, opts.Window)
 			if err != nil {
 				if opts.FailClosed {

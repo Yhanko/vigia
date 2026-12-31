@@ -1109,6 +1109,15 @@ type AuthUser struct {
 	Name       string              `json:"name"`
 }
 
+// CSRFTokenResponse defines model for CSRFTokenResponse.
+type CSRFTokenResponse struct {
+	// CsrfToken CSRF token to send in the X-CSRF-Token header on subsequent state-changing requests.
+	CsrfToken string `json:"csrfToken"`
+
+	// MfaRequired Whether the session still has to complete MFA.
+	MfaRequired bool `json:"mfaRequired"`
+}
+
 // ConfirmSlugRequest defines model for ConfirmSlugRequest.
 type ConfirmSlugRequest struct {
 	ConfirmSlug string `json:"confirmSlug"`
@@ -2934,6 +2943,9 @@ type TransferOrganizationOwnershipJSONRequestBody = TransferOwnershipRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// AuthCSRF Replace the CSRF token of the current session
+	// (POST /auth/csrf)
+	AuthCSRF(w http.ResponseWriter, r *http.Request)
 	// AuthLogin Authenticate with email and password
 	// (POST /auth/login)
 	AuthLogin(w http.ResponseWriter, r *http.Request)
@@ -3214,6 +3226,12 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// AuthCSRF Replace the CSRF token of the current session
+// (POST /auth/csrf)
+func (_ Unimplemented) AuthCSRF(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // AuthLogin Authenticate with email and password
 // (POST /auth/login)
@@ -3775,6 +3793,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// AuthCSRF operation middleware
+func (siw *ServerInterfaceWrapper) AuthCSRF(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AuthCSRF(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // AuthLogin operation middleware
 func (siw *ServerInterfaceWrapper) AuthLogin(w http.ResponseWriter, r *http.Request) {
@@ -8903,6 +8935,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/logout", wrapper.AuthLogout)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/csrf", wrapper.AuthCSRF)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/refresh", wrapper.AuthRefresh)

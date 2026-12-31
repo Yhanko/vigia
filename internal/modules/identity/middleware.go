@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +26,18 @@ func ActiveSessionFromContext(ctx context.Context) (ActiveSession, bool) {
 // WithActiveSession returns a child context carrying active.
 func WithActiveSession(ctx context.Context, active ActiveSession) context.Context {
 	return context.WithValue(ctx, ctxKeyActiveSession{}, active)
+}
+
+// RateLimitKey names who a request is counted for: the authenticated session, or
+// the client address when there is none. Refreshing or confirming a session
+// changes its ID but not its absolute expiry, so it keeps its count.
+func RateLimitKey(trustedProxies []netip.Prefix) func(*http.Request) string {
+	return func(r *http.Request) string {
+		if s, ok := ActiveSessionFromContext(r.Context()); ok {
+			return "session:" + s.UserID + ":" + strconv.FormatInt(s.AbsoluteExpiresAt.UnixMicro(), 36)
+		}
+		return "ip:" + httpserver.ClientIP(r, trustedProxies)
+	}
 }
 
 // SessionMiddleware authenticates cookie-based requests, rejecting missing
@@ -47,6 +61,7 @@ func SessionMiddleware(svc *Service, sessions *session.Codec) func(http.Handler)
 //     /auth/password/forgot, /auth/password/reset) pass straight through.
 //   - /auth/logout and /auth/mfa/verify accept either a full or mfa_pending session
 //     followed by CSRFMiddleware.
+//   - /auth/csrf accepts the same sessions without a CSRF token, which it returns.
 //   - All other /api/v1/* routes require a full session (SessionMiddleware)
 //     followed by CSRFMiddleware.
 func SessionAndCSRFMiddleware(svc *Service, sessions *session.Codec, allowedOrigins []string) func(http.Handler) http.Handler {
@@ -78,6 +93,8 @@ func SessionAndCSRFMiddleware(svc *Service, sessions *session.Codec, allowedOrig
 			case "/api/v1/auth/logout",
 				"/api/v1/auth/mfa/verify":
 				anyChain.ServeHTTP(w, r)
+			case "/api/v1/auth/csrf": // checks the Origin; the token is what it gives
+				anyAuth(next).ServeHTTP(w, r)
 			default:
 				fullChain.ServeHTTP(w, r)
 			}

@@ -196,15 +196,105 @@ describe("CSRF token from the API (ADR-005 §3.1)", () => {
     spy.mockRestore();
   });
 
-  it("asks for a new sign-in when the session has no token", async () => {
-    const spy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async () => json({ items: [] }));
+  const refused = (status: number, code: string) =>
+    new Response(JSON.stringify({ error: { code } }), { status });
+  const open = () =>
     render(
       <QueryClientProvider client={new QueryClient()}>
         <App />
       </QueryClientProvider>,
     );
+
+  it("keeps the session of a reloaded page", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url) =>
+        String(url).endsWith("/auth/csrf")
+          ? json({ csrfToken: "renewed", mfaRequired: false })
+          : String(url).endsWith("/logout")
+            ? new Response(null, { status: 204 })
+            : json({ items: [] }),
+      );
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    await screen.findByLabelText(/email/i);
+    const calls = spy.mock.calls.filter(([url]) =>
+      String(url).includes("/auth/"),
+    );
+    expect(calls.map(([url]) => url)).toEqual([
+      "/api/v1/auth/csrf",
+      "/api/v1/auth/logout",
+    ]);
+    expect(sent(calls[1])).toBe("renewed");
+    spy.mockRestore();
+  });
+
+  it("returns to the MFA step of a reloaded page", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () =>
+        json({ csrfToken: "pending", mfaRequired: true }),
+      );
+    open();
+    await screen.findByRole("button", { name: "Confirmar MFA" });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockResolvedValue(new Response(null, { status: 204 }));
+    await apiFetch("/api/v1/auth/logout", { method: "POST" });
+    spy.mockRestore();
+  });
+
+  it("does not take a failure for a sign-out", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => refused(503, "SERVICE_UNAVAILABLE"));
+    open();
+    const retry = await screen.findByRole("button", {
+      name: "Tentar novamente",
+    });
+    expect(screen.queryByLabelText(/email/i)).toBeNull();
+    spy.mockImplementation(async () => refused(401, "SESSION_EXPIRED"));
+    fireEvent.click(retry);
+    await screen.findByLabelText(/email/i);
+    spy.mockRestore();
+  });
+
+  it("sends a request again, once, when another tab took a new token", async () => {
+    let valid = "mine";
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, init) => {
+        if (String(url).endsWith("/login")) return json({ csrfToken: "mine" });
+        if (String(url).endsWith("/auth/csrf"))
+          return json({ csrfToken: "newer" });
+        if (String(url).endsWith("/logout"))
+          return new Response(null, { status: 204 });
+        return sent([url, init]) === valid
+          ? json({ id: "1" })
+          : refused(403, "CSRF_INVALID");
+      });
+    await apiFetch("/api/v1/auth/login", { method: "POST" });
+    valid = "newer";
+    spy.mockClear();
+    await Promise.all([
+      apiFetch("/api/v1/a", { method: "POST" }),
+      apiFetch("/api/v1/b", { method: "POST" }),
+    ]);
+    expect(spy).toHaveBeenCalledTimes(5); // both refused, one new token, both sent
+    valid = "never";
+    spy.mockClear();
+    await expect(
+      apiFetch("/api/v1/a", { method: "POST" }),
+    ).rejects.toMatchObject({ code: "CSRF_INVALID" });
+    expect(spy).toHaveBeenCalledTimes(3);
+    await apiFetch("/api/v1/auth/logout", { method: "POST" });
+    spy.mockRestore();
+  });
+
+  it("asks for a sign-in when there is no session", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => refused(401, "UNAUTHENTICATED"));
+    open();
     fireEvent.change(await screen.findByLabelText(/email/i), {
       target: { value: "a@example.test" },
     });

@@ -177,6 +177,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /auth/csrf:
+    post:
+      operationId: authCSRF
+      summary: Replace the CSRF token of the current session
+      description: >
+        For a page that was reloaded and lost the token it kept in memory. The
+        previous token stops working. The session, its cookie, its expiry and its
+        last authentication do not change. Requires an allowed Origin, and no
+        X-CSRF-Token. A session waiting for MFA receives a token that only
+        completes MFA or signs out.
+      security:
+        - sessionCookie: []
+      tags:
+        - auth
+      responses:
+        "200":
+          description: New CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CSRFTokenResponse"
+        "401":
+          description: Missing, expired, or revoked session (`UNAUTHENTICATED`, `SESSION_EXPIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Origin (`CSRF_INVALID`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /auth/refresh:
     post:
       operationId: authRefresh
@@ -6038,6 +6080,19 @@ components:
         expiresAt:
           type: string
           format: date-time
+
+    CSRFTokenResponse:
+      type: object
+      required:
+        - csrfToken
+        - mfaRequired
+      properties:
+        csrfToken:
+          type: string
+          description: CSRF token to send in the X-CSRF-Token header on subsequent state-changing requests.
+        mfaRequired:
+          type: boolean
+          description: Whether the session still has to complete MFA.
 
     VerifyEmailRequest:
       type: object
