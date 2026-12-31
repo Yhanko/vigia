@@ -489,7 +489,8 @@
   - **Fechado (Dev B):** `24f6243`. Testes: `TestRoutesAreDocumented`, `TestErrorCodesAreInTheCatalog` e `TestSchemasMatchTheCode` em `tests/contract/openapi`; `TestTruncationKeepsCharactersWhole` e `TestTitleAndCulpritKeepCharactersWhole`. As rotas de SSO ficam para #100.
 - [x] **114. Tempo real (SSE):** a revalidação não verifica a expiração absoluta da sessão, `mfa_pending`, a organização activa nem o projecto da credencial. Uma credencial de projecto recebe também eventos sem projecto.
   - **Fechado (Dev B):** `0af7b58`. Testes: `TestRevalidation` e `TestCredentialOnlyGetsEventsOfItsProject`.
-- [ ] **115. Falta a interface:** não há ecrãs para métricas, regras de métricas, incidentes, silêncios, manutenção, collectors e novos canais. O código de Web Push existe, mas nenhum ecrã o usa. Incluir testes E2E dos fluxos críticos.
+- [x] **115. Falta a interface:** não há ecrãs para métricas, regras de métricas, incidentes, silêncios, manutenção, collectors e novos canais. O código de Web Push existe, mas nenhum ecrã o usa. Incluir testes E2E dos fluxos críticos.
+  - **Fechado (Dev B):** `011085b`, `67b50ba`, `b6c7db9`: ecrãs de métricas, incidentes, silêncios, coletores, integrações e conta; testes em `web/src/__tests__/incidents-metrics.test.tsx`, `account.test.tsx` e, em browser real, `web/e2e/critical-flows.spec.ts`
 - [x] **116. Ligar os monitores aos incidentes:** `monitorIncidents` está a `nil` em `cmd/vigia/monitors.go`. Ligar ao serviço de incidentes e às janelas de manutenção, e notificar a abertura e a recuperação.
   - **Fechado (Dev B):** `e59dd9c`. Teste: `TestMonitorOpensIncidents` em `cmd/vigia/monitors_integration_test.go`, com o serviço de incidentes real.
 - [ ] **117. Código em duplicado (CTO):** há dois agentes e dois pares de adaptadores Slack/Teams. Na junção ficam os da `phase-10`.

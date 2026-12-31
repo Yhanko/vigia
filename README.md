@@ -1468,43 +1468,45 @@ Uma feature só está concluída quando:
 
 ## 22. Checklist de produção
 
+`[x]` feito e testado no repositório; `[~]` falta a parte indicada. A aprovação é do CTO e do CEO.
+
 **Segurança**
-- [ ] MFA para contas privilegiadas
-- [ ] RBAC imposto no backend
-- [ ] Testes cross-tenant verdes
-- [ ] API keys com hash e revogáveis
-- [ ] Secret manager em uso
-- [ ] TLS em todo o lado
-- [ ] Defesas SSRF testadas
-- [ ] Rate limit e quotas activos
-- [ ] Redacção testada
-- [ ] CSP e security headers
-- [ ] Scan de dependências e imagens
-- [ ] Audit logs activos
-- [ ] Backups encriptados e com acesso restrito
+- [x] MFA para contas privilegiadas
+- [x] RBAC imposto no backend
+- [x] Testes cross-tenant verdes
+- [x] API keys com hash e revogáveis
+- [~] Secret manager em uso *(segredos em ficheiros Docker; falta confirmar no VPS)*
+- [~] TLS em todo o lado *(Caddy testado localmente; falta confirmar no VPS)*
+- [x] Defesas SSRF testadas
+- [x] Rate limit e quotas activos
+- [x] Redacção testada
+- [x] CSP e security headers
+- [~] Scan de dependências e imagens *(as do Vigia em cada execução do CI; faltam as de terceiros)*
+- [x] Audit logs activos
+- [~] Backups encriptados e com acesso restrito *(cifra e restore testados; falta confirmar no VPS)*
 
 **Fiabilidade**
-- [ ] Health/readiness/liveness
-- [ ] Retry/backoff, DLQ, idempotência, outbox
-- [ ] Backpressure
-- [ ] Resource limits e graceful shutdown
-- [ ] Restore de backup testado
-- [ ] Rollback ensaiado
-- [ ] Runbooks escritos
+- [x] Health/readiness/liveness
+- [x] Retry/backoff, DLQ, idempotência, outbox
+- [x] Backpressure
+- [x] Resource limits e graceful shutdown
+- [~] Restore de backup testado *(em containers; falta no VPS)*
+- [~] Rollback ensaiado *(em containers; falta no VPS)*
+- [x] Runbooks escritos
 
 **Qualidade**
-- [ ] Unit, integração, contrato, E2E
-- [ ] Performance e resiliência
-- [ ] Testes de migration e segurança
+- [x] Unit, integração, contrato, E2E
+- [~] Performance e resiliência *(medidas localmente; faltam o VPS e o failover)*
+- [x] Testes de migration e segurança
 
 **Operação**
-- [ ] Dashboards e alertas internos
-- [ ] Canal de alerta externo independente
-- [ ] SLOs definidos
-- [ ] Logs estruturados
-- [ ] Processo de incidentes
-- [ ] Baseline de capacidade
-- [ ] Retenção e controlo de custos/uso
+- [~] Dashboards e alertas internos *(no repositório; falta correr no VPS)*
+- [~] Canal de alerta externo independente *(runbook escrito; falta activar)*
+- [x] SLOs definidos
+- [x] Logs estruturados
+- [x] Processo de incidentes
+- [~] Baseline de capacidade *(local; falta no VPS)*
+- [x] Retenção e controlo de custos/uso
 
 ---
 

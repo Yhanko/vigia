@@ -202,7 +202,7 @@
 - [x] ADR-003: TimescaleDB vs ClickHouse para telemetria (**incl. revisão da Timescale License**, §5.3) e onde vivem os `issue_events` — *antes da Fase 2; aceite (2026-11-27): TimescaleDB no PostgreSQL existente, `issue_events` em hypertable com RLS*
 - [x] ADR-004: Asynq vs River vs RabbitMQ/NATS; semântica de entrega (at-least-once + dedup) — *antes da Fase 2; aceite (2026-11-27): River (PostgreSQL), jobs na mesma transacção como outbox*
 - [x] ADR-005: Autenticação (sessões, cookies, CSRF) e formato/hash das API keys, **incluindo o tipo "DSN key" pública** (2.1) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
-- [ ] ADR-006: Ingestão OpenTelemetry — *antes da Fase 9*
+- [x] ADR-006: Ingestão OpenTelemetry — *antes da Fase 9; aceite, `docs/adr/006-opentelemetry-ingestion.md`*
 - [x] ADR-007: Modelo de métricas e cardinalidade — *antes da Fase 3; reescrito (CTO #86) e aprovado pelo CTO em 2026-12-29, `docs/adr/007-metrics-model-and-cardinality.md`*
 - [x] ADR-008: Isolamento de tenant (aplicação + RLS) — *antes da 1.2; aceite (2026-11-26) e fundido na `main`*
 - [x] ADR-009: Retenção e quotas (eventos de erro/dia, mensagens WhatsApp/mês) — *antes da Fase 2; aceite (2026-11-27)*
@@ -594,16 +594,16 @@
 ## Fase 7 — Uptime Checks e Dashboards
 
 - [x] Migrations: `monitors`, `monitor_check_results` (retenção própria) (§8.2)
-- [~] `monitors`: HTTP/HTTPS (`GET`/`HEAD`) via cliente `ssrf`, `expectedStatuses`/`expectedContent`, retries, N falhas / M sucessos, uptime com timezone e exclusão de manutenção (§7.3) *(tudo feito e testado; as janelas de manutenção reais chegam com a Fase 4, até lá nenhum check é excluído)*
-- [~] Monitor em falha gera incidente e notificação (§7.6) *(interface e testes com um duplo prontos; falta ligar ao módulo de incidentes da Fase 4)*
+- [x] `monitors`: HTTP/HTTPS (`GET`/`HEAD`) via cliente `ssrf`, `expectedStatuses`/`expectedContent`, retries, N falhas / M sucessos, uptime com timezone e exclusão de manutenção (§7.3) *(as janelas de manutenção da Fase 4 já contam)*
+- [x] Monitor em falha gera incidente e notificação (§7.6) *(`TestMonitorOpensIncidents`, CTO #116)*
 - [x] Limitação de região única de probe documentada (§7.3)
 - [x] Endpoints `/projects/:id/monitors`, `GET|PATCH|DELETE /monitors/:id`, `/test`, `/results` (§9.2)
 - [x] Persistência de dashboards/widgets (tabela `dashboards` com config JSONB versionada; actualizar §8.2)
-- [~] UI: overview (§18.2), vista de projecto (§18.3), os 8 dashboards da §7.4 com `uPlot`/`ApexCharts`, monitors, alert rules de métricas, incidents (timeline, ack/resolve), silences *(feito: resumo, monitores e dashboards com painéis de erros e disponibilidade; o resto depende das APIs das Fases 3 e 4)*
-- [ ] E2E de UI (Playwright) para os fluxos críticos
+- [x] UI: overview (§18.2), vista de projecto (§18.3), os 8 dashboards da §7.4, monitors, alert rules de métricas, incidents (timeline, ack/resolve), silences *(gráficos em SVG próprio com tabela alternativa, sem `uPlot`/`ApexCharts`; também coletores, integrações, caixa de entrada e conta; CTO #115)*
+- [x] E2E de UI (Playwright) para os fluxos críticos *(`web/e2e/critical-flows.spec.ts`: do registo ao incidente resolvido; job `e2e` no CI)*
 - **🔒 Blindagem de Segurança (Fase 7):**
   - [x] Uptime checks obrigatoriamente pelo cliente `ssrf`
-  - [ ] Sanitização de Markdown de alertas (DOMPurify/allowlist)
+  - [x] Sanitização de Markdown de alertas (DOMPurify/allowlist) *(não há Markdown: alertas e notas são texto simples, escapado pelo React, e `react/no-danger` está proibido no lint; o E2E tenta injectar HTML)*
 
 ---
 
@@ -613,34 +613,34 @@
 
 - [~] OpenTelemetry Go SDK + `GET /metrics` com todas as métricas da §14.1; dogfooding (erros do Vigia enviados para o próprio Vigia via SDK Sentry Go) (§14.3) *(métricas, traces e envio de erros feitos e testados; falta criar o projecto que recebe os erros do próprio Vigia em staging)*
 - [~] Dashboard de SLOs e alertas internos (§14.4) *(stack de monitorização e regras no repositório; falta correr no VPS e receber um alerta real)*
-- [ ] Rolling/canary, feature flags para mudanças de risco (§16.2)
+- [~] Rolling/canary, feature flags para mudanças de risco (§16.2) *(`FEATURES_DISABLED` feito e testado; canary precisa de uma segunda instância no VPS)*
 - [~] PgBouncer e limites de pool por processo; réplicas de leitura se necessário (§13.7, §13.9) *(limites por processo e PgBouncer opcional para a `api`; réplicas de leitura não são necessárias com as medições actuais)*
-- [ ] Separação de processos conforme medições (ingestion → worker → evaluator → dispatcher) (§4.4)
+- [x] Separação de processos conforme medições (ingestion → worker → evaluator → dispatcher) (§4.4) *(separados, excepto `ingestion`: `docs/architecture/slos-capacity.md` §2.3 diz porquê e quando o fazer)*
 - [~] Restantes runbooks da §14.5 + processo de resposta a incidentes e template de postmortem (§14.6) *(runbooks escritos; falta ensaiá-los em staging)*
 - [~] Workflows completos de export e delete, retenção por plano, retenção de audit logs separada (§17.2) *(exportação, apagamento e purga feitos e testados; prazos legais por confirmar com o parecer jurídico)*
-- [~] Resiliência/chaos: worker morto, Redis/Postgres fora, failover, poison messages, backlog, relógio dessincronizado, rate limit de fornecedores (§15.3) *(worker morto, liderança do River e jobs presos testados; falta o failover e a queda de Redis/Postgres em staging)*
+- [~] Resiliência/chaos: worker morto, Redis/Postgres fora, failover, poison messages, backlog, relógio dessincronizado, rate limit de fornecedores (§15.3) *(queda e regresso de Redis, PostgreSQL e worker com tráfego, sem perdas nem duplicados: `tests/resilience/outage_integration_test.go`; faltam o failover e a repetição em staging)*
 - [~] Performance e baseline de capacidade com `pprof`/benchmarks (§13, §15.4) *(baseline em `docs/architecture/slos-capacity.md` §2.2; falta repetir no VPS)*
-- [ ] Revisão integral do isolamento de tenants (§20.1)
-- [~] Quotas por plano aplicadas a todos os recursos da §17.1 (monitores, regras, projectos, membros, destinos, collectors, concorrência de queries…) *(regras de alerta, destinos, membros, projectos e monitores; os recursos das Fases 3 a 6 entram com essas fases)*
-- [ ] Requisitos legais documentados e revistos (lei angolana de protecção de dados, residência de dados) (§17.3)
+- [x] Revisão integral do isolamento de tenants (§20.1) *(catálogo da BD em `tests/security/tenant_isolation_integration_test.go`; `api_walk_integration_test.go` chama cada operação do OpenAPI como outra organização, viewer, anónimo e página forjada; fora as rotas de SSO, CTO #100)*
+- [x] Quotas por plano aplicadas a todos os recursos da §17.1 (monitores, regras, projectos, membros, destinos, collectors, concorrência de queries…) *(CTO #107, #111, #115)*
+- [~] Requisitos legais documentados e revistos (lei angolana de protecção de dados, residência de dados) (§17.3) *(`docs/security/requisitos-legais.md`; falta a revisão do jurista)*
 - **🔒 Blindagem de Segurança (Fase 8 — Auditoria Final):**
-  - [ ] DAST/pentest em staging (OWASP API Top 10: BOLA, BOPLA, BFLA, SSRF, rate limiting, misconfiguration)
-  - [ ] TLS 1.2+ verificado em todos os pontos de entrada; rotação de segredos ensaiada (pepper, KEK, tokens de fornecedores); backups encriptados com acesso restrito
-  - [ ] Scan de imagens (Trivy/Docker Scout), SBOM, `govulncheck`, `gosec` e secret scanning verdes
-  - [ ] Checklist de Produção (§22) aprovado e **riscos residuais aceites por escrito** 👔🧭
+  - [~] DAST/pentest em staging (OWASP API Top 10: BOLA, BOPLA, BFLA, SSRF, rate limiting, misconfiguration) *(BOLA/BFLA/CSRF automatizados no percurso da API e scan local com o ZAP (baseline e API) sem falhas, depois de corrigir a versão do nginx; falta staging)*
+  - [~] TLS 1.2+ verificado em todos os pontos de entrada; rotação de segredos ensaiada (pepper, KEK, tokens de fornecedores); backups encriptados com acesso restrito *(rotação de KEK, pepper e sessão ensaiada em `tests/resilience/rotation_integration_test.go`, com o novo `vigia db rewrap-keys`; faltam TLS e tokens de fornecedores no VPS)*
+  - [~] Scan de imagens (Trivy/Docker Scout), SBOM, `govulncheck`, `gosec` e secret scanning verdes *(verdes nas três imagens do Vigia, no código e em `web/`; as imagens de terceiros não são analisadas no CI: Caddy, Redis e TimescaleDB ainda têm falhas HIGH por corrigir na origem)*
+  - [~] Checklist de Produção (§22) aprovado e **riscos residuais aceites por escrito** 👔🧭 *(estado de cada ponto no README §22; faltam os que dependem do VPS e as assinaturas)*
 
 ---
 
 ## Fase 9 — Logs Estruturados e Traces (Pós-V1)
 
 - [x] ADR-006 e ADR-022 aprovados
-- [ ] Hypertable `logs` + `POST /api/v1/ingest/logs` com pesquisa limitada por tempo e resultado (§7.9, §8.3)
-- [ ] Ingestão OpenTelemetry (`POST /api/v1/ingest/otel` / OTLP-HTTP) (§7.9, §9.2)
-- [ ] Aceitar `transaction`/`span` dos SDKs Sentry (hoje descartados na 2.2) e logs Sentry, se fizer sentido de produto
-- [ ] Traces/spans, sampling, service map e correlação logs ↔ erros ↔ métricas (§7.9)
+- [x] Hypertable `logs` + `POST /api/v1/ingest/logs` com pesquisa limitada por tempo e resultado (§7.9, §8.3) *(`TestTelemetry`; falta a medição com 5 milhões de linhas do ADR-022 §6)*
+- [x] Ingestão OpenTelemetry (OTLP/HTTP em `/api/v1/ingest/otel/v1/{logs,traces}`) (§7.9, §9.2)
+- [x] Aceitar `transaction`/`span` dos SDKs Sentry e logs Sentry, se fizer sentido de produto *(decidido que não por agora: ADR-006)*
+- [x] Traces/spans, sampling, service map e correlação logs ↔ erros ↔ métricas (§7.9)
 - [ ] Escalation policies e on-call (§3.2)
 - **🔒 Blindagem de Segurança (Fase 9):**
-  - [ ] Redacção obrigatória em payloads OTLP/logs + limites por query + exports auditados
+  - [x] Redacção obrigatória em payloads OTLP/logs + limites por query + exports auditados
 
 ---
 
