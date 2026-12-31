@@ -503,7 +503,11 @@
 
 Decisões pedidas pelo Dev B:
 
-- [ ] **118. Limite de pedidos por sessão (Dev B):** com sessão válida, contar por sessão, e não por IP. A sessão é autenticada antes de escolher a chave: um cookie qualquer nunca dá uma contagem nova. Antes da autenticação fica um limite por IP mais alto.
-- [ ] **119. Token CSRF depois de recarregar a página (Dev B):** um `POST` que devolve um token novo à sessão activa, com verificação de `Origin` e sem prolongar a sessão. Uma sessão `mfa_pending` recebe só um token para concluir o MFA.
-- [ ] **120. Rotação do `API_KEY_PEPPER` (Dev B):** aceitar o valor anterior durante a transição e regravar a credencial com o novo no primeiro uso. Runbook e ensaio como os das outras chaves.
-- [ ] **121. Scan semanal das imagens de terceiros (Dev B):** com Trivy, sem bloquear o CI.
+- [x] **118. Limite de pedidos por sessão (Dev B):** com sessão válida, contar por sessão, e não por IP. A sessão é autenticada antes de escolher a chave: um cookie qualquer nunca dá uma contagem nova. Antes da autenticação fica um limite por IP mais alto.
+  - **Fechado (Dev B):** `acf0673`. Teste: `tests/security/api_rate_limit_integration_test.go`. Antes da autenticação, 1 200 pedidos por minuto e por IP; depois, 120 por sessão. As rotas públicas mantêm 120 por IP. A contagem segue a sessão quando é renovada.
+- [x] **119. Token CSRF depois de recarregar a página (Dev B):** um `POST` que devolve um token novo à sessão activa, com verificação de `Origin` e sem prolongar a sessão. Uma sessão `mfa_pending` recebe só um token para concluir o MFA.
+  - **Fechado (Dev B):** `acf0673`. Testes: `TestRenewCSRFToken` em `internal/modules/identity/identity_test.go`, `web/src/__tests__/security.test.tsx` e o percurso Playwright. É `POST /auth/csrf`.
+- [x] **120. Rotação do `API_KEY_PEPPER` (Dev B):** aceitar o valor anterior durante a transição e regravar a credencial com o novo no primeiro uso. Runbook e ensaio como os das outras chaves.
+  - **Fechado (Dev B):** `074b926`. Teste: `tests/resilience/rotation_integration_test.go`, caso `API key pepper`. A segunda linha de `API_KEY_PEPPER_FILE` continua aceite; `vigia db rewrap-keys` refaz o índice dos endereços.
+- [x] **121. Scan semanal das imagens de terceiros (Dev B):** com Trivy, sem bloquear o CI.
+  - **Fechado (Dev B):** `19e2f3a`. Teste: `tests/deploy/image_scan_test.go`. É `.github/workflows/image-scan.yml`, às segundas-feiras. Fica vermelho, e o GitHub avisa por email, até a imagem ser actualizada ou a falha ser aceite em `.trivyignore`.
