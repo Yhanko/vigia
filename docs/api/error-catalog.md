@@ -48,7 +48,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 |---|---|---|
 | `FORBIDDEN` | `403` | Utilizador autenticado na organização mas sem permissão RBAC para a acção |
 | `INSUFFICIENT_SCOPE` | `403` | Credencial `vg_ing_`, `vg_cli_` ou `dsn` usada fora do seu âmbito permitido |
-| `CSRF_INVALID` | `403` | `Origin` ou `X-CSRF-Token` em falta ou inválido em pedido mutável por cookie |
+| `CSRF_INVALID` | `403` | `Origin` ou `X-CSRF-Token` em falta ou inválido em pedido mutável por cookie. Depois de recarregar a página, `POST /auth/csrf` devolve um token novo à sessão activa (só exige o `Origin`) |
 | `MFA_SETUP_REQUIRED` | `403` | Utilizador `owner`/`admin` sem MFA activado a tentar aceder a rota da organização quando `MFA_REQUIRED_FOR_PRIVILEGED=true` |
 | `SSO_ACCESS_DENIED` | `403` | A identidade é válida, mas não pode entrar: domínio por verificar, conta ligada a outra identidade, ou membro removido. A razão exacta fica só nos logs |
 | `EMAIL_NOT_VERIFIED` | `403` | Conta sem email verificado a tentar aceitar convite, criar organização ou receber transferência de ownership |
