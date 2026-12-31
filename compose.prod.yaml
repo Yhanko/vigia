@@ -16,7 +16,7 @@
 
 services:
   caddy:
-    image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -66,6 +66,12 @@ services:
           memory: 192M
 
   migrate:
+    image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+  rewrap-keys:
     image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
     environment:
       APP_ENV: ${APP_ENV:-production}
@@ -169,6 +175,25 @@ services:
     networks: !override
       - backend
       - egress
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_URL: https://${VIGIA_DOMAIN:?set VIGIA_DOMAIN}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      EMAIL_PROVIDER: none
+      EMAIL_EVENTS_PROVIDER: none
+      TELEGRAM_PROVIDER: none
+      WHATSAPP_PROVIDER: none
+    secrets: !override
+      - postgres_app_password
+      - redis_password
+      - session_secret
+      - api_key_pepper
+      - encryption_key
+
+  evaluator:
+    image: ${VIGIA_IMAGE_REGISTRY:-ghcr.io/yhanko}/vigia:${VIGIA_IMAGE_TAG:?set VIGIA_IMAGE_TAG to commit SHA}
+    networks: !override
+      - backend
     environment:
       APP_ENV: ${APP_ENV:-production}
       APP_URL: https://${VIGIA_DOMAIN:?set VIGIA_DOMAIN}

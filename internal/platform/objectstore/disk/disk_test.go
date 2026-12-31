@@ -89,3 +89,39 @@ func TestDiskObjectStoreFailsFastWhenUnwritable(t *testing.T) {
 		t.Fatalf("expected disk.New to fail when baseDir is a regular file")
 	}
 }
+
+func TestDiskObjectStoreWalk(t *testing.T) {
+	ctx := context.Background()
+	st, err := disk.New(disk.Config{BaseDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("disk.New: %v", err)
+	}
+	walk := func(prefix string) map[string]int64 {
+		got := map[string]int64{}
+		if err := st.Walk(ctx, prefix, func(k string, i objectstore.ObjectInfo) error {
+			got[k] = i.Size
+			return nil
+		}); err != nil {
+			t.Fatalf("Walk(%q): %v", prefix, err)
+		}
+		return got
+	}
+	if got := walk("org"); len(got) != 0 {
+		t.Errorf("empty store returned %v", got)
+	}
+	for _, k := range []string{"org/a/chunks/1", "org/a/2", "other/3"} {
+		if err := st.Put(ctx, k, []byte("xy")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := walk("org"); len(got) != 2 || got["org/a/chunks/1"] != 2 || got["org/a/2"] != 2 {
+		t.Errorf("Walk(org) = %v", got)
+	}
+	stop := errors.New("stop")
+	if err := st.Walk(ctx, "org", func(string, objectstore.ObjectInfo) error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("Walk must return the callback error, got %v", err)
+	}
+	if err := st.Walk(ctx, "../etc", func(string, objectstore.ObjectInfo) error { return nil }); err == nil {
+		t.Error("Walk must reject path traversal")
+	}
+}

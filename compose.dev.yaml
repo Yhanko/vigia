@@ -1,5 +1,6 @@
 # Overlay opcional: expõe a BD e o Redis em 127.0.0.1 para ferramentas no host
-# (go run ./cmd/vigia ..., psql, redis-cli). Não usar fora do desenvolvimento.
+# (go run ./cmd/vigia ..., psql, redis-cli) e dá internet ao fetcher: sem este
+# overlay os monitores ficam todos em falha. Não usar fora do desenvolvimento.
 #
 #   docker compose -f compose.yaml -f compose.dev.yaml up -d
 
@@ -14,6 +15,12 @@ services:
   redis:
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    networks:
+      - backend
+      - hostaccess
+
+  # Em produção esta saída é a rede egress (compose.prod.yaml).
+  fetcher:
     networks:
       - backend
       - hostaccess

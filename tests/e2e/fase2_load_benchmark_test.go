@@ -137,7 +137,7 @@ func TestIngestionAndIssuesLoadBenchmark_CTO53(t *testing.T) {
 			"POSTGRES_USER":        "vigia_admin",
 			"POSTGRES_PASSWORD":    adminPass,
 			"POSTGRES_DB":          "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
 			"NO_TS_TUNE":           "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),

@@ -1,0 +1,133 @@
+# Internal monitoring of the platform (README §14.4). Optional, and a Compose
+# project of its own, so deploy.sh (--remove-orphans) never touches it:
+#   docker compose -f compose.monitoring.yaml up -d
+#
+# It joins the private network of the platform, which must already be running.
+# About 900 MB of memory limits: size the VPS for it. It complements the
+# external watchdog, it does not replace it: if this host dies, these alerts
+# die with it.
+#
+# Nothing here is public. Grafana binds to loopback (reach it by SSH tunnel).
+
+name: vigia-monitoring
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+  read_only: true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # The SLO window is 30 days.
+      - --storage.tsdb.retention.time=35d
+      - --storage.tsdb.retention.size=5GB
+    volumes:
+      - ./infrastructure/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "promtool", "check", "healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { pids: 128, cpus: "0.5", memory: 512M }
+
+  alertmanager:
+    <<: *hardening
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      # Single instance: no gossip listener.
+      - --cluster.listen-address=
+    volumes:
+      - ./infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    secrets:
+      - ops_telegram_bot_token
+      - ops_telegram_chat_id
+    networks:
+      - backend
+      - monitoring_egress
+    deploy:
+      resources:
+        limits: { pids: 64, cpus: "0.25", memory: 128M }
+
+  grafana:
+    <<: *hardening
+    image: grafana/grafana:13.3.4@sha256:c6919b5b2ffb5faddc76c9080460a7048ae24b88978458248756841e510121b5
+    user: "472:0"
+    tmpfs:
+      - /tmp:size=32m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    secrets:
+      - grafana_admin_password
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    networks:
+      - backend
+      - monitoring_ui
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      # The first start creates its database, which takes a minute or two.
+      start_period: 180s
+      retries: 3
+    deploy:
+      resources:
+        limits: { pids: 128, cpus: "0.5", memory: 256M }
+
+networks:
+  backend:
+    name: ${VIGIA_BACKEND_NETWORK:-vigia_backend}
+    external: true
+  # Outbound only for the Telegram API.
+  monitoring_egress:
+    driver: bridge
+  # A published port needs a non-internal network.
+  monitoring_ui:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:
+
+secrets:
+  ops_telegram_bot_token:
+    file: ./secrets/ops_telegram_bot_token.txt
+  ops_telegram_chat_id:
+    file: ./secrets/ops_telegram_chat_id.txt
+  grafana_admin_password:
+    file: ./secrets/grafana_admin_password.txt

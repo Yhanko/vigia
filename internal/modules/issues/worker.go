@@ -13,8 +13,11 @@ import (
 )
 
 const (
-	workerBatchMaxSize = 16
+	workerBatchMaxSize = 64
 	workerBatchWindow  = 15 * time.Millisecond
+	// workerMaxBatches limits how many organizations save a batch at the same
+	// time, so that River always finds free connections in the worker's pool.
+	workerMaxBatches = 8
 )
 
 type batchItem struct {
@@ -24,64 +27,68 @@ type batchItem struct {
 
 // ProcessErrorEventWorker consumes ingestion.process_error_event jobs on the
 // ingest queue (ADR-004, TASKS 2.3, closes CTO #42 & #53).
-// Concurrent jobs are transparently coalesced into micro-batches (<= 32 events
-// or <= 20ms) and committed via ProcessErrorEventBatch so hot fingerprints
-// update each issues row once per batch while River only marks jobs complete
-// after the PostgreSQL transaction commits.
+//
+// Jobs that run at the same time are saved together. Each organization has its
+// own lane, and a lane saves one batch at a time: two batches of the same
+// organization would only wait for each other's locks on the issues rows.
+// While a batch is being saved the next one fills up, so batches grow with the
+// load. River only marks a job complete after its transaction commits.
 type ProcessErrorEventWorker struct {
 	river.WorkerDefaults[ingestion.ProcessErrorEventArgs]
-	svc   *Service
-	mu    sync.Mutex
-	queue []batchItem
-	timer *time.Timer
+	svc     *Service
+	batches chan struct{}
+	mu      sync.Mutex
+	lanes   map[string][]batchItem // by organization; present while it has a goroutine
 }
 
 // NewProcessErrorEventWorker constructs a ProcessErrorEventWorker.
 func NewProcessErrorEventWorker(svc *Service) *ProcessErrorEventWorker {
-	return &ProcessErrorEventWorker{svc: svc}
+	return &ProcessErrorEventWorker{
+		svc: svc, batches: make(chan struct{}, workerMaxBatches), lanes: map[string][]batchItem{},
+	}
 }
 
-// Work enqueues the event into the in-process micro-batcher and waits for the
-// durable PostgreSQL batch transaction to commit before returning to River.
+// Work puts the event in its organization's lane and waits for the batch to
+// commit.
 func (w *ProcessErrorEventWorker) Work(ctx context.Context, job *river.Job[ingestion.ProcessErrorEventArgs]) error {
-	ch := make(chan error, 1)
+	item := batchItem{args: job.Args, done: make(chan error, 1)}
+	org := job.Args.OrganizationID
 
 	w.mu.Lock()
-	w.queue = append(w.queue, batchItem{args: job.Args, done: ch})
-	if len(w.queue) >= workerBatchMaxSize {
-		items := w.takeLocked()
-		w.mu.Unlock()
-		go w.flush(items) //nolint:gosec // G118: batch serves multiple River jobs; must not cancel on single-job cancel
-	} else {
-		if w.timer == nil {
-			w.timer = time.AfterFunc(workerBatchWindow, func() {
-				w.mu.Lock()
-				items := w.takeLocked()
-				w.mu.Unlock()
-				if len(items) > 0 {
-					w.flush(items)
-				}
-			})
-		}
-		w.mu.Unlock()
+	items, running := w.lanes[org]
+	w.lanes[org] = append(items, item)
+	w.mu.Unlock()
+	if !running {
+		go w.runLane(org) //nolint:gosec // G118: a lane serves many jobs; one job's cancel must not stop it
 	}
 
 	select {
-	case err := <-ch:
+	case err := <-item.done:
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-func (w *ProcessErrorEventWorker) takeLocked() []batchItem {
-	if w.timer != nil {
-		w.timer.Stop()
-		w.timer = nil
+// runLane saves an organization's events, batch by batch, until none are left.
+func (w *ProcessErrorEventWorker) runLane(org string) {
+	time.Sleep(workerBatchWindow)
+	for {
+		w.batches <- struct{}{}
+		w.mu.Lock()
+		items := w.lanes[org]
+		if len(items) == 0 {
+			delete(w.lanes, org)
+			w.mu.Unlock()
+			<-w.batches
+			return
+		}
+		n := min(len(items), workerBatchMaxSize)
+		w.lanes[org] = items[n:]
+		w.mu.Unlock()
+		w.flush(items[:n])
+		<-w.batches
 	}
-	items := w.queue
-	w.queue = nil
-	return items
 }
 
 func (w *ProcessErrorEventWorker) flush(items []batchItem) {

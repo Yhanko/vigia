@@ -60,12 +60,15 @@ Em produção, o `worker` está só na rede `backend` (`internal: true`), **sem 
   ```
 - **Ligação:** campos separados, nunca uma connection string livre. TLS `verify-full` obrigatório, com CA própria opcional. Portas 1024–65535. Ligação pelo dialer da §3.2, sem hosts alternativos. As variáveis `PG*`, `pgpass` e `service` do ambiente não podem influenciar a ligação.
 - **Sessão:** uma ligação por execução, transacção `READ ONLY`, `statement_timeout` de 10 s (máximo 30 s), `lock_timeout` de 2 s, `LIMIT` ≤ 1 000 e no máximo 10 MiB lidos.
-- O `/test` recusa superusers, roles com `BYPASSRLS` e roles com escrita na view indicada. A documentação recomenda uma view dedicada e um utilizador só com `SELECT`.
+- O `/test` **e cada execução** recusam superusers, roles com `BYPASSRLS` e roles com escrita na view indicada, também quando só foi concedida em algumas colunas. A documentação recomenda uma view dedicada e um utilizador só com `SELECT`.
 
 ### 3.5 Cursor e deduplicação
-- `eventId` determinístico: SHA-256 de `collector_id`, cursor e desempate. Repetir uma página não duplica dados.
+- `eventId` determinístico: SHA-256 de `collector_id`, origem (URL ou tabela e colunas de cursor), cursor e desempate. Repetir uma página não duplica dados. Um item sem cursor ou desempate é recusado: a posição na página não o identifica.
 - O cursor avança na **mesma transacção** que enfileira os itens. Se falhar, a página repete-se.
 - Para apanhar linhas confirmadas com atraso, cada execução relê os últimos 60 s do cursor quando este é temporal; a deduplicação elimina as repetições.
+- Essa releitura é uma segunda query, separada das linhas novas: não ocupa o lugar delas nem move o cursor, que **nunca recua**. Os valores guardados são convertidos para o tipo real da coluna. Datas mais de 24 h no futuro não movem o cursor.
+- Mudar a origem reinicia o cursor; um resultado obtido com a origem ou o cursor anteriores é descartado.
+- A data de cada item é a do campo `occurred_at` mapeado ou, sem ele, a do cursor temporal; só na falta das duas é a hora da recolha.
 
 ### 3.6 Credenciais, permissões e auditoria
 - Segredos cifrados com o `EnvelopeEncrypter` (ADR-015), ligados à organização e ao collector. A API devolve só `hasCredentials`. Mudar o host ou a porta obriga a enviar a credencial de novo, para que ninguém a desvie para outro servidor.

@@ -1,8 +1,11 @@
 package issues_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Yhanko/vigia/internal/modules/issues"
 )
@@ -93,5 +96,17 @@ func TestComputeGroupingAcceptsListShapedException(t *testing.T) {
 	threads := []byte(`{"message":"hang","threads":[{"stacktrace":{"frames":[{"module":"w","function":"loop","in_app":true}]}}]}`)
 	if g := issues.ComputeGrouping(threads, now); g.Title == "Untitled Error" {
 		t.Fatalf("list-shaped threads payload got title %q", g.Title)
+	}
+}
+
+func TestTitleAndCulpritKeepCharactersWhole(t *testing.T) {
+	long := "a" + strings.Repeat("ã", 600) // every even limit falls inside a character
+	raw, err := json.Marshal(map[string]any{"message": long, "culprit": long})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := issues.ComputeGrouping(raw, time.Now())
+	if !utf8.ValidString(g.Title) || !utf8.ValidString(g.Culprit) {
+		t.Errorf("half a character: title valid %v, culprit valid %v", utf8.ValidString(g.Title), utf8.ValidString(g.Culprit))
 	}
 }

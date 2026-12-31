@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, getErrorMessage } from "../api/client";
 import { SDK_GUIDES } from "../data/sdkGuides";
 import { EmptyState, ErrorState, LoadingState } from "./ViewState";
+import type { components } from "../api/schema";
+
+type Schemas = components["schemas"];
 
 export interface ProjectItem {
   id: string;
@@ -31,7 +34,7 @@ export function ProjectsAndOnboardingView({
   const projectsQ = useQuery({
     queryKey: ["projects", orgId],
     queryFn: () =>
-      apiFetch<{ items: ProjectItem[] }>(
+      apiFetch<Schemas["ProjectListResponse"]>(
         `/api/v1/organizations/${orgId}/projects`,
       ),
     enabled: Boolean(orgId),
@@ -41,7 +44,7 @@ export function ProjectsAndOnboardingView({
   const firstEventQ = useQuery({
     queryKey: ["first-event-poll", orgId, selectedProjectId],
     queryFn: () =>
-      apiFetch<{ items: Array<{ id: string; title: string }> }>(
+      apiFetch<Schemas["IssueListResponse"]>(
         `/api/v1/organizations/${orgId}/projects/${selectedProjectId}/issues?limit=1`,
       ),
     enabled: Boolean(orgId && selectedProjectId),
@@ -50,25 +53,24 @@ export function ProjectsAndOnboardingView({
 
   const createProjMut = useMutation({
     mutationFn: async () => {
-      const proj = await apiFetch<ProjectItem>(
+      const proj = await apiFetch<Schemas["ProjectResponse"]>(
         `/api/v1/organizations/${orgId}/projects`,
         {
           method: "POST",
           body: JSON.stringify({ name, slug, platform }),
         },
       );
-      const dsn = await apiFetch<{ dsn?: string }>(
-        `/api/v1/organizations/${orgId}/credentials`,
+      const dsn = await apiFetch<Schemas["CreatedCredentialResponse"]>(
+        `/api/v1/organizations/${orgId}/projects/${proj.id}/credentials`,
         {
           method: "POST",
           body: JSON.stringify({
-            projectId: proj.id,
             kind: "dsn",
             name: "DSN Principal",
           }),
         },
       );
-      return { proj, dsn: dsn.dsn ?? "" };
+      return { proj, dsn: dsn.credential.dsn ?? "" };
     },
     onSuccess: ({ proj, dsn }) => {
       setName("");

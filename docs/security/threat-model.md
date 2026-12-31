@@ -143,7 +143,9 @@ flowchart LR
 | Roubo de credenciais / fuga de API key | TB-1, TB-2 | Argon2id (`m=19 MiB, t=2, p=1`) / HMAC-SHA256 + pepper, scope mínimo, MFA, revogação imediata (ADR-005) | Testes de revogação imediata e scope negativo |
 | SSRF via collectors/monitors/webhooks | TB-4 | Hosts fixos na Fase 2.7; `internal/platform/ssrf` nas Fases 5–7 + egress policy | Suite SSRF (DNS rebinding, redirects, IPs ofuscados) |
 | DoS / abuso de ingestão e login | TB-1, TB-2 | Rate limit antes de Argon2id + semáforo; quotas, `MaxBytesReader`, limite descomprimido, `429`/`503` | Load test + testes zip-bomb/payload gigante/login concorrente |
-| Abuso de queries de telemetria | TB-1 | Intervalo máximo, `step` mínimo, limite de séries/pontos, `statement_timeout` | Testes negativos de query |
+| Abuso de queries de telemetria | TB-1 | Intervalo máximo, `step` mínimo, limite de séries/pontos, `statement_timeout`. Logs e traces: 7 dias (24 h com texto), 3 s, 3 pesquisas em simultâneo por organização, transacção só de leitura (ADR-022) | Testes negativos de query; `TestTelemetry/search/limits` |
+| Protobuf ou JSON OTLP feito para esgotar memória | TB-2 | 1 MiB/10 MiB, contagem dos elementos antes de descodificar (máx. 200 000), profundidade 6, 2 descodificações em simultâneo (ADR-006) | `TestRequestLimits` + `FuzzDecodeProtobuf`/`FuzzDecodeJSON` |
+| Segredos e PII em logs e spans | TB-2, TB-3 | Redacção de todos os campos antes da fila, IP encurtado, 7 dias de retenção, exportação e eliminação auditadas | `TestRedactionInEveryField`, `TestDataLifecycle` |
 | Injecção / payloads maliciosos | TB-1, TB-2, TB-5 | `sqlc` parametrizado, `DecodeJSON` estrito, `go test -fuzz` nos parsers | Fuzzing + `gosec` |
 | XSS via logs/erros/Markdown | TB-1 | Renderização como texto na UI, proibição de `dangerouslySetInnerHTML`, DOMPurify em Markdown, CSP estrita | Lint frontend + testes XSS |
 | CSRF (cookie-auth) | TB-1 | `SameSite=Lax` + `Origin` + `X-CSRF-Token` | Testes negativos sem header/origin |

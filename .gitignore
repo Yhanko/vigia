@@ -8,6 +8,7 @@ coverage.*
 # Frontend / SDK Node
 node_modules/
 dist/
+/web/e2e-results/
 
 # Configuração local e segredos: nunca versionar
 .env

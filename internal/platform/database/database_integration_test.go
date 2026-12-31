@@ -37,6 +37,7 @@ func startTimescaleContainer(t *testing.T) string {
 		postgres.WithDatabase("vigia_test"),
 		postgres.WithUsername("vigia"),
 		postgres.WithPassword("vigia_test_pass"),
+		testcontainers.WithEnv(map[string]string{"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off"}),
 		testcontainers.WithEnv(map[string]string{
 			"TIMESCALEDB_TELEMETRY": "off",
 		}),

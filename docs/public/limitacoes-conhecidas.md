@@ -8,14 +8,14 @@ Estes dados são **aceites com `200` e descartados**, para que o SDK não fique 
 
 | Funcionalidade do Sentry | No Vigia |
 |---|---|
-| Performance / tracing (`transaction`, `span`) | Não existe. Métricas próprias chegam numa fase posterior. |
+| Performance / tracing (`transaction`, `span`) | Descartados quando vêm dos SDKs Sentry. Traces entram por OpenTelemetry: [enviar logs e traces](enviar-logs-e-traces.md). |
 | Session Replay (`replay_*`) | Não existe. |
 | Profiling (`profile`, `profile_chunk`) | Não existe. |
 | Release health / sessões (`session`, `sessions`) | Não existe. |
 | Anexos e minidumps (`attachment`) | Descartados, incluindo crashes nativos. |
 | Cron monitors (`check_in`) | Não existe. |
 | User Feedback (`feedback`, `user_report`) | Não existe. |
-| Logs e métricas do SDK (`log`, `otel_log`, `statsd`, `metric_buckets`) | Não existe. |
+| Logs e métricas do SDK (`log`, `otel_log`, `statsd`, `metric_buckets`) | Descartados. Logs entram por OpenTelemetry ou em JSON simples: [enviar logs e traces](enviar-logs-e-traces.md). |
 
 Para estas categorias, cada resposta leva `X-Sentry-Rate-Limits: 3600:transaction;span;session;replay;profile;…:project:unsupported`, e os SDKs param de as enviar durante uma hora.
 
@@ -27,6 +27,7 @@ Para estas categorias, cada resposta leva `X-Sentry-Rate-Limits: 3600:transactio
 |---|---|---|
 | Eventos de erro | 20 000 por dia e 100 000 por mês (UTC) | `429` até ao dia/mês seguinte |
 | Ritmo | 600 eventos/min por DSN, 1 000/min por organização | `429` com `Retry-After` |
+| Logs e spans | 50 000 de cada por dia; 5 000 registos/min por organização; 7 dias de conservação | `429` com `Retry-After` |
 | Projectos activos | 10 | criação recusada |
 | Mensagens WhatsApp | 200 por mês | o alerta segue por email |
 | Notificações | 10 por hora por destino | as restantes entram num resumo |

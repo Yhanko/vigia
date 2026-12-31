@@ -140,6 +140,12 @@ func TestAutomaticEncryptedBackup(t *testing.T) {
 		t.Fatal("healthcheck did not report the fresh backup")
 	}
 
+	// The platform can see the backup age (vigia_heartbeat_age_seconds).
+	if _, hb := execIn(ctx, t, db, []string{"psql", "-U", "vigia", "-d", "vigia", "-tAc",
+		"SELECT 'fresh' FROM platform_heartbeats WHERE name = 'backup' AND last_success_at > now() - interval '10 minutes'"}); !strings.Contains(hb, "fresh") {
+		t.Fatalf("backup heartbeat not recorded: %q", hb)
+	}
+
 	// 2. The file is age ciphertext, not a readable dump.
 	rc, err := ctr.CopyFileFromContainer(ctx, "/backups/"+name[1])
 	if err != nil {

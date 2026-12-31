@@ -21,6 +21,8 @@ import (
 type PoolOptions struct {
 	MaxConns         int32
 	StatementTimeout time.Duration
+	// Tracer optionally observes every query (spans and latency metrics).
+	Tracer pgx.QueryTracer
 }
 
 const defaultMinConns int32 = 2
@@ -45,6 +47,9 @@ func parsePoolConfig(dsn string, opts PoolOptions) (*pgxpool.Config, error) {
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
+	if opts.Tracer != nil {
+		cfg.ConnConfig.Tracer = opts.Tracer
+	}
 
 	if opts.StatementTimeout > 0 {
 		if cfg.ConnConfig.RuntimeParams == nil {

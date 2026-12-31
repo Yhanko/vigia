@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Yhanko/vigia/internal/platform/config"
 )
 
 type composeFile struct {
@@ -105,7 +107,7 @@ func TestEveryServiceHasResourceLimits(t *testing.T) {
 }
 
 func TestGoProcessesHaveHeapLimitAndGracefulStop(t *testing.T) {
-	goServices := map[string]bool{"migrate": false, "api": true, "worker": true, "dispatcher": true, "fetcher": true}
+	goServices := map[string]bool{"migrate": false, "api": true, "worker": true, "dispatcher": true, "fetcher": true, "evaluator": true}
 	c := loadCompose(t)
 	for name, longRunning := range goServices {
 		svc, ok := c.Services[name]
@@ -151,7 +153,7 @@ func TestInternalEndpointsNotPublished(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"db", "redis", "worker", "dispatcher", "fetcher", "backup"} {
+	for _, name := range []string{"db", "redis", "worker", "dispatcher", "fetcher", "evaluator", "backup"} {
 		svc := loadCompose(t).Services[name]
 		if len(svc.portStrings(t)) != 0 {
 			t.Errorf("%s: must not publish ports, has %v", name, svc.portStrings(t))
@@ -220,7 +222,7 @@ func TestProdComposeHardening(t *testing.T) {
 		t.Errorf("compose.prod.yaml: mailpit must be gated behind dev-only profile, got %v", mailpit.Profiles)
 	}
 
-	for _, name := range []string{"migrate", "api", "worker", "dispatcher", "fetcher", "web", "backup"} {
+	for _, name := range []string{"migrate", "api", "worker", "dispatcher", "fetcher", "evaluator", "web", "backup"} {
 		if !strings.Contains(prod.Services[name].Image, "VIGIA_IMAGE_TAG") {
 			t.Errorf("compose.prod.yaml: %s image %q must use VIGIA_IMAGE_TAG (immutable commit SHA)", name, prod.Services[name].Image)
 		}
@@ -259,5 +261,122 @@ func TestCaddyfileSecurityInvariants(t *testing.T) {
 	}
 	if strings.Contains(cfg, ":9090") {
 		t.Error("Caddyfile must never proxy the internal admin/metrics port :9090")
+	}
+}
+
+// TestMonitoringComposeIsPrivate guards the optional monitoring project: its
+// own project name (deploy.sh removes orphans), pinned images, limits, no
+// writable root and nothing published outside loopback.
+func TestMonitoringComposeIsPrivate(t *testing.T) {
+	const path = "../../compose.monitoring.yaml"
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "\nname: vigia-monitoring\n") {
+		t.Error("monitoring must be a separate compose project")
+	}
+	for name, svc := range loadComposePath(t, path).Services {
+		if !strings.Contains(svc.Image, "@sha256:") {
+			t.Errorf("%s: image %q must be pinned by digest", name, svc.Image)
+		}
+		l := svc.Deploy.Resources.Limits
+		if l.CPUs == "" || l.Memory == "" || l.PIDs <= 0 {
+			t.Errorf("%s: needs resource limits, got %+v", name, l)
+		}
+		if !svc.ReadOnly || len(svc.CapDrop) != 1 || svc.CapDrop[0] != "ALL" {
+			t.Errorf("%s: must be read-only without capabilities", name)
+		}
+		ports := svc.portStrings(t)
+		if name != "grafana" && len(ports) != 0 {
+			t.Errorf("%s: must not publish ports, has %v", name, ports)
+		}
+		for _, p := range ports {
+			if !strings.HasPrefix(p, "127.0.0.1:") {
+				t.Errorf("%s: port %q must bind to 127.0.0.1", name, p)
+			}
+		}
+	}
+}
+
+// TestAlertRunbooksExist: an alert that points to a missing runbook is useless
+// at 3 a.m.
+func TestAlertRunbooksExist(t *testing.T) {
+	raw, err := os.ReadFile("../../infrastructure/monitoring/prometheus/rules.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Groups []struct {
+			Rules []struct {
+				Alert       string            `yaml:"alert"`
+				Annotations map[string]string `yaml:"annotations"`
+			} `yaml:"rules"`
+		} `yaml:"groups"`
+	}
+	if err := yaml.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	alerts := 0
+	for _, g := range f.Groups {
+		for _, r := range g.Rules {
+			if r.Alert == "" {
+				continue
+			}
+			alerts++
+			if _, err := os.Stat("../../" + r.Annotations["runbook"]); r.Annotations["runbook"] == "" || err != nil {
+				t.Errorf("%s: runbook %q does not exist", r.Alert, r.Annotations["runbook"])
+			}
+		}
+	}
+	if alerts == 0 {
+		t.Fatal("no alerts found")
+	}
+}
+
+// TestDatabasePoolsFitMaxConnections: the pools of all processes, plus room for
+// migrate, backup, the superuser reserve and an operator, must fit in
+// max_connections, or PostgreSQL refuses connections under load.
+func TestDatabasePoolsFitMaxConnections(t *testing.T) {
+	const reserve = 10
+	services := loadComposePath(t, "../../compose.yaml").Services
+	maxConns := 0
+	for _, arg := range services["db"].Command {
+		if v, ok := strings.CutPrefix(arg, "max_connections="); ok {
+			maxConns, _ = strconv.Atoi(v)
+		}
+	}
+	if maxConns == 0 {
+		t.Fatal("db must set max_connections explicitly: timescaledb-tune picks 25 under a 1 GB limit")
+	}
+	total := 0
+	for name, svc := range services {
+		if !strings.Contains(svc.Environment["DATABASE_URL"], "//vigia_app@db") {
+			continue
+		}
+		n := int(config.DefaultDatabaseMaxConns)
+		if v := svc.Environment["DATABASE_MAX_CONNS"]; v != "" {
+			var err error
+			if n, err = strconv.Atoi(v); err != nil {
+				t.Fatalf("%s: DATABASE_MAX_CONNS %q", name, v)
+			}
+		}
+		total += n
+	}
+	if total == 0 || total+reserve > maxConns {
+		t.Errorf("pools add up to %d + %d reserved, max_connections is %d", total, reserve, maxConns)
+	}
+}
+
+// TestPgBouncerOnlyServesTheAPI: River needs LISTEN/NOTIFY, which transaction
+// pooling breaks, so only the api may be moved behind PgBouncer.
+func TestPgBouncerOnlyServesTheAPI(t *testing.T) {
+	services := loadComposePath(t, "../../compose.pgbouncer.yaml").Services
+	if len(services) != 2 || !strings.Contains(services["api"].Environment["DATABASE_URL"], "@pgbouncer:6432/") {
+		t.Fatalf("overlay must define pgbouncer and move only the api, has %d services", len(services))
+	}
+	b := services["pgbouncer"]
+	if len(b.portStrings(t)) != 0 || !b.ReadOnly || b.Deploy.Resources.Limits.Memory == "" {
+		t.Error("pgbouncer must be private, read-only and limited")
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/Yhanko/vigia/internal/platform/textutil"
 )
 
 var (
@@ -60,7 +62,7 @@ func ParseSentryAuth(header string) (AuthParams, error) {
 		case "sentry_version":
 			p.Version = v
 		case "sentry_client":
-			p.ClientSDK = truncateString(v, maxClientSDKLen)
+			p.ClientSDK = textutil.Truncate(v, maxClientSDKLen)
 		case "sentry_secret", "sentry_timestamp":
 			// Accepted and ignored per ADR-017 §3.2.
 		default:
@@ -106,7 +108,7 @@ func ExtractAuthFromRequest(r *http.Request) (AuthParams, error) {
 		return AuthParams{
 			PublicKey: key,
 			Version:   ver,
-			ClientSDK: truncateString(strings.TrimSpace(q.Get("sentry_client")), maxClientSDKLen),
+			ClientSDK: textutil.Truncate(strings.TrimSpace(q.Get("sentry_client")), maxClientSDKLen),
 		}, nil
 	}
 	if ver := strings.TrimSpace(q.Get("sentry_version")); ver != "" && ver != "7" {
@@ -134,11 +136,4 @@ func ExtractAuthFromDSN(dsn string) (AuthParams, error) {
 		PublicKey: key,
 		Version:   "7",
 	}, nil
-}
-
-func truncateString(s string, maxLen int) string {
-	if len(s) <= maxLen {
-		return s
-	}
-	return s[:maxLen]
 }

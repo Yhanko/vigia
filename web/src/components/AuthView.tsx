@@ -22,7 +22,13 @@ const forgotSchema = z.object({
 });
 
 const mfaSchema = z.object({
-  code: z.string().regex(/^\d{6}$/, "Introduz o código de 6 dígitos"),
+  code: z
+    .string()
+    .trim()
+    .regex(
+      /^(\d{6}|\S{16,32})$/,
+      "Introduz o código de 6 dígitos ou um código de recuperação",
+    ),
 });
 
 type Mode = "login" | "register" | "forgot" | "mfa";
@@ -108,7 +114,9 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
     try {
       await apiFetch("/api/v1/auth/mfa/verify", {
         method: "POST",
-        body: JSON.stringify(data),
+        body: JSON.stringify(
+          data.code.length === 6 ? data : { recoveryCode: data.code },
+        ),
       });
       onAuthenticated();
     } catch (err) {
@@ -348,14 +356,13 @@ export function AuthView({ onAuthenticated }: { onAuthenticated: () => void }) {
                 htmlFor="mfa-code"
                 className="block text-sm font-medium text-slate-200"
               >
-                Código TOTP (6 dígitos)
+                Código de 6 dígitos ou de recuperação
               </label>
               <input
                 id="mfa-code"
                 type="text"
-                inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
+                maxLength={32}
                 aria-invalid={Boolean(mfaForm.formState.errors.code)}
                 {...mfaForm.register("code")}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white tracking-widest"

@@ -51,6 +51,7 @@ func TestIdentityQueriesIntegration(t *testing.T) {
 		postgres.WithDatabase("vigia_sqlc_test"),
 		postgres.WithUsername("vigia"),
 		postgres.WithPassword("vigia_test_pass"),
+		testcontainers.WithEnv(map[string]string{"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off"}),
 		testcontainers.WithEnv(map[string]string{"TIMESCALEDB_TELEMETRY": "off"}),
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").

@@ -162,6 +162,7 @@ func (h *Handler) ListIssueEvents(w http.ResponseWriter, r *http.Request, orgId 
 			OccurredAt:     ev.OccurredAt,
 			Tags:           tags,
 			Payload:        payloadMap,
+			TraceId:        optionalString(ev.TraceID),
 		})
 	}
 	var nextCursor *string
@@ -380,4 +381,11 @@ func toIssueResponse(i Issue) api.IssueResponse {
 		CreatedAt:             i.CreatedAt,
 		UpdatedAt:             i.UpdatedAt,
 	}
+}
+
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

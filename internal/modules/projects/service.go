@@ -57,9 +57,11 @@ type Project struct {
 	Slug           string
 	Platform       string
 	Status         string
-	DeletedAt      *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// TraceSamplePercent is the share of traces the server keeps (ADR-006 §3.6).
+	TraceSamplePercent int
+	DeletedAt          *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // Environment represents a deployment environment belonging to a project.
@@ -291,12 +293,21 @@ func (s *Service) GetProject(ctx context.Context, tenantID database.TenantID, ac
 	return mapProject(row), nil
 }
 
-// UpdateProject updates a project's name and platform.
-func (s *Service) UpdateProject(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID, name, platform string) (Project, error) {
+// UpdateProject updates a project's name and platform and, when given, its
+// trace sample.
+func (s *Service) UpdateProject(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID, name, platform string, traceSamplePercent *int) (Project, error) {
 	name = strings.TrimSpace(name)
 	platform = strings.ToLower(strings.TrimSpace(platform))
 	if name == "" || len(name) > 120 || platform == "" || len(platform) > 40 {
 		return Project{}, ErrInvalidInput
+	}
+	var sample *int16
+	if traceSamplePercent != nil {
+		if *traceSamplePercent < 0 || *traceSamplePercent > 100 {
+			return Project{}, ErrInvalidInput
+		}
+		v := int16(*traceSamplePercent) //nolint:gosec // G115: 0 to 100
+		sample = &v
 	}
 	orgUUID, err := parseUUID(tenantID.String())
 	if err != nil {
@@ -324,7 +335,9 @@ func (s *Service) UpdateProject(ctx context.Context, tenantID database.TenantID,
 			ID:             projUUID,
 			Btrim:          name,
 			Btrim_2:        platform,
-			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+
+			TraceSamplePercent: sample,
+			UpdatedAt:          pgtype.Timestamptz{Time: now, Valid: true},
 		})
 		if errors.Is(qErr, pgx.ErrNoRows) {
 			return ErrProjectNotFound
@@ -333,7 +346,11 @@ func (s *Service) UpdateProject(ctx context.Context, tenantID database.TenantID,
 			return qErr
 		}
 		resID := projectID
-		changes, _ := json.Marshal(map[string]any{"name": name, "platform": platform})
+		changed := map[string]any{"name": name, "platform": platform}
+		if sample != nil {
+			changed["trace_sample_percent"] = *sample
+		}
+		changes, _ := json.Marshal(changed)
 		return qtx.InsertTenantAuditLog(ctx, sqlcgen.InsertTenantAuditLogParams{
 			ID:             newPgUUID(),
 			OrganizationID: orgUUID,
@@ -670,6 +687,8 @@ func mapProject(r sqlcgen.Project) Project {
 		Status:         r.Status,
 		CreatedAt:      r.CreatedAt.Time.UTC(),
 		UpdatedAt:      r.UpdatedAt.Time.UTC(),
+
+		TraceSamplePercent: int(r.TraceSamplePercent),
 	}
 	if r.DeletedAt.Valid {
 		t := r.DeletedAt.Time.UTC()

@@ -61,3 +61,15 @@ func CodeOf(err error) string {
 	}
 	return ""
 }
+
+// IsForbidden reports whether err means the destination itself is not allowed
+// (URL, scheme, port or address), as opposed to a temporary failure to reach
+// it (DNS, connection, TLS, timeout), which is worth retrying.
+func IsForbidden(err error) bool {
+	switch CodeOf(err) {
+	case CodeInvalidURL, CodeBlockedScheme, CodeBlockedPort, CodeBlockedAddress:
+		return true
+	default:
+		return false
+	}
+}

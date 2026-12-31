@@ -6,3 +6,15 @@ generate:
   models: true
 output-options:
   skip-prune: false
+  # These modules mount their own routes. TestRoutesAreDocumented compares them
+  # with the document.
+  exclude-tags:
+    - collectors
+    - incidents
+    - ingestion
+    - integrations
+    - maintenance-windows
+    - metric-alert-rules
+    - real-time
+    - silences
+    - web-push

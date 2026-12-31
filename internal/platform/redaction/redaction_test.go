@@ -385,3 +385,10 @@ func FuzzScrubText(f *testing.F) {
 		_ = redaction.ScrubURL(input)
 	})
 }
+
+func TestScrubStringSecretAfterCard(t *testing.T) {
+	got := redaction.ScrubString("card 4111 1111 1111 1111 password=hunter2")
+	if want := "card [Filtered] password=[Filtered]"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

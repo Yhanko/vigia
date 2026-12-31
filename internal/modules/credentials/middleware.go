@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -49,22 +50,27 @@ type Authenticator interface {
 func AuthMiddleware(auth Authenticator, required AccessScope, trustedProxies []netip.Prefix) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			rawKey := extractRawCredential(r, required)
+			rawKey := RawCredential(r, required)
 			if rawKey == "" {
-				httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Missing or invalid API credential.")
+				httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Missing or invalid API credential.")
 				return
 			}
 
 			// Explicit DSN block on /api/v1/* (32-hex DSN keys cannot access API routes).
-			if len(rawKey) == DSNKeyLength && isLowerHex(rawKey) {
+			if IsDSNKey(rawKey) {
 				httpserver.WriteError(w, r, http.StatusForbidden, "INSUFFICIENT_SCOPE", "DSN keys cannot access this endpoint.")
 				return
 			}
 
 			clientIP := httpserver.ClientIP(r, trustedProxies)
 			cred, err := auth.AuthenticateSecret(r.Context(), rawKey, clientIP)
+			if errors.Is(err, ErrBackendUnavailable) {
+				w.Header().Set("Retry-After", "30")
+				httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Authentication is temporarily unavailable.")
+				return
+			}
 			if err != nil {
-				httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid, expired, or revoked API credential.")
+				httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid, expired, or revoked API credential.")
 				return
 			}
 
@@ -94,7 +100,9 @@ func KindAllowsScope(kind string, required AccessScope) bool {
 	}
 }
 
-func extractRawCredential(r *http.Request, required AccessScope) string {
+// RawCredential returns the key of a request: Authorization: Bearer or, for
+// ingestion, X-Vigia-Key.
+func RawCredential(r *http.Request, required AccessScope) string {
 	if authz := r.Header.Get("Authorization"); authz != "" {
 		const prefix = "Bearer "
 		if strings.HasPrefix(authz, prefix) {
@@ -108,3 +116,6 @@ func extractRawCredential(r *http.Request, required AccessScope) string {
 	}
 	return ""
 }
+
+// IsDSNKey reports whether raw looks like a public DSN key.
+func IsDSNKey(raw string) bool { return len(raw) == DSNKeyLength && isLowerHex(raw) }

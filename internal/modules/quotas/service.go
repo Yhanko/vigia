@@ -140,12 +140,21 @@ type Plan struct {
 	MaxMembers              int32
 	MaxAlertRulesPerProject int32
 	MaxNotificationTargets  int32
+	MaxMonitors             int32
+	MaxLogsPerDay           int32
+	MaxSpansPerDay          int32
+	MaxRecordsPerMin        int32
 	MaxArtifactBytes        int64
 	EventRetentionDays      int32
 }
 
 // UsageSnapshot summarizes current UTC day/month usage and resource counts.
 type UsageSnapshot struct {
+	// Telemetry is today's use by resource (ResourceLogs, …).
+	Telemetry     map[string]int64
+	LogsLimitDay  int32
+	SpansLimitDay int32
+
 	PlanID                  string
 	DayStart                string
 	MonthStart              string
@@ -539,6 +548,62 @@ func (s *Service) CheckMemberLimitTx(ctx context.Context, tx pgx.Tx, orgUUID pgt
 	return nil
 }
 
+// pendingTargetWindow is how long an unverified destination counts towards the
+// limit. It is longer than any opt-in challenge (ADR-018 §3.4).
+const pendingTargetWindow = time.Hour
+
+// AlertRuleLimitReachedTx reports whether the project already has every alert
+// rule its plan allows (ADR-009 §3.1). It must run in the transaction that
+// inserts the rule: it holds a lock until that transaction ends.
+func (s *Service) AlertRuleLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID, projectUUID pgtype.UUID) (bool, error) {
+	plan, err := s.lockedPlanTx(ctx, tx, orgUUID, "alert_rules")
+	if err != nil {
+		return false, err
+	}
+	n, err := s.q.WithTx(tx).CountAlertRulesByProject(ctx, sqlcgen.CountAlertRulesByProjectParams{
+		OrganizationID: orgUUID, ProjectID: projectUUID,
+	})
+	return n >= plan.MaxAlertRulesPerProject, err
+}
+
+// NotificationTargetLimitReachedTx reports whether the organization already has
+// every notification destination its plan allows. Same transaction rule as
+// AlertRuleLimitReachedTx.
+func (s *Service) NotificationTargetLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) (bool, error) {
+	plan, err := s.lockedPlanTx(ctx, tx, orgUUID, "notification_targets")
+	if err != nil {
+		return false, err
+	}
+	n, err := s.q.WithTx(tx).CountNotificationTargetsByOrg(ctx, sqlcgen.CountNotificationTargetsByOrgParams{
+		OrganizationID: orgUUID,
+		PendingSince:   pgtype.Timestamptz{Time: s.clk.Now().UTC().Add(-pendingTargetWindow), Valid: true},
+	})
+	return n >= plan.MaxNotificationTargets, err
+}
+
+// MonitorLimitReachedTx reports whether the organization already has every
+// monitor its plan allows. Same transaction rule as AlertRuleLimitReachedTx.
+func (s *Service) MonitorLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) (bool, error) {
+	plan, err := s.lockedPlanTx(ctx, tx, orgUUID, "monitors")
+	if err != nil {
+		return false, err
+	}
+	n, err := s.q.WithTx(tx).CountMonitorsByOrg(ctx, orgUUID)
+	return n >= plan.MaxMonitors, err
+}
+
+func (s *Service) lockedPlanTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID, resource string) (sqlcgen.GetOrganizationPlanRow, error) {
+	qtx := s.q.WithTx(tx)
+	if err := qtx.LockOrganizationQuota(ctx, sqlcgen.LockOrganizationQuotaParams{Resource: resource, OrganizationID: orgUUID}); err != nil {
+		return sqlcgen.GetOrganizationPlanRow{}, err
+	}
+	plan, err := qtx.GetOrganizationPlan(ctx, orgUUID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return plan, ErrNotFound
+	}
+	return plan, err
+}
+
 // GetQuotas returns the organization's plan limits after RBAC authorization.
 func (s *Service) GetQuotas(ctx context.Context, tenantID database.TenantID, actor organizations.Actor) (Plan, error) {
 	if err := s.authorize(ctx, tenantID, actor, organizations.PermOrgRead); err != nil {
@@ -636,7 +701,15 @@ func (s *Service) GetUsage(ctx context.Context, tenantID database.TenantID, acto
 		}
 	}
 
+	telemetry, err := s.telemetryUsage(ctx, tenantID, orgUUID, now)
+	if err != nil {
+		return UsageSnapshot{}, err
+	}
+
 	return UsageSnapshot{
+		Telemetry:               telemetry,
+		LogsLimitDay:            plan.MaxLogsPerDay,
+		SpansLimitDay:           plan.MaxSpansPerDay,
 		PlanID:                  plan.ID,
 		DayStart:                dayStart.Format("2006-01-02"),
 		MonthStart:              monthStart.Format("2006-01"),
@@ -722,7 +795,7 @@ func (s *Service) FlushDirtyUsage(ctx context.Context) (int, error) {
 					return err
 				}
 			}
-			return nil
+			return s.flushTelemetryTx(ctx, tx, orgID, orgUUID, now)
 		})
 		if txErr != nil {
 			s.logger.Warn("failed to flush usage aggregate", "org_id", orgID, "error", txErr)
@@ -947,6 +1020,10 @@ func mapPlan(r sqlcgen.GetOrganizationPlanRow) Plan {
 		MaxMembers:              r.MaxMembers,
 		MaxAlertRulesPerProject: r.MaxAlertRulesPerProject,
 		MaxNotificationTargets:  r.MaxNotificationTargets,
+		MaxMonitors:             r.MaxMonitors,
+		MaxLogsPerDay:           r.MaxLogsPerDay,
+		MaxSpansPerDay:          r.MaxSpansPerDay,
+		MaxRecordsPerMin:        r.MaxRecordsPerMin,
 		MaxArtifactBytes:        r.MaxArtifactBytes,
 		EventRetentionDays:      r.EventRetentionDays,
 	}

@@ -18,7 +18,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-const pinnedCaddyImage = "caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d"
+const pinnedCaddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
 
 // TestCaddyfileRealBehavior runs the pinned Caddy image with the real,
 // unmodified infrastructure/docker/caddy/Caddyfile in front of fake "api" and

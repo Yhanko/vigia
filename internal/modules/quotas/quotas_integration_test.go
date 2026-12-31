@@ -20,6 +20,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
@@ -58,10 +59,11 @@ func TestQuotasIntegration(t *testing.T) {
 	// Start TimescaleDB.
 	pgContainer, err := testcontainers.Run(ctx, timescaleImage,
 		testcontainers.WithEnv(map[string]string{
-			"POSTGRES_USER":     "vigia_admin",
-			"POSTGRES_PASSWORD": "test_admin_password",
-			"POSTGRES_DB":       "vigia",
-			"NO_TS_TUNE":        "true",
+			"POSTGRES_USER":        "vigia_admin",
+			"POSTGRES_PASSWORD":    "test_admin_password",
+			"POSTGRES_DB":          "vigia",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
+			"NO_TS_TUNE":           "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithWaitStrategy(
@@ -404,6 +406,91 @@ func TestQuotasIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("alert rule and destination limits hold under concurrency and per tenant", func(t *testing.T) {
+		if _, err := adminPool.Exec(ctx, `UPDATE plans SET max_alert_rules_per_project = 3, max_notification_targets = 3 WHERE id = 'tiny_test'`); err != nil {
+			t.Fatal(err)
+		}
+		projA, projB := uuid.New(), uuid.New()
+		if _, err := adminPool.Exec(ctx, `INSERT INTO projects (id, organization_id, public_id, name, slug, platform, status)
+			VALUES ($1, $2, 990001, 'Limits A', 'limits-a', 'go', 'active'), ($3, $4, 990002, 'Limits B', 'limits-b', 'go', 'active')`, projA, orgA, projB, orgB); err != nil {
+			t.Fatal(err)
+		}
+		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
+			Pool: pool, Authorizer: allowAll{}, Limiter: svc, Enqueuer: noEnqueue{}, Clock: fakeClock,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		create := func(tid database.TenantID, user, project uuid.UUID) error {
+			_, err := alertSvc.CreateRule(ctx, tid, organizations.Actor{UserID: user.String()}, alerts.CreateRuleInput{
+				ProjectID: project.String(), Name: "r", RuleType: alerts.RuleTypeNewIssue,
+			})
+			return err
+		}
+		errs := make(chan error, 8)
+		for range cap(errs) {
+			go func() { errs <- create(tidA, userA, projA) }()
+		}
+		created, refused := 0, 0
+		for range cap(errs) {
+			switch err := <-errs; {
+			case err == nil:
+				created++
+			case errors.Is(err, alerts.ErrQuotaExceeded):
+				refused++
+			default:
+				t.Fatalf("CreateRule: %v", err)
+			}
+		}
+		if created != 3 || refused != 5 {
+			t.Fatalf("created %d, refused %d; want 3 and 5", created, refused)
+		}
+		if err := create(tidB, userB, projB); err != nil {
+			t.Fatalf("org B is limited by org A: %v", err)
+		}
+
+		// Two active + one recent opt-in reach the limit; a disabled one and an
+		// abandoned opt-in do not count.
+		seed := func(status string, createdAt time.Time) {
+			t.Helper()
+			id := uuid.New()
+			if _, err := adminPool.Exec(ctx, `INSERT INTO notification_destinations
+				(id, organization_id, owner_user_id, channel, name, config_encrypted, address_hmac, status, created_at)
+				VALUES ($1, $2, $3, 'whatsapp', 'd', '\x01', $4, $5, $6)`, id, orgA, userA, append(id[:], id[:]...), status, createdAt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reached := func(tid database.TenantID, org uuid.UUID) (hit bool) {
+			t.Helper()
+			err := database.WithTenantTx(ctx, pool, tid, func(tx pgx.Tx) (err error) {
+				hit, err = svc.NotificationTargetLimitReachedTx(ctx, tx, pgtype.UUID{Bytes: org, Valid: true})
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return hit
+		}
+		now := fakeClock.Now()
+		seed("active", now)
+		seed("active", now)
+		seed("disabled", now)
+		seed("pending_verification", now.Add(-2*time.Hour))
+		if reached(tidA, orgA) {
+			t.Fatal("disabled or abandoned destinations count towards the limit")
+		}
+		seed("pending_verification", now)
+		if !reached(tidA, orgA) {
+			t.Fatal("limit not reached with 2 active and 1 recent pending of 3")
+		}
+		if reached(tidB, orgB) {
+			t.Fatal("org B sees org A's destinations")
+		}
+		if _, err := adminPool.Exec(ctx, `DELETE FROM projects WHERE id IN ($1, $2)`, projA, projB); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("GetUsage and GetQuotas enforce RBAC and cross-tenant 404", func(t *testing.T) {
 		actorA := organizations.Actor{UserID: userA.String(), Email: "owner-a@example.com", MFAEnabled: true}
 		actorB := organizations.Actor{UserID: userB.String(), Email: "owner-b@example.com", MFAEnabled: true}
@@ -459,3 +546,11 @@ func TestQuotasIntegration(t *testing.T) {
 		})
 	})
 }
+
+type allowAll struct{}
+
+func (allowAll) Authorize(context.Context, database.TenantID, organizations.Actor, organizations.Permission) (string, error) {
+	return organizations.RoleOwner, nil
+}
+
+type noEnqueue struct{ alerts.TxEnqueuer }

@@ -28,13 +28,19 @@ const (
 	QueueMaintenance   = "maintenance"
 	QueueCollectors    = "collectors"
 	QueueChecks        = "checks"
+	// QueueTelemetry holds logs and spans, so a burst of them never delays
+	// errors or metrics (ADR-006 §3.5).
+	QueueTelemetry = "telemetry"
 
-	ConcurrencyIngest        = 16
+	// Ingest jobs mostly wait for their batch: this is how many events can be
+	// in one, not how many connections are used.
+	ConcurrencyIngest        = 64
 	ConcurrencyAlerts        = 4
 	ConcurrencyNotifications = 8
 	ConcurrencyMaintenance   = 2
 	ConcurrencyCollectors    = 10
 	ConcurrencyChecks        = 16
+	ConcurrencyTelemetry     = 4
 
 	MaxAttemptsIngest        = 5
 	MaxAttemptsAlerts        = 5
@@ -42,6 +48,12 @@ const (
 	MaxAttemptsMaintenance   = 3
 	MaxAttemptsCollectors    = 3
 	MaxAttemptsChecks        = 3
+	MaxAttemptsTelemetry     = 5
+
+	// RescueAfter is how long a job of a killed process stays stuck before it
+	// runs again. River never rescues a job that is still within its worker's
+	// own Timeout, so longer jobs are safe.
+	RescueAfter = 5 * time.Minute
 
 	// Completed/cancelled/discarded job retention from ADR-004 §3.4.
 	RetentionCompleted = 1 * time.Hour
@@ -81,6 +93,8 @@ type ClientOptions struct {
 	PeriodicJobs []*river.PeriodicJob
 	Logger       *slog.Logger
 	Metrics      *Metrics
+	// Middleware is installed on every client, insert-only ones included.
+	Middleware []rivertype.Middleware
 }
 
 // NewClient constructs a River client with ADR-004 queue concurrency, retention,
@@ -102,6 +116,18 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 		CancelledJobRetentionPeriod: RetentionCancelled,
 		DiscardedJobRetentionPeriod: RetentionDiscarded,
 		ReindexerSchedule:           nil,
+		RescueStuckJobsAfter:        RescueAfter,
+		Middleware:                  opts.Middleware,
+	}
+
+	// River elects one leader per database, whatever queues its clients work. The
+	// leader enqueues only its own periodic jobs and discards stuck jobs of kinds
+	// it does not know, so only the worker, which knows every kind, may lead.
+	if opts.Role != RoleWorker {
+		if len(opts.PeriodicJobs) > 0 {
+			return nil, fmt.Errorf("jobs: periodic jobs must be registered in the worker, not in %q: only the worker can be River's leader", opts.Role)
+		}
+		cfg.LeaderElectionDisabled = true
 	}
 
 	switch opts.Role {
@@ -117,6 +143,7 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 			QueueIngest:      {MaxWorkers: ConcurrencyIngest},
 			QueueAlerts:      {MaxWorkers: ConcurrencyAlerts},
 			QueueMaintenance: {MaxWorkers: ConcurrencyMaintenance},
+			QueueTelemetry:   {MaxWorkers: ConcurrencyTelemetry},
 		}
 	case RoleDispatcher:
 		if opts.Workers == nil {
@@ -131,7 +158,6 @@ func NewClient(opts ClientOptions) (*river.Client[pgx.Tx], error) {
 			opts.Workers = river.NewWorkers()
 		}
 		cfg.Workers = opts.Workers
-		cfg.PeriodicJobs = opts.PeriodicJobs
 		cfg.Queues = map[string]river.QueueConfig{
 			QueueCollectors: {MaxWorkers: ConcurrencyCollectors},
 			QueueChecks:     {MaxWorkers: ConcurrencyChecks},

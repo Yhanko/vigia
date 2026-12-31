@@ -1,0 +1,60 @@
+# Optional overlay: the API reaches PostgreSQL through PgBouncer
+# (docs/runbooks/pool-de-ligacoes.md says when it is worth it).
+#   docker compose -f compose.yaml -f compose.pgbouncer.yaml up -d --build
+#
+# Only the api. The worker and dispatcher use River's LISTEN/NOTIFY and leader
+# election, which need a session of their own, and migrate runs DDL: all of
+# them keep connecting directly to the database.
+
+services:
+  pgbouncer:
+    image: vigia-pgbouncer:${VIGIA_VERSION:-dev}
+    build:
+      context: .
+      dockerfile: infrastructure/docker/pgbouncer/Dockerfile
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    tmpfs:
+      - /run/pgbouncer:size=1m,mode=0700,uid=65532,gid=65532
+    environment:
+      PGBOUNCER_POOL_SIZE: "15"
+    secrets:
+      - postgres_app_password
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      # migrate creates the vigia_app role.
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "6432"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          pids: 32
+          cpus: "0.25"
+          memory: 64M
+
+  api:
+    environment:
+      DATABASE_URL: postgresql://vigia_app@pgbouncer:6432/vigia?sslmode=disable
+    depends_on:
+      pgbouncer:
+        condition: service_healthy

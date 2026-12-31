@@ -18,6 +18,8 @@ function makeClient() {
   });
 }
 
+document.cookie = "vigia_csrf=signed-in";
+
 describe("TASKS 2.8 UX, accessibility, timezone and Portuguese standards (§18.4)", () => {
   it("formats UTC timestamps in the requested user timezone in Portuguese", () => {
     const luanda = formatDateTime("2026-11-28T23:30:00Z", "Africa/Luanda");
@@ -51,7 +53,9 @@ describe("TASKS 2.8 UX, accessibility, timezone and Portuguese standards (§18.4
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            items: [{ id: "org-1", name: "Yhanko", slug: "yhanko" }],
+            items: [
+              { organizationId: "org-1", name: "Yhanko", slug: "yhanko" },
+            ],
           }),
           { status: 200 },
         ),

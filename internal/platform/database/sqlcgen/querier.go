@@ -16,16 +16,23 @@ type Querier interface {
 	AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error
 	AssignIssue(ctx context.Context, arg AssignIssueParams) (Issue, error)
 	CancelOrganizationDeletion(ctx context.Context, arg CancelOrganizationDeletionParams) (Organization, error)
+	ClaimDueMonitors(ctx context.Context, maxMonitors int32) ([]ClaimDueMonitorsRow, error)
 	ConsumeTelegramLinkToken(ctx context.Context, arg ConsumeTelegramLinkTokenParams) (ConsumeTelegramLinkTokenRow, error)
 	ConsumeUserToken(ctx context.Context, arg ConsumeUserTokenParams) (ConsumeUserTokenRow, error)
 	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	CountActiveProjectsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
+	// Error rules and metric rules share the limit.
+	CountAlertRulesByProject(ctx context.Context, arg CountAlertRulesByProjectParams) (int32, error)
+	CountDashboardsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
 	// Occurrences of one issue per time bucket, for the issue chart (CTO #74).
 	// time_bucket is Apache-licensed TimescaleDB; uses the (organization_id,
 	// issue_id, received_at) index.
 	CountIssueEventsByBucket(ctx context.Context, arg CountIssueEventsByBucketParams) ([]CountIssueEventsByBucketRow, error)
 	CountMembersAndPendingInvitesByOrg(ctx context.Context, arg CountMembersAndPendingInvitesByOrgParams) (int32, error)
+	CountMonitorsByOrg(ctx context.Context, organizationID pgtype.UUID) (int32, error)
+	// Disabled destinations and abandoned opt-ins do not use up the limit.
+	CountNotificationTargetsByOrg(ctx context.Context, arg CountNotificationTargetsByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)
 	CountTestDispatchesForRuleSince(ctx context.Context, arg CountTestDispatchesForRuleSinceParams) (int64, error)
@@ -35,9 +42,14 @@ type Querier interface {
 	// dispatch/suppression log, and spike evaluation queries (TASKS 2.5, business-defaults.md §4.1).
 	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
 	CreateAlertRule(ctx context.Context, arg CreateAlertRuleParams) (AlertRule, error)
+	// Saved dashboards (README §7.4). Everything runs inside database.WithTenantTx.
+	CreateDashboard(ctx context.Context, arg CreateDashboardParams) (Dashboard, error)
 	CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) (Environment, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (CreateInvitationRow, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
+	// Uptime monitors (README §7.3). Except for ClaimDueMonitors and
+	// DropOldMonitorChunks, everything runs inside database.WithTenantTx.
+	CreateMonitor(ctx context.Context, arg CreateMonitorParams) (Monitor, error)
 	CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (CreateNotificationDestinationRow, error)
 	// Tenant-scoped notification policies, encrypted destinations, user subscriptions,
 	// delivery history, Telegram link tokens, and WhatsApp opt-in challenges
@@ -59,10 +71,13 @@ type Querier interface {
 	CreateUserToken(ctx context.Context, arg CreateUserTokenParams) error
 	CreateWhatsAppOptInChallenge(ctx context.Context, arg CreateWhatsAppOptInChallengeParams) (CreateWhatsAppOptInChallengeRow, error)
 	DeleteAlertRule(ctx context.Context, arg DeleteAlertRuleParams) (pgtype.UUID, error)
+	DeleteDashboard(ctx context.Context, arg DeleteDashboardParams) (int64, error)
 	DeleteEnvironment(ctx context.Context, arg DeleteEnvironmentParams) (int64, error)
 	DeleteIssue(ctx context.Context, arg DeleteIssueParams) (pgtype.UUID, error)
 	DeleteIssueEventsByIssue(ctx context.Context, arg DeleteIssueEventsByIssueParams) (int64, error)
+	DeleteIssuesWithoutEvents(ctx context.Context, arg DeleteIssuesWithoutEventsParams) (int64, error)
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
+	DeleteMonitor(ctx context.Context, arg DeleteMonitorParams) (int64, error)
 	DeleteNotificationDestination(ctx context.Context, arg DeleteNotificationDestinationParams) (pgtype.UUID, error)
 	DeleteNotificationPolicy(ctx context.Context, arg DeleteNotificationPolicyParams) (pgtype.UUID, error)
 	DeleteOldUsageAggregates(ctx context.Context, arg DeleteOldUsageAggregatesParams) (int64, error)
@@ -71,13 +86,25 @@ type Querier interface {
 	DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (DisableNotificationDestinationRow, error)
 	DisableSubscriptionsForDestination(ctx context.Context, arg DisableSubscriptionsForDestinationParams) error
 	DropOldIssueEventChunks(ctx context.Context, olderThan pgtype.Timestamptz) (int32, error)
+	DropOldLogAndSpanChunks(ctx context.Context) (int32, error)
+	DropOldMonitorChunks(ctx context.Context) (int32, error)
 	EnableUserMFA(ctx context.Context, arg EnableUserMFAParams) (int64, error)
+	EnvironmentInProject(ctx context.Context, arg EnvironmentInProjectParams) (bool, error)
+	// One day at a time, so each statement stays short. The caller deletes the
+	// issues that lost every event.
+	EraseSubjectEvents(ctx context.Context, arg EraseSubjectEventsParams) ([]pgtype.UUID, error)
+	EraseSubjectLogsAndSpans(ctx context.Context, arg EraseSubjectLogsAndSpansParams) (int64, error)
+	EraseSubjectTelemetryEvents(ctx context.Context, arg EraseSubjectTelemetryEventsParams) (int64, error)
+	ExpireDataRequests(ctx context.Context) (int64, error)
+	FinishDataRequest(ctx context.Context, arg FinishDataRequestParams) (int64, error)
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
 	GetAlertRuleByID(ctx context.Context, arg GetAlertRuleByIDParams) (AlertRule, error)
 	GetAlertRuleStateForUpdate(ctx context.Context, arg GetAlertRuleStateForUpdateParams) (AlertRuleState, error)
 	GetArtifactBundleByChecksum(ctx context.Context, arg GetArtifactBundleByChecksumParams) (ArtifactBundle, error)
 	GetArtifactChunk(ctx context.Context, arg GetArtifactChunkParams) (ArtifactChunk, error)
+	GetDashboard(ctx context.Context, arg GetDashboardParams) (Dashboard, error)
+	GetDataRequest(ctx context.Context, arg GetDataRequestParams) (DataRequest, error)
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
 	GetIssueProject(ctx context.Context, arg GetIssueProjectParams) (pgtype.UUID, error)
@@ -85,6 +112,8 @@ type Querier interface {
 	GetLatestUserWhatsAppOptIn(ctx context.Context, arg GetLatestUserWhatsAppOptInParams) (GetLatestUserWhatsAppOptInRow, error)
 	GetMembershipByID(ctx context.Context, arg GetMembershipByIDParams) (Membership, error)
 	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (Membership, error)
+	GetMonitor(ctx context.Context, arg GetMonitorParams) (Monitor, error)
+	GetMonitorForUpdate(ctx context.Context, arg GetMonitorForUpdateParams) (Monitor, error)
 	GetNotificationByIdempotencyKey(ctx context.Context, arg GetNotificationByIdempotencyKeyParams) (GetNotificationByIdempotencyKeyRow, error)
 	GetNotificationByProviderMessageID(ctx context.Context, arg GetNotificationByProviderMessageIDParams) (GetNotificationByProviderMessageIDRow, error)
 	GetNotificationDestinationByID(ctx context.Context, arg GetNotificationDestinationByIDParams) (GetNotificationDestinationByIDRow, error)
@@ -99,6 +128,9 @@ type Querier interface {
 	GetSourceMapArtifactByReleasePath(ctx context.Context, arg GetSourceMapArtifactByReleasePathParams) (SourcemapArtifact, error)
 	GetTeamByID(ctx context.Context, arg GetTeamByIDParams) (Team, error)
 	GetTeamInOrg(ctx context.Context, arg GetTeamInOrgParams) (pgtype.UUID, error)
+	GetTraceSamplePercent(ctx context.Context, arg GetTraceSamplePercentParams) (int16, error)
+	// Only projects the organization still shows.
+	GetTraceSpans(ctx context.Context, arg GetTraceSpansParams) ([]GetTraceSpansRow, error)
 	GetUsageAggregate(ctx context.Context, arg GetUsageAggregateParams) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -108,13 +140,20 @@ type Querier interface {
 	IncrementSessionMFAFailedAttempts(ctx context.Context, arg IncrementSessionMFAFailedAttemptsParams) (IncrementSessionMFAFailedAttemptsRow, error)
 	IncrementWhatsAppOptInAttempts(ctx context.Context, arg IncrementWhatsAppOptInAttemptsParams) (int32, error)
 	InsertAlertDispatch(ctx context.Context, arg InsertAlertDispatchParams) (AlertDispatch, error)
+	InsertDataRequest(ctx context.Context, arg InsertDataRequestParams) (DataRequest, error)
 	InsertGlobalAuditLog(ctx context.Context, arg InsertGlobalAuditLogParams) error
 	InsertIssueEvent(ctx context.Context, arg InsertIssueEventParams) error
 	// Tenant-scoped issues, durable deduplication, event store, and retention queries
 	// (TASKS 2.3, ADR-003, ADR-009 §3.5, ADR-017 §3.9).
 	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
 	InsertIssueEventDedupID(ctx context.Context, arg InsertIssueEventDedupIDParams) (string, error)
+	// Logs and spans (ADR-022). Reads run with a short statement_timeout and
+	// plan_cache_mode = force_custom_plan, so optional filters cost nothing.
+	// Running the same job twice changes nothing: ids are created by the api.
+	InsertLogs(ctx context.Context, arg InsertLogsParams) (int64, error)
+	InsertMonitorCheckResult(ctx context.Context, arg InsertMonitorCheckResultParams) (int64, error)
 	InsertNotificationPending(ctx context.Context, arg InsertNotificationPendingParams) (InsertNotificationPendingRow, error)
+	InsertSpans(ctx context.Context, arg InsertSpansParams) (int64, error)
 	// Tenant-scoped append-only audit log queries (ADR-008, README §7.10, §9.2).
 	// Every query MUST run inside database.WithTenantTx(ctx, pool, tenantID, ...).
 	InsertTenantAuditLog(ctx context.Context, arg InsertTenantAuditLogParams) error
@@ -123,13 +162,25 @@ type Querier interface {
 	// WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
 	// 'pending_verification' never receives alerts (ADR-018 §3.4).
 	ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error)
+	// Integrations of the organization (webhook, Slack, Teams): one message per
+	// alert, no matter who created them or whether that person still belongs to
+	// the organization (CTO #102).
+	ListActiveSharedDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveSharedDestinationsRow, error)
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
+	// Who is told about incidents: owners and admins.
+	ListActiveVerifiedOrgManagers(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgManagersRow, error)
 	ListActiveVerifiedOrgOwners(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgOwnersRow, error)
 	ListActiveVerifiedTeamMembers(ctx context.Context, arg ListActiveVerifiedTeamMembersParams) ([]ListActiveVerifiedTeamMembersRow, error)
+	ListDashboards(ctx context.Context, organizationID pgtype.UUID) ([]Dashboard, error)
+	ListDataRequests(ctx context.Context, arg ListDataRequestsParams) ([]DataRequest, error)
 	ListDueDigestStatesForRule(ctx context.Context, arg ListDueDigestStatesForRuleParams) ([]AlertRuleState, error)
+	ListDuePurges(ctx context.Context, dollar_1 int32) ([]ListDuePurgesRow, error)
 	ListEnabledProjectEventRules(ctx context.Context, arg ListEnabledProjectEventRulesParams) ([]AlertRule, error)
 	ListIssueEventsByIssue(ctx context.Context, arg ListIssueEventsByIssueParams) ([]IssueEvent, error)
 	ListIssueSpikeCounts(ctx context.Context, arg ListIssueSpikeCountsParams) ([]ListIssueSpikeCountsRow, error)
+	ListLiveExportIDs(ctx context.Context, organizationID pgtype.UUID) ([]pgtype.UUID, error)
+	ListLiveObjectKeys(ctx context.Context, organizationID pgtype.UUID) ([]string, error)
+	ListMonitorCheckResults(ctx context.Context, arg ListMonitorCheckResultsParams) ([]MonitorCheckResult, error)
 	ListNotificationDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListNotificationDestinationsRow, error)
 	ListNotificationPolicies(ctx context.Context, organizationID pgtype.UUID) ([]NotificationPolicy, error)
 	ListOrgOwnerAndAdminEmails(ctx context.Context, organizationID pgtype.UUID) ([]string, error)
@@ -141,13 +192,21 @@ type Querier interface {
 	ListProjectCredentials(ctx context.Context, arg ListProjectCredentialsParams) ([]ListProjectCredentialsRow, error)
 	ListProjectEnvironments(ctx context.Context, arg ListProjectEnvironmentsParams) ([]Environment, error)
 	ListProjectIssues(ctx context.Context, arg ListProjectIssuesParams) ([]Issue, error)
+	ListProjectMonitors(ctx context.Context, arg ListProjectMonitorsParams) ([]Monitor, error)
 	ListProjectReleases(ctx context.Context, arg ListProjectReleasesParams) ([]Release, error)
 	ListProjectReleasesPage(ctx context.Context, arg ListProjectReleasesPageParams) ([]ListProjectReleasesPageRow, error)
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error)
+	ListRootSpans(ctx context.Context, arg ListRootSpansParams) ([]ListRootSpansRow, error)
 	ListTenantAuditLogsAfterCursor(ctx context.Context, arg ListTenantAuditLogsAfterCursorParams) ([]AuditLog, error)
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
+	ListTraceErrors(ctx context.Context, arg ListTraceErrorsParams) ([]ListTraceErrorsRow, error)
+	// What a user may handle: their own destinations and, for a manager, the
+	// integrations of the organization.
 	ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error)
 	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
+	// Serialises "count, then insert" for one limit of one organization until the
+	// transaction ends, so concurrent requests cannot pass the same count.
+	LockOrganizationQuota(ctx context.Context, arg LockOrganizationQuotaParams) error
 	LookupDSNKey(ctx context.Context, publicKey string) (LookupDSNKeyRow, error)
 	LookupDestinationsByAddressHMAC(ctx context.Context, arg LookupDestinationsByAddressHMACParams) ([]LookupDestinationsByAddressHMACRow, error)
 	LookupTelegramLinkToken(ctx context.Context, tokenHash []byte) (LookupTelegramLinkTokenRow, error)
@@ -156,8 +215,10 @@ type Querier interface {
 	MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error)
 	MarkNotificationSuppressed(ctx context.Context, arg MarkNotificationSuppressedParams) (MarkNotificationSuppressedRow, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
+	MonitorUptimeByDay(ctx context.Context, arg MonitorUptimeByDayParams) ([]MonitorUptimeByDayRow, error)
 	PurgeAuditLogs(ctx context.Context, batchLimit int32) (int64, error)
 	PurgeRetentionBatch(ctx context.Context, arg PurgeRetentionBatchParams) (PurgeRetentionBatchRow, error)
+	PurgeTenantBatch(ctx context.Context, arg PurgeTenantBatchParams) (PurgeTenantBatchRow, error)
 	RecordQuotaNotification(ctx context.Context, arg RecordQuotaNotificationParams) (int32, error)
 	RecordSoftBounce(ctx context.Context, arg RecordSoftBounceParams) (RecordSoftBounceRow, error)
 	RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error)
@@ -170,17 +231,27 @@ type Querier interface {
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	ScheduleOrganizationDeletion(ctx context.Context, arg ScheduleOrganizationDeletionParams) (Organization, error)
+	SearchLogs(ctx context.Context, arg SearchLogsParams) ([]SearchLogsRow, error)
+	// Calls between two services: a span whose parent, in the same trace, belongs
+	// to another one. The parent may be in another project and may have started
+	// before the period.
+	ServiceMapEdges(ctx context.Context, arg ServiceMapEdgesParams) ([]ServiceMapEdgesRow, error)
+	ServiceMapNodes(ctx context.Context, arg ServiceMapNodesParams) ([]ServiceMapNodesRow, error)
 	SetAPICredentialOverlapExpiry(ctx context.Context, arg SetAPICredentialOverlapExpiryParams) error
+	SetMonitorState(ctx context.Context, arg SetMonitorStateParams) error
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error
 	SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) (Project, error)
+	StartDataRequest(ctx context.Context, arg StartDataRequestParams) (DataRequest, error)
 	SumOrganizationArtifactBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	SumOrganizationPendingChunkBytes(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	TouchAPICredentialLastUsed(ctx context.Context, arg TouchAPICredentialLastUsedParams) error
 	TouchSourceMapArtifactLastUsed(ctx context.Context, arg TouchSourceMapArtifactLastUsedParams) error
 	UpdateAlertRule(ctx context.Context, arg UpdateAlertRuleParams) (AlertRule, error)
 	UpdateArtifactBundleStatus(ctx context.Context, arg UpdateArtifactBundleStatusParams) (ArtifactBundle, error)
+	UpdateDashboard(ctx context.Context, arg UpdateDashboardParams) (Dashboard, error)
 	UpdateIssueStatus(ctx context.Context, arg UpdateIssueStatusParams) (Issue, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (Membership, error)
+	UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (Monitor, error)
 	UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error)
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error)
 	UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Team, error)

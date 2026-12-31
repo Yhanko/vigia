@@ -104,7 +104,7 @@ func TestSourceMapsEndToEndADR017Sec7(t *testing.T) {
 			"POSTGRES_USER":        "vigia_admin",
 			"POSTGRES_PASSWORD":    "test_admin_password",
 			"POSTGRES_DB":          "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
 			"NO_TS_TUNE":           "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),

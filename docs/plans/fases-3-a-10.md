@@ -40,8 +40,8 @@ Ninguém faz `git push`. A publicação, a junção de `dev-b` e `phase-10` em `
 ```go
 // Open cria o incidente ou devolve o que já está aberto com a mesma dedup key.
 Open(ctx context.Context, tx pgx.Tx, in OpenInput) (incidentID uuid.UUID, created bool, err error)
-// Recover regista a recuperação e resolve o incidente aberto, se a política o permitir.
-Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) error
+// Recover regista a recuperação, resolve o incidente aberto, se a política o permitir, e devolve-o (nulo se não havia).
+Recover(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, dedupKey string, at time.Time) (incidentID uuid.UUID, err error)
 // InMaintenance diz se o âmbito está numa janela de manutenção nesse instante.
 InMaintenance(ctx context.Context, tx pgx.Tx, scope Scope, at time.Time) (bool, error)
 ```

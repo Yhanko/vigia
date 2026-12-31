@@ -12,6 +12,8 @@ const (
 	ChannelEmail    Channel = "email"
 	ChannelTelegram Channel = "telegram"
 	ChannelWhatsApp Channel = "whatsapp"
+	ChannelWebhook  Channel = "webhook"
+	ChannelWebPush  Channel = "webpush"
 	ChannelSlack    Channel = "slack"
 	ChannelTeams    Channel = "teams"
 )

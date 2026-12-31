@@ -439,7 +439,7 @@ O servidor faz pedidos a URLs configuradas pelos utilizadores: é um vector de r
 - Parâmetros: `interval`, `timeout`, `retries`, `expectedStatuses`, `expectedContent` (opcional).
 - Confirmação de downtime: N falhas consecutivas antes de declarar falha.
 - Critério de recuperação: M sucessos consecutivos.
-- Regiões de execução explícitas: uma única região de probe **não** garante disponibilidade global; documentar essa limitação.
+- Regiões de execução explícitas: uma única região de probe **não** garante disponibilidade global. Na V1 todos os checks partem do servidor do Vigia: "em falha" quer dizer que **esse servidor** não chegou ao destino, e uma falha de rede do próprio Vigia aparece como falha dos monitores.
 - Janelas de manutenção/silences excluem checks do cálculo de uptime.
 - Cálculo de uptime com definição explícita de timezone e limites do período.
 
@@ -551,6 +551,8 @@ stateDiagram-v2
 | Resumo/digest | Agregação de notificações de baixa severidade |
 | Meta-alerta | Alerta sobre falhas do próprio alert engine |
 | Escalation policies | Fase posterior |
+
+**Consistência eventual do motor de alertas:** o processo `vigia evaluator` avalia regras de métricas periodicamente sobre a tabela agregada `metrics_1m` com lock distribuído por `(rule_id, scope_key)` (Redis `SET NX` + fallback `pg_try_advisory_xact_lock`). Dados atrasados dentro da janela de ingestão e o ciclo de avaliação implicam consistência eventual: a transição `Normal → Pending → Firing → Resolved` reflecte os buckets disponíveis no instante da avaliação, os schedules perdidos são detectados e expostos em `vigia_evaluator_missed_schedules_total`, e falhas consecutivas de avaliação abrem automaticamente um meta-alerta (`source_type=platform`).
 
 ### 7.6 Incidentes
 
@@ -726,8 +728,8 @@ As regras de isolamento entre tenants estão na secção 11.1.
 | `environments` | id, organization_id, project_id, name, is_protected; único `(project_id, name)` |
 | `api_credentials` | id, organization_id, project_id, environment_id?, kind (`dsn`/`ingest`/`client`), name, prefix, secret_hash, scopes, allowed_origins?, expires_at, last_used_at, revoked_at, created_by |
 | `collectors` | id, organization_id, project_id, type, config_encrypted, mapping, cursor, interval_seconds, enabled, last_run_at, last_status |
-| `monitors` | id, organization_id, project_id, environment_id, target, method, interval_seconds, timeout_ms, expected_statuses, enabled |
-| `monitor_check_results` | id, monitor_id, organization_id, checked_at, status, http_status, latency_ms, error_code |
+| `monitors` | id, organization_id, project_id, environment_id?, name, url, method, interval_seconds, timeout_ms, retries, expected_statuses, expected_content?, follow_redirects, failure_threshold, recovery_threshold, severity, enabled, state |
+| `monitor_check_results` | monitor_id, checked_at, organization_id, project_id, status, http_status, latency_ms, error_code, attempts, maintenance, manual (hypertable com RLS; 31 dias) |
 | `alert_rules` | id, organization_id, project_id, query_definition (JSONB versionado), operator, threshold, for_seconds, evaluation_interval_seconds, severity, no_data_behavior, notification_policy_id, enabled, version |
 | `alert_state` | id, organization_id, alert_rule_id, scope_key, state, pending_since, firing_since, last_evaluated_at, last_value, last_evaluation_error, consecutive_errors, dedup_key; único `(alert_rule_id, scope_key)` |
 | `incidents` | id, organization_id, project_id, environment_id, alert_rule_id?, title, severity, status, dedup_key, started_at, acknowledged_at/by, resolved_at/by, assigned_to |
@@ -740,7 +742,7 @@ As regras de isolamento entre tenants estão na secção 11.1.
 | `silences` / `maintenance_windows` | id, organization_id, scope, starts_at, ends_at, created_by |
 | `issues` / `issue_events` | id, organization_id, project_id, environment_id, fingerprint, title, level, status, first/last_seen, occurrence_count, release; único `(project_id, fingerprint)`; `issue_events` em hypertable com chunks em schema privado e RLS (ADR-003) |
 | `telemetry_events` | id, organization_id, project_id, environment_id?, event_id, schema_version, source, event_type, severity, title, occurred_at, received_at, attributes (hypertable com RLS, ADR-016) |
-| `dashboards` | id, organization_id, project_id?, name, config (JSONB versionada de widgets), created_by (Fase 7) |
+| `dashboards` | id, organization_id, project_id?, name, config (JSONB com `schemaVersion`), revision (edição concorrente responde `409`), created_by |
 | `audit_logs` | id, organization_id, actor, action, resource, result, ip, user_agent, request_id, changes |
 | `quotas` / `usage_aggregates` | id, organization_id, recurso, limite / consumo, período |
 
@@ -888,7 +890,9 @@ Prefixo `/api/v1`. JSON, timestamps UTC ISO-8601, IDs opacos, OpenAPI gerado e v
 
 **Credentials:** `GET|POST /projects/:id/credentials` · `POST /credentials/:id/rotate` · `POST /credentials/:id/revoke`
 
-**Ingestão:** `POST /ingest/metrics` · `/ingest/events` (fase 3) · `/ingest/logs` e `/ingest/otel` (fase 9)
+**Ingestão:** `POST /ingest/metrics` · `/ingest/events` (fase 3) · `/ingest/logs`, `/ingest/otel/v1/logs` e `/ingest/otel/v1/traces` (fase 9, ADR-006)
+
+**Logs e traces (leitura, fase 9, ADR-022):** `GET /organizations/:id/projects/:projectId/logs` · `…/traces` · `…/service-map` · `GET /organizations/:id/traces/:traceId`
 
 **Ingestão compatível com SDKs Sentry (fora de `/api/v1`, contrato dos SDKs; fase 2, ADR-017):** `POST`/`OPTIONS /api/{public_id}/envelope/` · `POST`/`OPTIONS /api/{public_id}/store/` (com e sem barra final; auth `X-Sentry-Auth`, `Authorization: Sentry`, `?sentry_key=` ou `dsn` do envelope; `429` + `X-Sentry-Rate-Limits` + `Retry-After`) · Source maps (`sentry-cli`): `GET`/`POST /api/0/organizations/{orgId}/chunk-upload/` e `POST /api/0/organizations/{orgId}/artifactbundle/assemble/`
 
@@ -1271,7 +1275,7 @@ Throughput de ingestão, P95/P99, rajadas, lag de workers, profundidade da fila,
 5. Rolling/canary quando a infra permitir.
 6. Health/readiness checks; monitorizar o deploy.
 7. Rollback documentado e ensaiado.
-8. Feature flags para mudanças de risco.
+8. Feature flags para mudanças de risco: `FEATURES_DISABLED` desliga uma funcionalidade sem publicar código (as rotas respondem `503` e o trabalho periódico pára; os dados ficam).
 
 ### 16.3 Migrations
 
@@ -1464,43 +1468,45 @@ Uma feature só está concluída quando:
 
 ## 22. Checklist de produção
 
+`[x]` feito e testado no repositório; `[~]` falta a parte indicada. A aprovação é do CTO e do CEO.
+
 **Segurança**
-- [ ] MFA para contas privilegiadas
-- [ ] RBAC imposto no backend
-- [ ] Testes cross-tenant verdes
-- [ ] API keys com hash e revogáveis
-- [ ] Secret manager em uso
-- [ ] TLS em todo o lado
-- [ ] Defesas SSRF testadas
-- [ ] Rate limit e quotas activos
-- [ ] Redacção testada
-- [ ] CSP e security headers
-- [ ] Scan de dependências e imagens
-- [ ] Audit logs activos
-- [ ] Backups encriptados e com acesso restrito
+- [x] MFA para contas privilegiadas
+- [x] RBAC imposto no backend
+- [x] Testes cross-tenant verdes
+- [x] API keys com hash e revogáveis
+- [~] Secret manager em uso *(segredos em ficheiros Docker; falta confirmar no VPS)*
+- [~] TLS em todo o lado *(Caddy testado localmente; falta confirmar no VPS)*
+- [x] Defesas SSRF testadas
+- [x] Rate limit e quotas activos
+- [x] Redacção testada
+- [x] CSP e security headers
+- [~] Scan de dependências e imagens *(as do Vigia em cada execução do CI; faltam as de terceiros)*
+- [x] Audit logs activos
+- [~] Backups encriptados e com acesso restrito *(cifra e restore testados; falta confirmar no VPS)*
 
 **Fiabilidade**
-- [ ] Health/readiness/liveness
-- [ ] Retry/backoff, DLQ, idempotência, outbox
-- [ ] Backpressure
-- [ ] Resource limits e graceful shutdown
-- [ ] Restore de backup testado
-- [ ] Rollback ensaiado
-- [ ] Runbooks escritos
+- [x] Health/readiness/liveness
+- [x] Retry/backoff, DLQ, idempotência, outbox
+- [x] Backpressure
+- [x] Resource limits e graceful shutdown
+- [~] Restore de backup testado *(em containers; falta no VPS)*
+- [~] Rollback ensaiado *(em containers; falta no VPS)*
+- [x] Runbooks escritos
 
 **Qualidade**
-- [ ] Unit, integração, contrato, E2E
-- [ ] Performance e resiliência
-- [ ] Testes de migration e segurança
+- [x] Unit, integração, contrato, E2E
+- [~] Performance e resiliência *(medidas localmente; faltam o VPS e o failover)*
+- [x] Testes de migration e segurança
 
 **Operação**
-- [ ] Dashboards e alertas internos
-- [ ] Canal de alerta externo independente
-- [ ] SLOs definidos
-- [ ] Logs estruturados
-- [ ] Processo de incidentes
-- [ ] Baseline de capacidade
-- [ ] Retenção e controlo de custos/uso
+- [~] Dashboards e alertas internos *(no repositório; falta correr no VPS)*
+- [~] Canal de alerta externo independente *(runbook escrito; falta activar)*
+- [x] SLOs definidos
+- [x] Logs estruturados
+- [x] Processo de incidentes
+- [~] Baseline de capacidade *(local; falta no VPS)*
+- [x] Retenção e controlo de custos/uso
 
 ---
 
@@ -1737,7 +1743,7 @@ DATABASE_URL=postgresql://vigia_app@db:5432/vigia?sslmode=disable
 DATABASE_PASSWORD_FILE=/run/secrets/postgres_app_password
 # Apenas no job vigia migrate (usa superuser vigia + postgres_password):
 DATABASE_APP_PASSWORD_FILE=/run/secrets/postgres_app_password
-DATABASE_MAX_CONNS=20
+DATABASE_MAX_CONNS=20                           # por processo; a soma tem de caber em max_connections
 DATABASE_STATEMENT_TIMEOUT=10s
 REDIS_ADDR=redis:6379
 REDIS_PASSWORD_FILE=/run/secrets/redis_password
@@ -1751,7 +1757,9 @@ TRUSTED_PROXIES=                                # CIDRs do reverse proxy em stag
 API_MAX_BODY_BYTES=262144
 INGEST_MAX_PAYLOAD_BYTES=1048576
 INGEST_MAX_BATCH_ITEMS=500
+OTLP_MAX_BATCH_ITEMS=2000                       # logs ou spans por pedido OTLP (ADR-006)
 QUERY_MAX_RANGE_DAYS=31
+FEATURES_DISABLED=                              # interruptores: otlp_ingest, monitors, collectors, metric_alerts
 
 # Selecção de adaptadores (ADR-020; cada adaptador valida a sua própria config via LoadConfig).
 # Qualquer canal ainda sem conta activa pode ficar em "none" sem impedir o arranque (CTO #78).
@@ -1780,6 +1788,11 @@ ELECTROSOFTWARE_BASE_URL=
 ELECTROSOFTWARE_INSTANCE=
 ELECTROSOFTWARE_API_KEY_FILE=/run/secrets/electrosoftware_api_key         # api e dispatcher
 ELECTROSOFTWARE_WEBHOOK_TOKEN_FILE=/run/secrets/electrosoftware_webhook_token # apenas api
+
+# Observabilidade do próprio Vigia (§14.3); tudo opcional e desligado por defeito
+VIGIA_SELF_DSN_FILE=                            # ficheiro com o DSN do projecto que recebe os erros do Vigia
+OTEL_EXPORTER_OTLP_ENDPOINT=                    # traces OpenTelemetry
+VIGIA_PPROF=                                    # liga o pprof, só em loopback
 
 # Web Push (Fase 5)
 VAPID_PUBLIC_KEY=

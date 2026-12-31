@@ -12,6 +12,8 @@ import (
 const (
 	defaultBreakerThreshold = 5
 	defaultBreakerCooldown  = 30 * time.Second
+	// maxRetryAfter bounds how long one provider answer can delay an alert.
+	maxRetryAfter = time.Hour
 )
 
 type breakerState struct {
@@ -90,10 +92,7 @@ func (b *CircuitBreaker) RecordFailure(channel string) {
 // RetryDelay computes exponential backoff with jitter (or honors provider RetryAfter).
 func RetryDelay(attempt int, retryAfter time.Duration) time.Duration {
 	if retryAfter > 0 {
-		if retryAfter > 5*time.Minute {
-			return 5 * time.Minute
-		}
-		return retryAfter
+		return min(retryAfter, maxRetryAfter)
 	}
 	if attempt < 1 {
 		attempt = 1

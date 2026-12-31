@@ -48,6 +48,33 @@ Pressupostos iniciais para um servidor VPS dedicado de entrada (ex.: **4 vCPU, 8
 | **MVP (50 orgs — topo)** | 5 000 000 | 16 KB | ~80 GB (~2,7 GB/dia) | **16–20 GB** | ~15–20 GB | **~35–40 GB** *(cabe com folga em 160–250 GB NVMe)* |
 | **V1 (250 orgs)** | 25 000 000 | 16 KB | ~400 GB (~13,3 GB/dia) | **80–100 GB** | ~50–60 GB | **~140–160 GB** *(exige volume ≥ 300–500 GB NVMe)* |
 
+### 2.2 Baseline medido da ingestão de erros (2026-12-30)
+
+`TestIngestionAndIssuesLoadBenchmark_CTO53`: 250 eventos/s com API, worker, PostgreSQL e Redis na mesma máquina de desenvolvimento, partilhada com outros serviços. São valores para comparar versões entre si, não uma garantia para o VPS.
+
+| Medida | Antes: 16 jobs, lotes em paralelo (5 min) | 64 jobs, lotes em paralelo (60 s) | Agora: 64 jobs, um lote de cada vez por organização (5 min) |
+|---|---|---|---|
+| Eventos aceites / erros HTTP | 74 571 / 0 | 14 941 / 0 | 74 741 / 0 |
+| Processados no fim do teste | 50 627 | 4 094 | **74 741 (todos)** |
+| Maior atraso da fila | 33 350 eventos | 13 059 | **135** |
+| Ingestão P95 | 90 ms | 90 ms | 78 ms |
+| Login P95 durante a carga | 136 ms | 155 ms | 144 ms |
+
+O limite eram os lotes da mesma organização, à espera dos locks uns dos outros nas linhas de `issues`.
+
+**Um só erro repetido a 250 eventos/s (60 s):** todos os 13 066 eventos aceites foram processados, com atraso máximo de 100 e login P95 de 188 ms. A ingestão teve **P95 de 262 ms, acima do alvo de 100 ms**, e o gerador só conseguiu enviar 13 066 dos 15 000 previstos. Um teste de 20 s do mesmo cenário deu 82 ms, por isso falta perceber se é o código ou a máquina partilhada.
+
+**Falta medir:** várias organizações em simultâneo e o VPS de staging.
+
+### 2.3 Separação de processos segundo as medições (§4.4)
+
+| Processo | Estado | Porquê |
+|---|---|---|
+| `worker`, `dispatcher`, `evaluator`, `fetcher` | Separados | Uma fila lenta, um fornecedor em baixo ou um pedido para fora não param os outros; só `dispatcher` e `fetcher` têm saída para a internet |
+| `ingestion` | Continua dentro da `api` | A 1 000 registos/s a `api` usa 25 % de um CPU e 14 MB; quem limita é o disco do PostgreSQL, e isso não melhora com mais um processo |
+
+**Quando separar a `ingestion`:** se, no VPS, o P95 de `/api/v1/*` passar 300 ms durante uma rajada de ingestão, ou a `api` passar 70 % de CPU durante 5 minutos. A mudança é uma segunda instância do mesmo binário atrás do Caddy, com as rotas de ingestão.
+
 ---
 
 ## 3. RPO e RTO por classe de dado (§16.6)

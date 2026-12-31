@@ -8,11 +8,15 @@ import {
   LocalDateTime,
   StatusBanner,
 } from "./ViewState";
+import { MetricRules } from "./MetricRules";
 import {
   formatAuditResult,
   formatLevel,
   formatRuleType,
 } from "../utils/format";
+import type { components } from "../api/schema";
+
+type Schemas = components["schemas"];
 
 export function AlertsView({
   orgId,
@@ -33,9 +37,9 @@ export function AlertsView({
   const teamsQ = useQuery({
     queryKey: ["teams", orgId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{ id: string; name: string; slug: string }>;
-      }>(`/api/v1/organizations/${orgId}/teams`),
+      apiFetch<Schemas["TeamListResponse"]>(
+        `/api/v1/organizations/${orgId}/teams`,
+      ),
     enabled: Boolean(orgId),
   });
   const teams = teamsQ.data?.items ?? [];
@@ -46,19 +50,9 @@ export function AlertsView({
   const rulesQ = useQuery({
     queryKey: ["alert-rules", orgId, projectId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{
-          id: string;
-          name: string;
-          ruleType: string;
-          environment?: string;
-          minLevel: string;
-          cooldownMinutes: number;
-          enabled: boolean;
-          targetKind: string;
-          teamId?: string;
-        }>;
-      }>(`/api/v1/organizations/${orgId}/projects/${projectId}/alert-rules`),
+      apiFetch<Schemas["AlertRuleListResponse"]>(
+        `/api/v1/organizations/${orgId}/projects/${projectId}/alert-rules`,
+      ),
     enabled: Boolean(orgId && projectId),
   });
 
@@ -95,7 +89,7 @@ export function AlertsView({
 
   const testMut = useMutation({
     mutationFn: (ruleId: string) =>
-      apiFetch<{ queued: number; suppressed: number }>(
+      apiFetch<Schemas["TestAlertRuleResponse"]>(
         `/api/v1/organizations/${orgId}/alert-rules/${ruleId}/test`,
         {
           method: "POST",
@@ -222,6 +216,8 @@ export function AlertsView({
           ))}
         </div>
       )}
+
+      <MetricRules key={projectId} orgId={orgId} projectId={projectId} />
     </div>
   );
 }
@@ -230,27 +226,18 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
   const usageQ = useQuery({
     queryKey: ["usage", orgId],
     queryFn: () =>
-      apiFetch<{
-        eventsToday: number;
-        eventsThisMonth: number;
-        maxEventsPerDay: number;
-        maxEventsPerMonth: number;
-      }>(`/api/v1/organizations/${orgId}/usage`),
+      apiFetch<Schemas["OrganizationUsageResponse"]>(
+        `/api/v1/organizations/${orgId}/usage`,
+      ),
     enabled: Boolean(orgId),
   });
 
   const auditQ = useQuery({
     queryKey: ["audit", orgId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{
-          id: string;
-          action: string;
-          resourceType: string;
-          result: string;
-          createdAt: string;
-        }>;
-      }>(`/api/v1/organizations/${orgId}/audit-logs?limit=20`),
+      apiFetch<Schemas["AuditLogPageResponse"]>(
+        `/api/v1/organizations/${orgId}/audit-logs?limit=20`,
+      ),
     enabled: Boolean(orgId),
   });
 
@@ -279,14 +266,31 @@ export function OrgGovernanceView({ orgId }: { orgId: string }) {
             <div className="rounded-lg bg-slate-950 p-4">
               <div className="text-slate-300">Eventos hoje (UTC)</div>
               <div className="mt-1 text-xl font-bold text-white">
-                {usageQ.data.eventsToday} / {usageQ.data.maxEventsPerDay}
+                {usageQ.data.eventsUsedToday} / {usageQ.data.eventsLimitDay}
               </div>
             </div>
             <div className="rounded-lg bg-slate-950 p-4">
               <div className="text-slate-300">Eventos este mês (UTC)</div>
               <div className="mt-1 text-xl font-bold text-white">
-                {usageQ.data.eventsThisMonth} / {usageQ.data.maxEventsPerMonth}
+                {usageQ.data.eventsUsedMonth} / {usageQ.data.eventsLimitMonth}
               </div>
+            </div>
+            <div className="rounded-lg bg-slate-950 p-4">
+              <div className="text-slate-300">Logs hoje (UTC)</div>
+              <div className="mt-1 text-xl font-bold text-white">
+                {usageQ.data.logsUsedToday} / {usageQ.data.logsLimitDay}
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-950 p-4">
+              <div className="text-slate-300">Spans hoje (UTC)</div>
+              <div className="mt-1 text-xl font-bold text-white">
+                {usageQ.data.spansUsedToday} / {usageQ.data.spansLimitDay}
+              </div>
+              {usageQ.data.spansUnsampledToday > 0 && (
+                <div className="text-xs text-slate-300">
+                  {usageQ.data.spansUnsampledToday} fora da amostra
+                </div>
+              )}
             </div>
           </div>
         ) : (

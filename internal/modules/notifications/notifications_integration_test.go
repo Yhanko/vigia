@@ -20,7 +20,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -106,7 +108,7 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 			"POSTGRES_USER":        "vigia_admin",
 			"POSTGRES_PASSWORD":    "test_admin_password",
 			"POSTGRES_DB":          "vigia",
-			"POSTGRES_INITDB_ARGS": "--nosync",
+			"POSTGRES_INITDB_ARGS": "--nosync --set fsync=off",
 			"NO_TS_TUNE":           "true",
 		}),
 		testcontainers.WithExposedPorts("5432/tcp"),
@@ -668,6 +670,41 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 			t.Fatalf("unexpected created dest: %+v", createdDest)
 		}
 
+		// 6a-bis. With the plan limit reached, none of the three ways to add a
+		// destination works, and nothing is written.
+		full, err := notifications.NewHandler(notifications.HandlerConfig{
+			Pool: pool, Authorizer: orgSvc, Limiter: fullLimiter{}, Cipher: enc, AddressPepper: pepper,
+			BotUsername: "vigia_test_bot", WhatsAppSenderNumber: "+244900000000", Clock: fc,
+		})
+		if err != nil {
+			t.Fatalf("NewHandler: %v", err)
+		}
+		rowsBefore, rowsAfter := 0, 0
+		countRows := `SELECT (SELECT count(*) FROM notification_destinations) + (SELECT count(*) FROM telegram_link_tokens)`
+		if err := adminPool.QueryRow(ctx, countRows).Scan(&rowsBefore); err != nil {
+			t.Fatal(err)
+		}
+		for name, call := range map[string]func(http.ResponseWriter, *http.Request){
+			`{"email":"extra@vigia.ao"}`: func(w http.ResponseWriter, r *http.Request) {
+				full.CreateEmailNotificationDestination(w, r, orgA.String(), api.CreateEmailNotificationDestinationParams{})
+			},
+			`{"purpose":"user_chat"}`: func(w http.ResponseWriter, r *http.Request) {
+				full.CreateTelegramNotificationLink(w, r, orgA.String(), api.CreateTelegramNotificationLinkParams{})
+			},
+			`{"phone":"+244923000111"}`: func(w http.ResponseWriter, r *http.Request) {
+				full.StartWhatsAppOptIn(w, r, orgA.String(), api.StartWhatsAppOptInParams{})
+			},
+		} {
+			rec = httptest.NewRecorder()
+			call(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(name)).WithContext(ctxUserA))
+			if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "QUOTA_EXCEEDED") {
+				t.Fatalf("%s over the plan limit: got %d %s", name, rec.Code, rec.Body.String())
+			}
+		}
+		if err := adminPool.QueryRow(ctx, countRows).Scan(&rowsAfter); err != nil || rowsAfter != rowsBefore {
+			t.Fatalf("rows changed from %d to %d (err=%v)", rowsBefore, rowsAfter, err)
+		}
+
 		// 6b. Cross-tenant isolation: userB (only member of orgA) requesting orgB -> 404.
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgB.String()+"/notification-destinations", nil).WithContext(ctxUserB)
@@ -961,4 +998,10 @@ func (d *dynamicInboundHandler) Route() string                          { return
 func (d *dynamicInboundHandler) Verify(_ *http.Request, _ []byte) error { return nil }
 func (d *dynamicInboundHandler) Parse(_ []byte) ([]port.InboundEvent, error) {
 	return d.eventsFn(), nil
+}
+
+type fullLimiter struct{}
+
+func (fullLimiter) NotificationTargetLimitReachedTx(context.Context, pgx.Tx, pgtype.UUID) (bool, error) {
+	return true, nil
 }

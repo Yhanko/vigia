@@ -3,6 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, getErrorMessage } from "../api/client";
 import type { components } from "../api/schema";
 import { ErrorState, LocalDateTime, StatusBanner } from "./ViewState";
+import { Inbox } from "./Inbox";
+import {
+  BrowserPush,
+  DestinationActions,
+  IntegrationForms,
+} from "./Integrations";
+import type { Route } from "../lib/route";
 import {
   formatChannel,
   formatDestinationStatus,
@@ -49,7 +56,13 @@ export function maskPhoneDisplay(e164: string): string {
   return `${clean.slice(0, 5)} ••• ••• ${clean.slice(-3)}`;
 }
 
-export function NotificationsView({ orgId }: { orgId: string }) {
+export function NotificationsView({
+  orgId,
+  onOpen,
+}: {
+  orgId: string;
+  onOpen: (route: Route) => void;
+}) {
   const qc = useQueryClient();
   const [emailInput, setEmailInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("+244");
@@ -233,6 +246,8 @@ export function NotificationsView({ orgId }: { orgId: string }) {
       {errMsg && <ErrorState message={errMsg} />}
       {feedback && <StatusBanner message={feedback} />}
 
+      <Inbox orgId={orgId} onOpen={onOpen} />
+
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
         <h2 className="text-base font-semibold text-white">
           Canais de Notificação
@@ -366,8 +381,11 @@ export function NotificationsView({ orgId }: { orgId: string }) {
         </div>
       </section>
 
+      <IntegrationForms orgId={orgId} />
+      <BrowserPush orgId={orgId} />
+
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-3">
-        <h2 className="text-base font-semibold text-white">Os Meus Destinos</h2>
+        <h2 className="text-base font-semibold text-white">Destinos</h2>
         {destsQ.isLoading ? (
           <p role="status" className="text-sm text-slate-300">
             A carregar destinos…
@@ -399,6 +417,7 @@ export function NotificationsView({ orgId }: { orgId: string }) {
                     {d.disabledReason ? ` (${d.disabledReason})` : ""}
                   </div>
                 </div>
+                <DestinationActions orgId={orgId} destination={d} />
                 <button
                   type="button"
                   disabled={deleteDestMut.isPending}

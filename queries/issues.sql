@@ -129,11 +129,11 @@ RETURNING id, organization_id, project_id, fingerprint, grouping_version,
 INSERT INTO issue_events (
     id, organization_id, project_id, issue_id, event_id,
     environment, release, level, platform, payload_size,
-    received_at, occurred_at, tags, payload
+    received_at, occurred_at, tags, payload, trace_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
-    $11, $12, $13, $14
+    $11, $12, $13, $14, sqlc.narg(trace_id)
 );
 
 -- name: GetIssueByID :one
@@ -168,7 +168,7 @@ LIMIT sqlc.arg(page_limit);
 -- name: ListIssueEventsByIssue :many
 SELECT id, organization_id, project_id, issue_id, event_id,
        environment, release, level, platform, payload_size,
-       received_at, occurred_at, tags, payload
+       received_at, occurred_at, tags, payload, trace_id
 FROM issue_events
 WHERE organization_id = $1
   AND issue_id = $2

@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, getErrorMessage } from "../api/client";
 import { ErrorState, LocalDateTime, StatusBanner } from "./ViewState";
 import { formatMemberRole } from "../utils/format";
+import type { components } from "../api/schema";
+
+type Schemas = components["schemas"];
 
 export function MembersAndTeamsView({ orgId }: { orgId: string }) {
   const qc = useQueryClient();
@@ -17,39 +20,27 @@ export function MembersAndTeamsView({ orgId }: { orgId: string }) {
   const membersQ = useQuery({
     queryKey: ["members", orgId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{
-          id: string;
-          userId: string;
-          email: string;
-          name: string;
-          role: string;
-          status: string;
-        }>;
-      }>(`/api/v1/organizations/${orgId}/members`),
+      apiFetch<Schemas["MemberListResponse"]>(
+        `/api/v1/organizations/${orgId}/members`,
+      ),
     enabled: Boolean(orgId),
   });
 
   const invitesQ = useQuery({
     queryKey: ["invitations", orgId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{
-          id: string;
-          email: string;
-          role: string;
-          expiresAt: string;
-        }>;
-      }>(`/api/v1/organizations/${orgId}/invitations`),
+      apiFetch<Schemas["InvitationListResponse"]>(
+        `/api/v1/organizations/${orgId}/invitations`,
+      ),
     enabled: Boolean(orgId),
   });
 
   const teamsQ = useQuery({
     queryKey: ["teams", orgId],
     queryFn: () =>
-      apiFetch<{
-        items: Array<{ id: string; name: string; slug: string }>;
-      }>(`/api/v1/organizations/${orgId}/teams`),
+      apiFetch<Schemas["TeamListResponse"]>(
+        `/api/v1/organizations/${orgId}/teams`,
+      ),
     enabled: Boolean(orgId),
   });
 

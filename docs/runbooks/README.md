@@ -13,6 +13,15 @@ O diagnóstico vem a seguir.
 | [abuso-de-ingestao.md](abuso-de-ingestao.md) | um DSN ou um IP a enviar volume anormal |
 | [compromisso-de-credencial.md](compromisso-de-credencial.md) | um segredo, token, DSN ou conta pode ter sido exposto |
 | [exposicao-de-dados-de-tenant.md](exposicao-de-dados-de-tenant.md) | dados de uma organização podem ter sido vistos por outra pessoa ou organização |
+| [timescale-degradado.md](timescale-degradado.md) | hypertables lentas, retenção parada, extensão com problemas |
+| [pressao-de-disco.md](pressao-de-disco.md) | disco acima de 70 % ou a encher |
+| [migration-falhada.md](migration-falhada.md) | o deploy parou nas migrations |
+| [saturacao-de-workers.md](saturacao-de-workers.md) | workers vivos mas sem capacidade |
+| [pool-de-ligacoes.md](pool-de-ligacoes.md) | dimensionar ligações, activar o PgBouncer |
+| [pedidos-de-dados.md](pedidos-de-dados.md) | exportar ou eliminar dados a pedido de um cliente ou titular |
+| [desempenho.md](desempenho.md) | recolher perfis de CPU e memória com o `pprof` |
+| [monitorizacao-interna.md](monitorizacao-interna.md) | Prometheus, alertas internos, SLOs, traces |
+| [resposta-a-incidentes.md](resposta-a-incidentes.md) | severidades, papéis, comunicação, [postmortem](modelo-postmortem.md) |
 | [postgres-backup-restore.md](postgres-backup-restore.md) | backup, restore e verificação |
 | [email-dns-spf-dkim-dmarc.md](email-dns-spf-dkim-dmarc.md) | configuração e verificação de DNS (SPF, DKIM, DMARC) e Brevo |
 | [whatsapp-electrosoftware.md](whatsapp-electrosoftware.md) | operação do fornecedor de WhatsApp |

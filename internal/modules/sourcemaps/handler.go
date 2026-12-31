@@ -99,14 +99,14 @@ func (h *Handler) authenticateCLI(w http.ResponseWriter, r *http.Request, pathOr
 	authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
 	const prefix = "Bearer "
 	if len(authHdr) <= len(prefix) || !strings.EqualFold(authHdr[:len(prefix)], prefix) {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Missing Bearer vg_cli_ token.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Missing Bearer vg_cli_ token.")
 		return credentials.AuthenticatedCredential{}, database.TenantID{}, false
 	}
 	rawKey := strings.TrimSpace(authHdr[len(prefix):])
 	clientIP := httpserver.ClientIP(r, h.trustedProxies)
 	cred, err := h.auth.AuthenticateSecret(r.Context(), rawKey, clientIP)
 	if err != nil {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or revoked API token.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid or revoked API token.")
 		return credentials.AuthenticatedCredential{}, database.TenantID{}, false
 	}
 	if cred.Kind != credentials.KindClient || !slices.Contains(cred.Scopes, ScopeSourcemapsWrite) {
@@ -126,7 +126,7 @@ func (h *Handler) authenticateCLI(w http.ResponseWriter, r *http.Request, pathOr
 
 	tid, err := database.ParseTenantID(cred.OrganizationID)
 	if err != nil {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid tenant.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid tenant.")
 		return credentials.AuthenticatedCredential{}, database.TenantID{}, false
 	}
 	return cred, tid, true

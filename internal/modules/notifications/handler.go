@@ -42,8 +42,36 @@ type Authorizer interface {
 	Authorize(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, perm organizations.Permission) (string, error)
 }
 
+// TargetLimiter tells, inside the transaction that inserts a destination,
+// whether the organization already has every destination its plan allows.
+type TargetLimiter interface {
+	NotificationTargetLimitReachedTx(ctx context.Context, tx pgx.Tx, orgUUID pgtype.UUID) (bool, error)
+}
+
+// ErrTargetLimit means the plan allows no more notification destinations.
+var ErrTargetLimit = errors.New("notifications: plan destination limit exceeded")
+
+func checkTargetLimit(ctx context.Context, limiter TargetLimiter, tx pgx.Tx, orgUUID pgtype.UUID) error {
+	if limiter == nil {
+		return nil
+	}
+	reached, err := limiter.NotificationTargetLimitReachedTx(ctx, tx, orgUUID)
+	if err != nil {
+		return err
+	}
+	if reached {
+		return ErrTargetLimit
+	}
+	return nil
+}
+
+func writeTargetLimit(w http.ResponseWriter, r *http.Request) {
+	httpserver.WriteError(w, r, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Organization notification destination limit reached for your plan.")
+}
+
 // Handler implements the OpenAPI notification endpoints (CTO #66):
-//   - Destinations (list, create email, delete — strictly owner-scoped)
+//   - Destinations (list, create email, delete): each user's own, plus the
+//     integrations of the organization for its managers
 //   - Telegram single-use link (user_chat & group_project)
 //   - WhatsApp user-initiated opt-in (POST code + wa.me link, max 5/day; GET status)
 //   - User notification subscriptions / quiet hours
@@ -52,6 +80,7 @@ type Handler struct {
 	pool                 *pgxpool.Pool
 	q                    *sqlcgen.Queries
 	authz                Authorizer
+	limiter              TargetLimiter
 	cipher               SecretCipher
 	addressPepper        []byte
 	deliveryReceipts     map[port.Channel]bool
@@ -66,6 +95,7 @@ type Handler struct {
 type HandlerConfig struct {
 	Pool                 *pgxpool.Pool
 	Authorizer           Authorizer
+	Limiter              TargetLimiter
 	Cipher               SecretCipher
 	AddressPepper        []byte
 	DeliveryReceipts     map[port.Channel]bool
@@ -105,6 +135,7 @@ func NewHandler(cfg HandlerConfig) (*Handler, error) {
 		pool:                 cfg.Pool,
 		q:                    sqlcgen.New(cfg.Pool),
 		authz:                cfg.Authorizer,
+		limiter:              cfg.Limiter,
 		cipher:               cfg.Cipher,
 		addressPepper:        pepper,
 		deliveryReceipts:     receipts,
@@ -122,13 +153,17 @@ func (h *Handler) ListNotificationDestinations(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	_ = actor
+	manager, ok := h.isManager(w, r, tid, actor)
+	if !ok {
+		return
+	}
 	var rows []sqlcgen.ListUserNotificationDestinationsRow
 	err := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
 		var qErr error
 		rows, qErr = h.q.WithTx(tx).ListUserNotificationDestinations(r.Context(), sqlcgen.ListUserNotificationDestinationsParams{
 			OrganizationID: orgUUID,
 			OwnerUserID:    userUUID,
+			Manager:        manager,
 		})
 		return qErr
 	})
@@ -145,7 +180,7 @@ func (h *Handler) ListNotificationDestinations(w http.ResponseWriter, r *http.Re
 
 // CreateEmailNotificationDestination handles POST /api/v1/organizations/{orgId}/notification-destinations/email.
 func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, _ api.CreateEmailNotificationDestinationParams) {
-	_, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
+	actor, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
 	if !ok {
 		return
 	}
@@ -186,6 +221,9 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 
 	var created sqlcgen.CreateNotificationDestinationRow
 	err = database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		if lErr := checkTargetLimit(r.Context(), h.limiter, tx, orgUUID); lErr != nil {
+			return lErr
+		}
 		var cErr error
 		created, cErr = h.q.WithTx(tx).CreateNotificationDestination(r.Context(), sqlcgen.CreateNotificationDestinationParams{
 			ID:              destUUID,
@@ -198,8 +236,15 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 			Status:          "active",
 			CreatedAt:       pgtype.Timestamptz{Time: now, Valid: true},
 		})
-		return cErr
+		if cErr != nil {
+			return cErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.created", destUUID.String(), map[string]any{"channel": "email", "name": destName})
 	})
+	if errors.Is(err, ErrTargetLimit) {
+		writeTargetLimit(w, r)
+		return
+	}
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create destination.")
 		return
@@ -209,7 +254,7 @@ func (h *Handler) CreateEmailNotificationDestination(w http.ResponseWriter, r *h
 
 // DeleteNotificationDestination handles DELETE /api/v1/organizations/{orgId}/notification-destinations/{destinationId}.
 func (h *Handler) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, destinationId api.DestinationIDPath, _ api.DeleteNotificationDestinationParams) {
-	_, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
+	actor, tid, orgUUID, userUUID, ok := h.authOrg(w, r, orgId, organizations.PermProjectRead)
 	if !ok {
 		return
 	}
@@ -218,13 +263,21 @@ func (h *Handler) DeleteNotificationDestination(w http.ResponseWriter, r *http.R
 		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Notification destination not found.")
 		return
 	}
+	manager, ok := h.isManager(w, r, tid, actor)
+	if !ok {
+		return
+	}
 	err = database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
 		_, dErr := h.q.WithTx(tx).DeleteUserNotificationDestination(r.Context(), sqlcgen.DeleteUserNotificationDestinationParams{
 			OrganizationID: orgUUID,
 			ID:             destUUID,
 			OwnerUserID:    userUUID,
+			Manager:        manager,
 		})
-		return dErr
+		if dErr != nil {
+			return dErr
+		}
+		return auditDestinationTx(r.Context(), tx, tid, actor, "notification_destination.deleted", destUUID.String(), nil)
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -249,8 +302,21 @@ func (h *Handler) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.
 		// Group linking requires management permission (TASKS 2.7, CTO #66).
 		perm = organizations.PermProjectUpdate
 	}
-	actor, tid, _, _, ok := h.authOrg(w, r, orgId, perm)
+	actor, tid, orgUUID, _, ok := h.authOrg(w, r, orgId, perm)
 	if !ok {
+		return
+	}
+	// The webhook checks the limit again when it creates the destination, but
+	// only here can the user be told about it.
+	limitErr := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
+		return checkTargetLimit(r.Context(), h.limiter, tx, orgUUID)
+	})
+	if errors.Is(limitErr, ErrTargetLimit) {
+		writeTargetLimit(w, r)
+		return
+	}
+	if limitErr != nil {
+		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create the Telegram link.")
 		return
 	}
 	projID := ""
@@ -332,6 +398,9 @@ func (h *Handler) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, org
 			rateLimited = true
 			return nil
 		}
+		if lErr := checkTargetLimit(r.Context(), h.limiter, tx, orgUUID); lErr != nil {
+			return lErr
+		}
 		if _, dErr := qtx.CreateNotificationDestination(r.Context(), sqlcgen.CreateNotificationDestinationParams{
 			ID:              destUUID,
 			OrganizationID:  orgUUID,
@@ -357,6 +426,10 @@ func (h *Handler) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, org
 		})
 		return chErr
 	})
+	if errors.Is(err, ErrTargetLimit) {
+		writeTargetLimit(w, r)
+		return
+	}
 	if err != nil {
 		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to start WhatsApp opt-in.")
 		return
@@ -650,10 +723,21 @@ func (h *Handler) ListOrganizationNotifications(w http.ResponseWriter, r *http.R
 	})
 }
 
+// isManager tells whether the user may handle the integrations of the
+// organization. ok is false when it already answered with an error.
+func (h *Handler) isManager(w http.ResponseWriter, r *http.Request, tid database.TenantID, actor organizations.Actor) (manager, ok bool) {
+	_, err := h.authz.Authorize(r.Context(), tid, actor, organizations.PermProjectUpdate)
+	if err != nil && !errors.Is(err, organizations.ErrForbidden) {
+		organizations.WriteAuthorizeError(w, r, err)
+		return false, false
+	}
+	return err == nil, true
+}
+
 func (h *Handler) authOrg(w http.ResponseWriter, r *http.Request, orgID string, perm organizations.Permission) (organizations.Actor, database.TenantID, pgtype.UUID, pgtype.UUID, bool) {
 	actor, ok := organizations.ActorFromRequest(r, h.trustedProxies)
 	if !ok {
-		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
 		return organizations.Actor{}, database.TenantID{}, pgtype.UUID{}, pgtype.UUID{}, false
 	}
 	tid, err := database.ParseTenantID(orgID)

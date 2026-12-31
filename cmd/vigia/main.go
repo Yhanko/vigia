@@ -23,21 +23,26 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/audit"
 	"github.com/Yhanko/vigia/internal/modules/credentials"
+	"github.com/Yhanko/vigia/internal/modules/dashboards"
 	"github.com/Yhanko/vigia/internal/modules/identity"
 	"github.com/Yhanko/vigia/internal/modules/identity/password"
 	"github.com/Yhanko/vigia/internal/modules/identity/session"
 	"github.com/Yhanko/vigia/internal/modules/ingestion"
 	"github.com/Yhanko/vigia/internal/modules/issues"
+	modmetrics "github.com/Yhanko/vigia/internal/modules/metrics"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
+	"github.com/Yhanko/vigia/internal/modules/privacy"
 	"github.com/Yhanko/vigia/internal/modules/projects"
 	"github.com/Yhanko/vigia/internal/modules/quotas"
 	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
+	modtelemetry "github.com/Yhanko/vigia/internal/modules/telemetry"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
+	"github.com/Yhanko/vigia/internal/platform/features"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
 	"github.com/Yhanko/vigia/internal/platform/mailer"
@@ -63,8 +68,10 @@ Commands:
   worker                         Start the River background worker (ingest, alerts, maintenance + periodic jobs)
   dispatcher                     Start the River notification dispatcher (notifications queue)
   fetcher                        Start the River outbound fetcher (collectors and checks queues)
+  evaluator                      Start the metric alert rule evaluator (ADR-011 / Phase 4)
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
+  db rewrap-keys                 Move all encrypted data to the first key of ENCRYPTION_KEY_FILE
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
   version                        Print binary version`
 
@@ -86,6 +93,8 @@ func main() {
 		err = runRiverRole(jobs.RoleDispatcher, "vigia-dispatcher")
 	case "fetcher":
 		err = runFetcher()
+	case "evaluator":
+		err = runEvaluator()
 	case "migrate":
 		action := "up"
 		if len(os.Args) >= 3 {
@@ -93,9 +102,12 @@ func main() {
 		}
 		err = runMigrate(action)
 	case "db":
-		if len(os.Args) >= 3 && os.Args[2] == "ensure-roles" {
+		switch {
+		case len(os.Args) >= 3 && os.Args[2] == "ensure-roles":
 			err = runEnsureRoles()
-		} else {
+		case len(os.Args) >= 3 && os.Args[2] == "rewrap-keys":
+			err = runRewrapKeys()
+		default:
 			fmt.Fprintln(os.Stderr, usage)
 			os.Exit(2)
 		}
@@ -134,6 +146,12 @@ func runAPI() error {
 	}
 	slog.SetDefault(logger)
 	reg := metrics.NewRegistry("api", version)
+	obs, logger, err := newSelfObservabilityFromEnv("vigia-api", cfg, reg, logger)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+	defer obs.close(logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -167,6 +185,7 @@ func runAPI() error {
 		pool, err = database.NewPool(ctx, dsn, database.PoolOptions{
 			MaxConns:         cfg.DatabaseMaxConns,
 			StatementTimeout: cfg.DatabaseStatementTimeout,
+			Tracer:           obs.queryTracer,
 		})
 		if err != nil {
 			return err
@@ -184,7 +203,8 @@ func runAPI() error {
 		})
 		// The api owns the queue snapshot: it must stay visible when the
 		// worker is down, which is exactly when the backlog grows.
-		reg.MustRegister(metrics.PoolCollector(pool), metrics.QueueCollector(jobs.QueueSnapshotter{Pool: pool}))
+		reg.MustRegister(metrics.PoolCollector(pool), metrics.QueueCollector(jobs.QueueSnapshotter{Pool: pool}),
+			metrics.StorageCollector(database.StorageStatsReader{Pool: pool}))
 	} else {
 		logger.Warn("DATABASE_URL not set; running without database connection")
 	}
@@ -196,6 +216,7 @@ func runAPI() error {
 		}
 		defer rdb.Close()
 		logger.Info("connected to Redis", "addr", cfg.RedisAddr)
+		reg.MustRegister(metrics.RedisCollector(rdb))
 
 		checks = append(checks, httpserver.ReadinessCheck{
 			Name:  "redis",
@@ -230,14 +251,20 @@ func runAPI() error {
 		idHandler         *identity.Handler
 		orgHandler        *organizations.Handler
 		audHandler        *audit.Handler
+		privHandler       *privacy.Handler
+		phase7            phase7API
+		telemetryHandler  *modtelemetry.Handler
 		projHandler       *projects.Handler
 		credHandler       *credentials.Handler
 		quotaHandler      *quotas.Handler
 		issueHandler      *issues.Handler
 		alertHandler      *alerts.Handler
 		notifHandler      *notifications.Handler
+		metricsHandler    *modmetrics.Handler
 		mountIngestion    func(r chi.Router)
 		mountIntegrations func(r chi.Router)
+		mountV1           func(v1 chi.Router)
+		phase4Shutdown    func()
 		apiAuthMW         func(http.Handler) http.Handler
 		apiIdempotencyMW  func(http.Handler) http.Handler
 		credSvc           *credentials.Service
@@ -415,9 +442,10 @@ func runAPI() error {
 		}
 
 		riverInsertClient, err := jobs.NewClient(jobs.ClientOptions{
-			Pool:   pool,
-			Role:   jobs.RoleInsertOnly,
-			Logger: logger,
+			Pool:       pool,
+			Role:       jobs.RoleInsertOnly,
+			Logger:     logger,
+			Middleware: obs.riverMiddleware(),
 		})
 		if err != nil {
 			return err
@@ -426,6 +454,7 @@ func runAPI() error {
 		alertSvc, err := alerts.NewService(alerts.ServiceConfig{
 			Pool:       pool,
 			Authorizer: orgSvc,
+			Limiter:    quotaCheckerSvc,
 			Enqueuer:   alerts.RiverTxEnqueuer{Client: riverInsertClient},
 			Clock:      clk,
 			Logger:     logger,
@@ -454,6 +483,7 @@ func runAPI() error {
 		notifHandler, err = notifications.NewHandler(notifications.HandlerConfig{
 			Pool:                 pool,
 			Authorizer:           orgSvc,
+			Limiter:              quotaCheckerSvc,
 			Cipher:               notifHandlerCipher,
 			AddressPepper:        notifAddrPepper,
 			DeliveryReceipts:     receiptsByChannel,
@@ -498,6 +528,21 @@ func runAPI() error {
 			return err
 		}
 
+		if cfg.Features.Enabled(features.Monitors) {
+			phase7.monitors, err = newMonitorsHandler(pool, orgSvc, quotaCheckerSvc, riverInsertClient, clk, cfg.TrustedProxies, logger)
+			if err != nil {
+				return err
+			}
+		}
+		phase7.dashboards = dashboards.NewHandler(dashboards.NewService(pool, orgSvc, clk), cfg.TrustedProxies, logger)
+
+		telemetryHandler = newTelemetryHandler(cfg, pool, rdb, orgSvc, clk, logger)
+
+		privHandler, err = newPrivacyHandler(cfg, pool, encrypter, orgSvc, riverInsertClient, clk, logger)
+		if err != nil {
+			return err
+		}
+
 		if credSvc != nil {
 			ingestMetrics := &ingestion.Metrics{}
 			ingestEnqueuer := ingestion.NewBatchingRiverEnqueuer(riverInsertClient)
@@ -517,7 +562,14 @@ func runAPI() error {
 			if err != nil {
 				return err
 			}
-			mountIngestion = ingestHandler.Mount
+			telemetryIngest, err := newTelemetryIngest(cfg, pool, rdb, riverInsertClient, credSvc, quotaSvc, limiter, reg, clk, logger)
+			if err != nil {
+				return err
+			}
+			mountIngestion = func(r chi.Router) {
+				ingestHandler.Mount(r)
+				cfg.Features.Gate(features.OTLPIngest, writeServiceUnavailable, telemetryIngest.Mount)(r)
+			}
 
 			// Mount source maps /api/0/ chunk-upload & assemble + /api/v1/.../sourcemaps (TASKS 2.4, ADR-017 §7, CTO #79).
 			if encrypter != nil {
@@ -565,6 +617,84 @@ func runAPI() error {
 			}
 		}
 
+		// Phase 3: Metrics & generic telemetry events (ADR-007, ADR-016).
+		var mountMetricsIngest func(chi.Router)
+		metricsHandler, mountMetricsIngest, err = initMetricsAPI(pool, rdb, riverInsertClient, orgSvc, credSvc, limiter, cfg.TrustedProxies, reg, clk, logger)
+		if err != nil {
+			return err
+		}
+		if mountMetricsIngest != nil {
+			prevMount := mountIngestion
+			mountIngestion = func(r chi.Router) {
+				if prevMount != nil {
+					prevMount(r)
+				}
+				mountMetricsIngest(r)
+			}
+		}
+		apiAuthMW = wrapReadCredentialAuth(apiAuthMW, credSvc, cfg.TrustedProxies)
+
+		// Phase 4: Incidents, silences, maintenance windows, metric rules, and SSE stream (ADR-011).
+		phase4, err := initPhase4API(pool, rdb, orgSvc, alertHandler, credSvc, cfg.TrustedProxies, clk, logger)
+		if err != nil {
+			return err
+		}
+		if phase4 != nil {
+			prevMount := mountIngestion
+			mountIngestion = func(r chi.Router) {
+				if prevMount != nil {
+					prevMount(r)
+				}
+				phase4.mountStream(r)
+			}
+			mountV1 = phase4.mountV1
+			phase4Shutdown = phase4.shutdown
+		}
+
+		// Phase 5: Outbound Webhooks (SSRF + HMAC + Challenge-Echo) and Web Push (VAPID).
+		if encrypter != nil {
+			mountPhase5, p5Err := initPhase5API(cfg, pool, orgSvc, encrypter, limiter, quotaCheckerSvc, cfg.TrustedProxies, clk, logger)
+			if p5Err != nil {
+				return p5Err
+			}
+			if mountPhase5 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase5(v1)
+				}
+			}
+			mountPhase6, p6Err := initPhase6API(cfg, pool, rdb, riverInsertClient, orgSvc, encrypter, limiter, cfg.TrustedProxies, clk, logger)
+			if p6Err != nil {
+				return p6Err
+			}
+			if mountPhase6 != nil {
+				mountPhase6 = cfg.Features.Gate(features.Collectors, writeServiceUnavailable, mountPhase6)
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase6(v1)
+				}
+			}
+			mountPhase10, p10Err := initPhase10API(pool, orgSvc, encrypter, limiter, quotaCheckerSvc, cfg.TrustedProxies, clk, logger)
+			if p10Err != nil {
+				return p10Err
+			}
+			if mountPhase10 != nil {
+				prevV1 := mountV1
+				mountV1 = func(v1 chi.Router) {
+					if prevV1 != nil {
+						prevV1(v1)
+					}
+					mountPhase10(v1)
+				}
+			}
+		}
+
 		inboundHandlers, err := providerRegistry.BuildInboundHandlers(cfg, providerEnv)
 		if err != nil {
 			return err
@@ -588,6 +718,7 @@ func runAPI() error {
 					AddressPepper:  addrPepper,
 					Senders:        inboundSenders,
 					Limiter:        limiter,
+					Targets:        quotaCheckerSvc,
 					TrustedProxies: cfg.TrustedProxies,
 					Clock:          clk,
 					Logger:         logger,
@@ -613,12 +744,16 @@ func runAPI() error {
 		identity:      idHandler,
 		orgs:          orgHandler,
 		audit:         audHandler,
+		privacy:       privHandler,
+		phase7:        phase7,
+		telemetry:     telemetryHandler,
 		projects:      projHandler,
 		credentials:   credHandler,
 		quotas:        quotaHandler,
 		issues:        issueHandler,
 		alerts:        alertHandler,
 		notifications: notifHandler,
+		metrics:       metricsHandler,
 	}
 
 	srv := httpserver.New(httpserver.Options{
@@ -635,7 +770,8 @@ func runAPI() error {
 		APIServer:         composedAPI,
 		MountIngestion:    mountIngestion,
 		MountIntegrations: mountIntegrations,
-		Metrics:           reg.HTTPMiddleware(),
+		MountV1:           mountV1,
+		Metrics:           obs.httpMiddleware(reg),
 	})
 	drain := &httpserver.Drain{}
 	adminSrv := httpserver.NewAdmin(httpserver.AdminOptions{
@@ -646,6 +782,8 @@ func runAPI() error {
 		Metrics:         reg.Handler(),
 		Drain:           drain,
 	})
+
+	defer startPprof(os.Getenv, logger)()
 
 	errCh := make(chan error, 2)
 	go func() {
@@ -673,6 +811,10 @@ func runAPI() error {
 
 	// A second SIGTERM/SIGINT during the drain skips the remaining wait.
 	stop()
+	// ADR-011 §3.4: immediately send `event: reconnect` and close open SSE streams on SIGTERM.
+	if phase4Shutdown != nil {
+		phase4Shutdown()
+	}
 	secondSignal, stopSecond := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSecond()
 	shutdownErr := httpserver.ShutdownPlan{
@@ -696,12 +838,16 @@ type compositeAPIServer struct {
 	identity      *identity.Handler
 	orgs          *organizations.Handler
 	audit         *audit.Handler
+	privacy       *privacy.Handler
 	projects      *projects.Handler
 	credentials   *credentials.Handler
 	quotas        *quotas.Handler
 	issues        *issues.Handler
 	alerts        *alerts.Handler
 	notifications *notifications.Handler
+	phase7        phase7API
+	telemetry     *modtelemetry.Handler
+	metrics       *modmetrics.Handler
 }
 
 func (s compositeAPIServer) GetStatus(w http.ResponseWriter, _ *http.Request) {
@@ -1430,6 +1576,12 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	}
 	slog.SetDefault(logger)
 	reg := metrics.NewRegistry(string(role), version)
+	obs, logger, err := newSelfObservabilityFromEnv(serviceName, cfg, reg, logger)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+	defer obs.close(logger)
 
 	if cfg.DatabaseURL == "" {
 		return fmt.Errorf("%s: DATABASE_URL is required", serviceName)
@@ -1445,6 +1597,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	pool, err := database.NewPool(ctx, dsn, database.PoolOptions{
 		MaxConns:         cfg.DatabaseMaxConns,
 		StatementTimeout: cfg.DatabaseStatementTimeout,
+		Tracer:           obs.queryTracer,
 	})
 	if err != nil {
 		return err
@@ -1464,11 +1617,13 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 	switch role {
 	case jobs.RoleWorker:
 		workers = river.NewWorkers()
+		addRescueOnlyWorkers(workers)
 
 		workerInsertClient, err := jobs.NewClient(jobs.ClientOptions{
-			Pool:   pool,
-			Role:   jobs.RoleInsertOnly,
-			Logger: logger,
+			Pool:       pool,
+			Role:       jobs.RoleInsertOnly,
+			Logger:     logger,
+			Middleware: obs.riverMiddleware(),
 		})
 		if err != nil {
 			return err
@@ -1548,6 +1703,16 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 		river.AddWorker(workers, issues.NewProcessErrorEventWorker(issueSvc))
 		river.AddWorker(workers, issues.NewRetentionSweepWorker(issueSvc))
+		privacyJobs, err := addPrivacyWorkers(workers, cfg, pool, logger)
+		if err != nil {
+			return fmt.Errorf("%s: %w", serviceName, err)
+		}
+		periodicJobs = append(periodicJobs, privacyJobs...)
+		periodicJobs = append(periodicJobs, addMonitorWorkers(cfg.Features, workers, pool, workerInsertClient)...)
+		periodicJobs = append(periodicJobs, addTelemetryWorkers(workers, pool))
+		if cfg.Features.Enabled(features.Collectors) {
+			periodicJobs = append(periodicJobs, collectorSchedule())
+		}
 		periodicJobs = append(periodicJobs, river.NewPeriodicJob(
 			river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {
@@ -1555,6 +1720,9 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 			},
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))
+		if err := registerMetricsWorkers(workers, &periodicJobs, pool, logger); err != nil {
+			return err
+		}
 
 		if cfg.RedisAddr != "" {
 			rdb, err = queue.NewRedisClient(ctx, cfg.RedisAddr, cfg.RedisPassword.Value())
@@ -1586,6 +1754,16 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		senders, sErr := defaultProviderRegistry().BuildSenders(cfg, OSProviderEnv())
 		if sErr != nil {
 			return sErr
+		}
+		if p5Senders, p5Err := buildPhase5DispatcherSenders(OSProviderEnv(), clock.System{}, logger); p5Err != nil {
+			return p5Err
+		} else {
+			senders = append(senders, p5Senders...)
+		}
+		if p10Senders, p10Err := buildPhase10DispatcherSenders(); p10Err != nil {
+			return p10Err
+		} else {
+			senders = append(senders, p10Senders...)
 		}
 		var notifCipher notifications.SecretCipher
 		if !cfg.EncryptionKey.IsEmpty() {
@@ -1652,14 +1830,8 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}
 		river.AddWorker(workers, notifications.NewAlertNotificationWorker(disp))
 		if healthMon.HasCheckers() {
-			river.AddWorker(workers, notifications.NewCheckProviderHealthWorker(healthMon))
-			periodicJobs = append(periodicJobs, river.NewPeriodicJob(
-				river.PeriodicInterval(time.Minute),
-				func() (river.JobArgs, *river.InsertOpts) {
-					return notifications.CheckProviderHealthArgs{}, nil
-				},
-				&river.PeriodicJobOpts{RunOnStart: true},
-			))
+			// The state lives in this process, so each dispatcher probes for itself.
+			go probeProviders(ctx, healthMon.ProbeAll, time.Minute)
 		}
 	}
 
@@ -1672,6 +1844,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		PeriodicJobs: periodicJobs,
 		Logger:       logger,
 		Metrics:      &jobMetrics,
+		Middleware:   obs.riverMiddleware(),
 	})
 	if err != nil {
 		return err
@@ -1688,6 +1861,7 @@ func runRiverRole(role jobs.Role, serviceName string) error {
 		}},
 		Metrics: reg.Handler(),
 	})
+	defer startPprof(os.Getenv, logger)()
 	adminErr := make(chan error, 1)
 	go func() {
 		logger.Info("admin server listening", "addr", adminSrv.Addr)

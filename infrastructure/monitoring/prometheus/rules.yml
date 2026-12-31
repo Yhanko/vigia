@@ -1,0 +1,159 @@
+# SLOs and internal alerts (README §14.4, docs/architecture/slos-capacity.md).
+# Every alert names a runbook. Tested by rules_test.yml with promtool.
+groups:
+  - name: vigia-slo
+    rules:
+      # Product API availability, SLO 99.5 % over 30 days: 5xx over all requests.
+      - record: vigia:api_error_ratio:rate5m
+        expr: |
+          (sum(rate(vigia_http_requests_total{service="api",route=~"/api/v1.*",code=~"5.."}[5m])) or vector(0))
+            / sum(rate(vigia_http_requests_total{service="api",route=~"/api/v1.*"}[5m]))
+      - record: vigia:api_error_ratio:rate1h
+        expr: |
+          (sum(rate(vigia_http_requests_total{service="api",route=~"/api/v1.*",code=~"5.."}[1h])) or vector(0))
+            / sum(rate(vigia_http_requests_total{service="api",route=~"/api/v1.*"}[1h]))
+      # Ingestion availability, SLO 99.9 %. 429 is the client's quota, not an error.
+      - record: vigia:ingest_error_ratio:rate5m
+        expr: |
+          (sum(rate(vigia_http_requests_total{service="api",route=~"/api/.project_id./.*",code=~"5.."}[5m])) or vector(0))
+            / sum(rate(vigia_http_requests_total{service="api",route=~"/api/.project_id./.*"}[5m]))
+      - record: vigia:ingest_error_ratio:rate1h
+        expr: |
+          (sum(rate(vigia_http_requests_total{service="api",route=~"/api/.project_id./.*",code=~"5.."}[1h])) or vector(0))
+            / sum(rate(vigia_http_requests_total{service="api",route=~"/api/.project_id./.*"}[1h]))
+      - record: vigia:api_latency_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(vigia_http_request_duration_seconds_bucket{service="api",route=~"/api/v1.*"}[5m])))
+      - record: vigia:ingest_latency_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(vigia_http_request_duration_seconds_bucket{service="api",route=~"/api/.project_id./.*"}[5m])))
+      # Time a due job waits for its first attempt (processing and dispatch SLOs).
+      - record: vigia:queue_wait_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (queue, le) (rate(vigia_job_queue_wait_seconds_bucket[5m])))
+
+      # Burn rate 14.4: the 30-day budget would be gone in about 2 days. The
+      # short window makes the alert stop soon after the recovery.
+      - alert: ApiErrorBudgetBurn
+        expr: vigia:api_error_ratio:rate1h > 14.4 * 0.005 and vigia:api_error_ratio:rate5m > 14.4 * 0.005
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "A API está a gastar o orçamento de erros 14x mais depressa do que o SLO permite"
+          runbook: docs/runbooks/api-em-baixo.md
+      - alert: IngestErrorBudgetBurn
+        expr: vigia:ingest_error_ratio:rate1h > 14.4 * 0.001 and vigia:ingest_error_ratio:rate5m > 14.4 * 0.001
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "A ingestão está a perder eventos de clientes"
+          runbook: docs/runbooks/api-em-baixo.md
+      - alert: ApiLatencyHigh
+        expr: vigia:api_latency_seconds:p95_5m > 0.3
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "P95 da API acima de 300 ms há 15 minutos"
+          runbook: docs/runbooks/api-em-baixo.md
+      - alert: IngestProcessingSlow
+        expr: vigia:queue_wait_seconds:p95_5m{queue="ingest"} > 10
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Os eventos esperam mais de 10 s para serem processados"
+          runbook: docs/runbooks/saturacao-de-workers.md
+      - alert: NotificationDispatchSlow
+        expr: vigia:queue_wait_seconds:p95_5m{queue="notifications"} > 15
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "As notificações esperam mais de 15 s pela primeira tentativa"
+          runbook: docs/runbooks/saturacao-de-workers.md
+
+  - name: vigia-platform
+    rules:
+      - alert: ProcessDown
+        expr: up{job="vigia"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "O processo {{ $labels.service }} não responde"
+          runbook: docs/runbooks/api-em-baixo.md
+      - alert: DatabaseUnavailable
+        expr: vigia_storage_snapshot_up == 0
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "A API não consegue ler o estado da base de dados"
+          runbook: docs/runbooks/bd-em-baixo.md
+      - alert: DatabaseConnectionsHigh
+        expr: vigia_db_server_connections / vigia_db_server_max_connections > 0.8
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Mais de 80 % das ligações do PostgreSQL em uso"
+          runbook: docs/runbooks/bd-em-baixo.md
+      - alert: DatabaseGrowsTooFast
+        # Four days of growth, projected four days ahead, over 70 % of the
+        # smallest supported disk (160 GB).
+        expr: predict_linear(vigia_db_size_bytes[4d], 4 * 86400) > 0.7 * 160e9
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "A base de dados deve passar 70 % do disco dentro de 4 dias"
+          runbook: docs/runbooks/pressao-de-disco.md
+      - alert: RetentionNotRunning
+        # Events live 30 days (ADR-009); one extra day covers the chunk size.
+        expr: vigia_storage_oldest_chunk_age_seconds{table="issue_events"} > 32 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Há eventos mais antigos do que a retenção de 30 dias"
+          runbook: docs/runbooks/timescale-degradado.md
+      - alert: BackupTooOld
+        expr: vigia_heartbeat_age_seconds{name="backup"} > 26 * 3600
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "O último backup tem mais de 26 horas"
+          runbook: docs/runbooks/postgres-backup-restore.md
+      - alert: BackupNeverReported
+        expr: vigia_storage_snapshot_up == 1 unless on() vigia_heartbeat_age_seconds{name="backup"}
+        for: 1h
+        labels: { severity: critical }
+        annotations:
+          summary: "Nenhum backup registado nesta base de dados"
+          runbook: docs/runbooks/postgres-backup-restore.md
+      - alert: RedisUnavailable
+        expr: vigia_redis_up{service="api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "O Redis não responde: a ingestão e o login recusam pedidos"
+          runbook: docs/runbooks/api-em-baixo.md
+      - alert: RedisMemoryHigh
+        expr: vigia_redis_memory_used_bytes / (vigia_redis_memory_max_bytes > 0) > 0.8
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "O Redis está acima de 80 % da memória; cheio, recusa escritas"
+          runbook: docs/runbooks/api-em-baixo.md
+      - alert: QueueBacklog
+        expr: vigia_queue_oldest_available_seconds > 120
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "A fila {{ $labels.queue }} está atrasada mais de 2 minutos"
+          runbook: docs/runbooks/backlog-da-fila.md
+      - alert: JobsDiscarded
+        expr: sum by (queue) (delta(vigia_queue_jobs{state="discarded"}[30m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Jobs da fila {{ $labels.queue }} esgotaram as tentativas"
+          runbook: docs/runbooks/backlog-da-fila.md
+      - alert: NotificationDeliveriesFailing
+        expr: |
+          sum by (channel) (rate(vigia_notification_deliveries_total{outcome=~"failed|retry"}[15m]))
+            / sum by (channel) (rate(vigia_notification_deliveries_total{outcome=~"sent|failed|retry"}[15m])) > 0.2
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Mais de 20 % das entregas por {{ $labels.channel }} falham"
+          runbook: docs/runbooks/falha-de-fornecedor.md

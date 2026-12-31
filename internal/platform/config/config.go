@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Yhanko/vigia/internal/platform/features"
 )
 
 // Database pool defaults and bounds (README §13.9, TASKS 1.1).
@@ -80,7 +82,9 @@ type Config struct {
 	APIMaxBodyBytes       int64
 	IngestMaxPayloadBytes int64
 	IngestMaxBatchItems   int
-	QueryMaxRangeDays     int
+	// OTLPMaxBatchItems limits the logs or spans of one OTLP request (ADR-006 §3.3).
+	OTLPMaxBatchItems int
+	QueryMaxRangeDays int
 
 	EmailProvider            string
 	EmailEventsProvider      string
@@ -97,9 +101,11 @@ type Config struct {
 	ShutdownDrainDelay         time.Duration
 	IngestPublicURL            string
 	IngestAdvertiseUnsupported bool
-	VAPIDPublicKey             string
-	VAPIDPrivateKey            Secret
-	VAPIDSubject               string
+	// Features says which risky parts are turned off (FEATURES_DISABLED).
+	Features        features.Set
+	VAPIDPublicKey  string
+	VAPIDPrivateKey Secret
+	VAPIDSubject    string
 }
 
 // Load reads configuration from environment variables (and *_FILE secret paths)
@@ -172,6 +178,7 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		APIMaxBodyBytes:            256 << 10, // 256 KiB
 		IngestMaxPayloadBytes:      1 << 20,   // 1 MiB
 		IngestMaxBatchItems:        500,
+		OTLPMaxBatchItems:          2000,
 		QueryMaxRangeDays:          31,
 		EmailProvider:              "smtp",
 		EmailEventsProvider:        "none",
@@ -332,6 +339,18 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("invalid INGEST_MAX_BATCH_ITEMS %q: must be a positive integer", v)
 		}
 		cfg.IngestMaxBatchItems = n
+	}
+
+	if v := strings.TrimSpace(getenv("OTLP_MAX_BATCH_ITEMS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 10_000 {
+			return Config{}, fmt.Errorf("invalid OTLP_MAX_BATCH_ITEMS %q: must be between 1 and 10000", v)
+		}
+		cfg.OTLPMaxBatchItems = n
+	}
+
+	if cfg.Features, err = features.Parse(getenv("FEATURES_DISABLED")); err != nil {
+		return Config{}, fmt.Errorf("invalid FEATURES_DISABLED: %w", err)
 	}
 
 	if v := strings.TrimSpace(getenv("QUERY_MAX_RANGE_DAYS")); v != "" {

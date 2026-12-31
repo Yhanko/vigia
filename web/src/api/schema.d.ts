@@ -292,6 +292,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/organizations/{orgId}/issues/{issueId}/occurrences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Count an issue's events per hour (last 24 h) or per day (last 14 days) */
+    get: operations["getIssueOccurrences"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/issues/{issueId}/events": {
     parameters: {
       query?: never;
@@ -604,6 +621,267 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/organizations/{orgId}/data-exports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Queue an export of all data of the organization (owner, recent authentication) */
+    post: operations["createDataExport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/data-exports/{requestId}/download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download a finished export as gzip-compressed JSON lines (owner, recent authentication) */
+    get: operations["downloadDataExport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/monitors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the uptime monitors of a project */
+    get: operations["listProjectMonitors"];
+    put?: never;
+    /** Create an uptime monitor */
+    post: operations["createProjectMonitor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/monitors/{monitorId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a monitor */
+    get: operations["getMonitor"];
+    put?: never;
+    post?: never;
+    /** Delete a monitor and its results */
+    delete: operations["deleteMonitor"];
+    options?: never;
+    head?: never;
+    /** Change a monitor. A new URL or a change of enabled restarts its state */
+    patch: operations["updateMonitor"];
+    trace?: never;
+  };
+  "/organizations/{orgId}/monitors/{monitorId}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Run one check now. The result appears in the results and changes neither state nor uptime */
+    post: operations["testMonitor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/logs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search the logs of a project, newest first */
+    get: operations["searchProjectLogs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/traces": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the traces that start in a project, newest first */
+    get: operations["listProjectTraces"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/service-map": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Services of a project and the calls between them */
+    get: operations["getProjectServiceMap"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/traces/{traceId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the spans of a trace and the errors linked to it */
+    get: operations["getOrganizationTrace"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/monitors/{monitorId}/results": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List check results, newest first */
+    get: operations["listMonitorResults"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/monitors/{monitorId}/uptime": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Availability in a period, split by day */
+    get: operations["getMonitorUptime"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/dashboards": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the saved dashboards of the organization */
+    get: operations["listDashboards"];
+    put?: never;
+    /** Save a dashboard */
+    post: operations["createDashboard"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/dashboards/{dashboardId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a dashboard */
+    get: operations["getDashboard"];
+    /** Replace a dashboard. Answers 409 when revision is not the current one */
+    put: operations["updateDashboard"];
+    post?: never;
+    /** Delete a dashboard */
+    delete: operations["deleteDashboard"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/data-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the 50 most recent export and erasure requests */
+    get: operations["listDataRequests"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/data-erasures": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Queue the deletion of all events of one person in a project (recent authentication) */
+    post: operations["createDataErasure"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/audit-logs": {
     parameters: {
       query?: never;
@@ -882,6 +1160,779 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/metrics/query": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Query aggregated time-series metrics (ADR-007) */
+    get: operations["queryMetrics"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/metrics/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Query raw metric points over at most 24 hours (ADR-007) */
+    get: operations["getMetricHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/metrics/names": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List discovered metric names in a project */
+    get: operations["listMetricNames"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List generic telemetry events (ADR-016) */
+    get: operations["listTelemetryEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/metric-alert-rules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the metric alert rules of a project */
+    get: operations["listMetricAlertRules"];
+    put?: never;
+    /** Create a metric alert rule. Error and metric rules share the plan limit */
+    post: operations["createMetricAlertRule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/metric-alert-rules/dry-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Evaluate a rule now, without saving it or telling anybody */
+    post: operations["dryRunMetricAlertRule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/metric-alert-rules/{ruleId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a metric alert rule */
+    get: operations["getMetricAlertRule"];
+    put?: never;
+    post?: never;
+    /** Delete a metric alert rule and close its open incidents */
+    delete: operations["deleteMetricAlertRule"];
+    options?: never;
+    head?: never;
+    /** Change a metric alert rule. A new condition, or disabling it, closes its open incidents */
+    patch: operations["updateMetricAlertRule"];
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List incidents, the most recent first */
+    get: operations["listIncidents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get an incident */
+    get: operations["getIncident"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the timeline of an incident */
+    get: operations["listIncidentEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}/acknowledge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Acknowledge an open incident */
+    post: operations["acknowledgeIncident"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}/resolve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolve an incident */
+    post: operations["resolveIncident"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}/assign": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Assign an incident to a member */
+    post: operations["assignIncident"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}/notes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add a plain text note to the timeline */
+    post: operations["addIncidentNote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/incidents/{incidentId}/link-issue": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Link an incident to an issue of the same project */
+    post: operations["linkIncidentIssue"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/silences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List silences */
+    get: operations["listSilences"];
+    put?: never;
+    /** Silence the notifications of a scope, a rule or some labels for a time */
+    post: operations["createSilence"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/silences/{silenceId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Cancel a silence */
+    delete: operations["cancelSilence"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/maintenance-windows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List maintenance windows */
+    get: operations["listMaintenanceWindows"];
+    put?: never;
+    /** Create a maintenance window. It silences alerts and keeps checks out of the uptime */
+    post: operations["createMaintenanceWindow"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/maintenance-windows/{windowId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Cancel a maintenance window */
+    delete: operations["cancelMaintenanceWindow"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/collectors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the pull collectors of a project */
+    get: operations["listCollectors"];
+    put?: never;
+    /** Create a pull collector. Needs a recent sign-in */
+    post: operations["createCollector"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/collectors/{collectorId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a collector. Credentials are never returned */
+    get: operations["getCollector"];
+    put?: never;
+    post?: never;
+    /** Delete a collector */
+    delete: operations["deleteCollector"];
+    options?: never;
+    head?: never;
+    /** Change a collector. A new host or port needs the credentials again */
+    patch: operations["updateCollector"];
+    trace?: never;
+  };
+  "/organizations/{orgId}/collectors/{collectorId}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read the source once and show a few items, without saving them */
+    post: operations["testCollector"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/collectors/{collectorId}/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Run a collector now */
+    post: operations["runCollector"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/webhook": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a webhook. It must be verified before it gets alerts */
+    post: operations["createWebhookDestination"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/{destinationId}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send the challenge to a webhook and activate it when it answers */
+    post: operations["verifyWebhookDestination"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/{destinationId}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a signed test message to a webhook */
+    post: operations["testWebhookDestination"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/{destinationId}/rotate-secret": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a new signing secret. The previous one still signs for 24 hours. Needs a recent sign-in */
+    post: operations["rotateWebhookSecret"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/slack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a Slack integration from an incoming webhook URL */
+    post: operations["createSlackDestination"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/teams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a Microsoft Teams integration from a workflow webhook URL */
+    post: operations["createTeamsDestination"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/notification-destinations/{destinationId}/test-integration": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a test message to Slack or Teams */
+    post: operations["testChatIntegration"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/webpush/vapid-public-key": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the public key that a browser needs to subscribe */
+    get: operations["getWebPushPublicKey"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/webpush/subscriptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Register this browser of the current user */
+    post: operations["createWebPushSubscription"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/webpush/subscriptions/{destinationId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove a browser of the current user */
+    delete: operations["deleteWebPushSubscription"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/stream/ticket": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a single-use ticket to open the real-time stream */
+    post: operations["createStreamTicket"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/stream": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Real-time events of an organization (Server-Sent Events) */
+    get: operations["openStream"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/notifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the 100 latest in-app notifications of the current user */
+    get: operations["listMyNotifications"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/notifications/{notificationId}/read": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Mark a notification as read */
+    patch: operations["markNotificationRead"];
+    trace?: never;
+  };
+  "/notifications/read-all": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark every notification as read */
+    post: operations["markAllNotificationsRead"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ingest/metrics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a batch of metric points (ADR-007). The limits count points */
+    post: operations["ingestMetrics"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ingest/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a batch of events (ADR-016). The limits count events */
+    post: operations["ingestEvents"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ingest/logs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send logs in plain JSON (ADR-022) */
+    post: operations["ingestLogs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ingest/otel/v1/logs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send logs in OTLP/HTTP (ADR-006). Errors are a google.rpc.Status */
+    post: operations["ingestOtlpLogs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ingest/otel/v1/traces": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send traces in OTLP/HTTP (ADR-006). Errors are a google.rpc.Status */
+    post: operations["ingestOtlpTraces"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ingest/otel/v1/metrics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send metrics in OTLP/HTTP (ADR-006). Errors are a google.rpc.Status */
+    post: operations["ingestOtlpMetrics"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/organizations/{orgId}/projects/{projectId}/sourcemaps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Upload a ZIP bundle of source maps (ADR-018) */
+    post: operations["uploadSourceMaps"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1095,6 +2146,45 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    CreateDataErasureRequest: {
+      /**
+       * @description Event field that identifies the person.
+       * @enum {string}
+       */
+      field: "user.id" | "user.email";
+      value: string;
+    };
+    DataRequestResponse: {
+      id: string;
+      /** @enum {string} */
+      kind: "export" | "erasure";
+      /** @enum {string} */
+      status: "pending" | "running" | "completed" | "failed" | "expired";
+      projectId?: string;
+      subjectField?: string;
+      /**
+       * Format: int64
+       * @description Events deleted by an erasure.
+       */
+      affectedEvents: number;
+      /**
+       * Format: int64
+       * @description Compressed size of a finished export.
+       */
+      sizeBytes: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      completedAt?: string;
+      /**
+       * Format: date-time
+       * @description Until when a finished export can be downloaded.
+       */
+      expiresAt?: string;
+    };
+    DataRequestListResponse: {
+      items: components["schemas"]["DataRequestResponse"][];
+    };
     AuditLogPageResponse: {
       items: components["schemas"]["AuditLogEntryResponse"][];
       nextCursor?: string;
@@ -1107,8 +2197,11 @@ export interface components {
     UpdateProjectRequest: {
       name: string;
       platform: string;
+      /** @description Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent. */
+      traceSamplePercent?: number;
     };
     ProjectResponse: {
+      traceSamplePercent: number;
       id: string;
       organizationId: string;
       /** Format: int64 */
@@ -1203,11 +2296,29 @@ export interface components {
       maxMembers: number;
       maxAlertRulesPerProject: number;
       maxNotificationTargets: number;
+      maxMonitors: number;
+      maxLogsPerDay: number;
+      maxSpansPerDay: number;
+      /** @description Logs and spans together. */
+      maxRecordsPerMin: number;
       /** Format: int64 */
       maxArtifactBytes: number;
       eventRetentionDays: number;
     };
     OrganizationUsageResponse: {
+      /** Format: int64 */
+      logsUsedToday: number;
+      /** Format: int64 */
+      logsLimitDay: number;
+      /** Format: int64 */
+      spansUsedToday: number;
+      /** Format: int64 */
+      spansLimitDay: number;
+      /**
+       * Format: int64
+       * @description Spans left out by the trace sample of their project.
+       */
+      spansUnsampledToday: number;
       planId: string;
       /** @description Current UTC day (YYYY-MM-DD) */
       dayStart: string;
@@ -1306,6 +2417,19 @@ export interface components {
       payload: {
         [key: string]: unknown;
       };
+      /** @description Trace the SDK linked to the event. */
+      traceId?: string;
+    };
+    IssueOccurrencesResponse: {
+      /** @enum {string} */
+      range: "24h" | "14d";
+      buckets: components["schemas"]["IssueOccurrenceBucket"][];
+    };
+    IssueOccurrenceBucket: {
+      /** Format: date-time */
+      start: string;
+      /** Format: int64 */
+      count: number;
     };
     IssueEventListResponse: {
       items: components["schemas"]["IssueEventResponse"][];
@@ -1348,6 +2472,211 @@ export interface components {
     };
     AlertRuleListResponse: {
       items: components["schemas"]["AlertRuleResponse"][];
+    };
+    CreateMonitorRequest: {
+      name: string;
+      /** @description http or https. Private addresses and user:password are refused. */
+      url: string;
+      /** @description Environment of the same project. In an update, empty removes it. */
+      environmentId?: string;
+      /** @enum {string} */
+      method?: "GET" | "HEAD";
+      intervalSeconds?: number;
+      /** @description Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds. */
+      timeoutMs?: number;
+      retries?: number;
+      /** @description Empty accepts any 2xx. */
+      expectedStatuses?: number[];
+      /** @description Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it. */
+      expectedContent?: string;
+      followRedirects?: boolean;
+      /** @description Failed checks in a row before the monitor is down. */
+      failureThreshold?: number;
+      /** @description Successful checks in a row before it is up again. */
+      recoveryThreshold?: number;
+      /** @enum {string} */
+      severity?: "warning" | "critical";
+      enabled?: boolean;
+    };
+    UpdateMonitorRequest: {
+      name?: string;
+      /** @description http or https. Private addresses and user:password are refused. */
+      url?: string;
+      /** @description Environment of the same project. In an update, empty removes it. */
+      environmentId?: string;
+      /** @enum {string} */
+      method?: "GET" | "HEAD";
+      intervalSeconds?: number;
+      /** @description Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds. */
+      timeoutMs?: number;
+      retries?: number;
+      /** @description Empty accepts any 2xx. */
+      expectedStatuses?: number[];
+      /** @description Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it. */
+      expectedContent?: string;
+      followRedirects?: boolean;
+      /** @description Failed checks in a row before the monitor is down. */
+      failureThreshold?: number;
+      /** @description Successful checks in a row before it is up again. */
+      recoveryThreshold?: number;
+      /** @enum {string} */
+      severity?: "warning" | "critical";
+      enabled?: boolean;
+    };
+    MonitorResponse: {
+      id: string;
+      projectId: string;
+      name: string;
+      /** @description http or https. Private addresses and user:password are refused. */
+      url: string;
+      /** @description Environment of the same project. In an update, empty removes it. */
+      environmentId?: string;
+      /** @enum {string} */
+      method: "GET" | "HEAD";
+      intervalSeconds: number;
+      /** @description Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds. */
+      timeoutMs: number;
+      retries: number;
+      /** @description Empty accepts any 2xx. */
+      expectedStatuses: number[];
+      /** @description Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it. */
+      expectedContent?: string;
+      followRedirects: boolean;
+      /** @description Failed checks in a row before the monitor is down. */
+      failureThreshold: number;
+      /** @description Successful checks in a row before it is up again. */
+      recoveryThreshold: number;
+      /** @enum {string} */
+      severity: "warning" | "critical";
+      enabled: boolean;
+      /** @enum {string} */
+      state: "pending" | "up" | "down";
+      /** Format: date-time */
+      stateChangedAt?: string;
+      /** Format: date-time */
+      lastCheckedAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    MonitorListResponse: {
+      items: components["schemas"]["MonitorResponse"][];
+    };
+    TestMonitorResponse: {
+      /**
+       * Format: date-time
+       * @description checkedAt of the result to look for.
+       */
+      checkedAt: string;
+    };
+    MonitorResultResponse: {
+      /** Format: date-time */
+      checkedAt: string;
+      /** @enum {string} */
+      status: "up" | "down";
+      httpStatus?: number;
+      latencyMs: number;
+      /** @description Why it failed: UNEXPECTED_STATUS, CONTENT_MISMATCH, TIMEOUT, DNS_FAILED, TLS_FAILED, CONNECT_FAILED, BLOCKED_ADDRESS or another connection code. */
+      errorCode?: string;
+      attempts: number;
+      maintenance: boolean;
+      manual: boolean;
+    };
+    MonitorResultListResponse: {
+      items: components["schemas"]["MonitorResultResponse"][];
+      hasMore: boolean;
+    };
+    MonitorUptimeResponse: {
+      /** Format: date-time */
+      from: string;
+      /** Format: date-time */
+      to: string;
+      timezone: string;
+      checks: number;
+      upChecks: number;
+      /**
+       * Format: double
+       * @description Absent when there were no checks.
+       */
+      uptimePercent?: number;
+      /** @description Only days with checks. */
+      days: components["schemas"]["MonitorUptimeDay"][];
+    };
+    MonitorUptimeDay: {
+      /** Format: date-time */
+      start: string;
+      checks: number;
+      upChecks: number;
+      /**
+       * Format: double
+       * @description Absent when there were no checks.
+       */
+      uptimePercent?: number;
+      /**
+       * Format: double
+       * @description Of the successful checks.
+       */
+      avgLatencyMs: number;
+    };
+    CreateDashboardRequest: {
+      name: string;
+      /** @description Absent for a dashboard of the whole organization. */
+      projectId?: string;
+      config: components["schemas"]["DashboardConfig"];
+    };
+    UpdateDashboardRequest: {
+      name: string;
+      /** @description The revision this change was made on. */
+      revision: number;
+      config: components["schemas"]["DashboardConfig"];
+    };
+    DashboardResponse: {
+      id: string;
+      projectId?: string;
+      name: string;
+      revision: number;
+      config: components["schemas"]["DashboardConfig"];
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    DashboardListResponse: {
+      items: components["schemas"]["DashboardResponse"][];
+    };
+    DashboardConfig: {
+      /** @enum {integer} */
+      schemaVersion: 1;
+      /** @enum {string} */
+      timeRange: "1h" | "6h" | "24h" | "7d" | "30d";
+      widgets: components["schemas"]["DashboardWidget"][];
+    };
+    DashboardWidget: {
+      id: string;
+      title: string;
+      /** @enum {string} */
+      type: "line" | "area" | "bar" | "stat" | "table";
+      /** @enum {string} */
+      source: "metric" | "errors" | "uptime" | "incidents";
+      /** @description Only for the metric source. */
+      metric?: string;
+      /** @enum {string} */
+      aggregation?: "avg" | "min" | "max" | "sum" | "count" | "rate";
+      groupBy?: string[];
+      filters?: {
+        [key: string]: string;
+      };
+      projectId?: string;
+      /** @description Only for the uptime source. */
+      monitorId?: string;
+      layout: components["schemas"]["DashboardLayout"];
+    };
+    DashboardLayout: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
     };
     CreateAlertRuleRequest: {
       name: string;
@@ -1393,7 +2722,14 @@ export interface components {
       id: string;
       organizationId: string;
       /** @enum {string} */
-      channel: "email" | "telegram" | "whatsapp";
+      channel:
+        | "email"
+        | "telegram"
+        | "whatsapp"
+        | "webhook"
+        | "slack"
+        | "teams"
+        | "webpush";
       name: string;
       /** @enum {string} */
       status: "active" | "disabled" | "pending_verification";
@@ -1481,9 +2817,797 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    LogResponse: {
+      id: string;
+      /** Format: date-time */
+      time: string;
+      /** Format: date-time */
+      receivedAt: string;
+      /** @description OpenTelemetry severity number, 1 to 24. */
+      severity: number;
+      /** @enum {string} */
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+      service: string;
+      environmentId?: string;
+      /** @description Untrusted text sent by the application. */
+      body: string;
+      traceId?: string;
+      spanId?: string;
+      attributes: {
+        [key: string]: unknown;
+      };
+      resource: {
+        [key: string]: unknown;
+      };
+      droppedAttributes: number;
+    };
+    LogListResponse: {
+      items: components["schemas"]["LogResponse"][];
+      nextCursor?: string;
+    };
+    TraceSummaryResponse: {
+      traceId: string;
+      rootSpanId: string;
+      /** Format: date-time */
+      time: string;
+      service: string;
+      environmentId?: string;
+      name: string;
+      kind: components["schemas"]["SpanKind"];
+      status: components["schemas"]["SpanStatus"];
+      /** Format: int64 */
+      durationUs: number;
+    };
+    TraceListResponse: {
+      items: components["schemas"]["TraceSummaryResponse"][];
+      nextCursor?: string;
+    };
+    /** @enum {string} */
+    SpanKind:
+      | "unspecified"
+      | "internal"
+      | "server"
+      | "client"
+      | "producer"
+      | "consumer";
+    /** @enum {string} */
+    SpanStatus: "unset" | "ok" | "error";
+    SpanEventResponse: {
+      name: string;
+      /** Format: date-time */
+      time: string;
+      attributes: {
+        [key: string]: unknown;
+      };
+    };
+    SpanResponse: {
+      spanId: string;
+      /** @description Absent in a root span. The parent may be missing from the trace. */
+      parentSpanId?: string;
+      projectId: string;
+      environmentId?: string;
+      /** Format: date-time */
+      time: string;
+      service: string;
+      name: string;
+      kind: components["schemas"]["SpanKind"];
+      status: components["schemas"]["SpanStatus"];
+      /** Format: int64 */
+      durationUs: number;
+      attributes: {
+        [key: string]: unknown;
+      };
+      resource: {
+        [key: string]: unknown;
+      };
+      events: components["schemas"]["SpanEventResponse"][];
+      droppedAttributes: number;
+    };
+    TraceErrorResponse: {
+      projectId: string;
+      issueId: string;
+      eventId: string;
+      title: string;
+      level: string;
+      /** Format: date-time */
+      receivedAt: string;
+    };
+    TraceResponse: {
+      traceId: string;
+      spans: components["schemas"]["SpanResponse"][];
+      /** @description The trace has more spans than the 2000 returned. */
+      truncated: boolean;
+      /** @description The root span or the parent of some span is missing. */
+      partial: boolean;
+      errors: components["schemas"]["TraceErrorResponse"][];
+    };
+    ServiceMapNode: {
+      service: string;
+      /** Format: int64 */
+      spans: number;
+      /** Format: int64 */
+      errors: number;
+      /** Format: double */
+      p95Us: number;
+    };
+    ServiceMapEdge: {
+      source: string;
+      target: string;
+      /** Format: int64 */
+      calls: number;
+      /** Format: int64 */
+      errors: number;
+      /** Format: double */
+      p95Us: number;
+    };
+    ServiceMapResponse: {
+      nodes: components["schemas"]["ServiceMapNode"][];
+      edges: components["schemas"]["ServiceMapEdge"][];
+      /** @description Only the newest 50000 spans of the period were read. */
+      truncated: boolean;
+    };
     NotificationHistoryPageResponse: {
       items: components["schemas"]["NotificationHistoryItemResponse"][];
       nextCursor?: string;
+    };
+    MetricDataPoint: {
+      /** Format: date-time */
+      timestamp: string;
+      /** Format: double */
+      value: number;
+      /** Format: int64 */
+      count: number;
+    };
+    MetricSeriesResponse: {
+      name: string;
+      type: string;
+      labels: {
+        [key: string]: string;
+      };
+      points: components["schemas"]["MetricDataPoint"][];
+    };
+    MetricQueryResponse: {
+      name: string;
+      aggregation: string;
+      /** Format: int64 */
+      step_seconds: number;
+      /** Format: date-time */
+      from: string;
+      /** Format: date-time */
+      to: string;
+      series: components["schemas"]["MetricSeriesResponse"][];
+    };
+    MetricHistoryPoint: {
+      /** Format: date-time */
+      time: string;
+      /** Format: double */
+      value: number;
+      type: string;
+      unit: string;
+      labels: {
+        [key: string]: string;
+      };
+    };
+    MetricHistoryResponse: {
+      items: components["schemas"]["MetricHistoryPoint"][];
+    };
+    MetricNameItem: {
+      name: string;
+      type: string;
+    };
+    MetricNamesResponse: {
+      items: components["schemas"]["MetricNameItem"][];
+    };
+    TelemetryEventItem: {
+      id: string;
+      project_id: string;
+      environment_id?: string;
+      event_id: string;
+      schema_version: number;
+      source: string;
+      event_type: string;
+      severity: string;
+      title: string;
+      service_name: string;
+      host_name: string;
+      trace_id: string;
+      span_id: string;
+      /** Format: date-time */
+      occurred_at: string;
+      /** Format: date-time */
+      received_at: string;
+      attributes: {
+        [key: string]: unknown;
+      };
+    };
+    TelemetryEventListResponse: {
+      items: components["schemas"]["TelemetryEventItem"][];
+      nextCursor?: string;
+    };
+    /** @description What a rule measures. The window goes from 1m to 24h. */
+    MetricRuleQuery: {
+      version: number;
+      metric: string;
+      filters?: {
+        [key: string]: string;
+      };
+      /** @enum {string} */
+      aggregation: "avg" | "sum" | "min" | "max" | "count";
+      window: string;
+      group_by?: string[];
+    };
+    MetricRuleStatus: {
+      /** @enum {string} */
+      state: "normal" | "pending" | "firing";
+      firing_groups: number;
+      /** Format: date-time */
+      last_evaluated_at?: string;
+      last_error?: string;
+    };
+    MetricRule: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      organization_id: string;
+      /** Format: uuid */
+      project_id: string;
+      /** Format: uuid */
+      environment_id?: string;
+      version: number;
+      name: string;
+      query: components["schemas"]["MetricRuleQuery"];
+      /** @enum {string} */
+      operator: ">" | ">=" | "<" | "<=" | "==" | "!=";
+      /** Format: double */
+      threshold: number;
+      for_seconds: number;
+      evaluation_interval_seconds: number;
+      /** @enum {string} */
+      severity: "info" | "warning" | "critical";
+      /** @enum {string} */
+      no_data_behavior: "alert" | "ok" | "keep";
+      repeat_interval_minutes: number;
+      enabled: boolean;
+      status: components["schemas"]["MetricRuleStatus"];
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    CreateMetricRuleRequest: {
+      /** Format: uuid */
+      environment_id?: string;
+      name: string;
+      query: components["schemas"]["MetricRuleQuery"];
+      /** @enum {string} */
+      operator: ">" | ">=" | "<" | "<=" | "==" | "!=";
+      /** Format: double */
+      threshold: number;
+      for_seconds?: number;
+      evaluation_interval_seconds?: number;
+      /** @enum {string} */
+      severity?: "info" | "warning" | "critical";
+      /** @enum {string} */
+      no_data_behavior?: "alert" | "ok" | "keep";
+      repeat_interval_minutes?: number;
+      enabled?: boolean;
+    };
+    /** @description Only the given fields change. An empty environment_id means every environment. */
+    UpdateMetricRuleRequest: {
+      environment_id?: string;
+      name?: string;
+      query?: components["schemas"]["MetricRuleQuery"];
+      /** @enum {string} */
+      operator?: ">" | ">=" | "<" | "<=" | "==" | "!=";
+      /** Format: double */
+      threshold?: number;
+      for_seconds?: number;
+      evaluation_interval_seconds?: number;
+      /** @enum {string} */
+      severity?: "info" | "warning" | "critical";
+      /** @enum {string} */
+      no_data_behavior?: "alert" | "ok" | "keep";
+      repeat_interval_minutes?: number;
+      enabled?: boolean;
+    };
+    MetricRuleListResponse: {
+      items: components["schemas"]["MetricRule"][];
+    };
+    MetricRuleDryRunResult: {
+      scope_key: string;
+      labels: {
+        [key: string]: string;
+      };
+      has_data: boolean;
+      /** Format: double */
+      value?: number;
+      would_alert: boolean;
+    };
+    MetricRuleDryRunResponse: {
+      results: components["schemas"]["MetricRuleDryRunResult"][];
+    };
+    Incident: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      organization_id: string;
+      /** Format: uuid */
+      project_id: string;
+      /** Format: uuid */
+      environment_id?: string;
+      /** @enum {string} */
+      source_type: "alert_rule" | "monitor" | "issue" | "platform";
+      /** Format: uuid */
+      source_id: string;
+      dedup_key: string;
+      title: string;
+      /** @enum {string} */
+      severity: "info" | "warning" | "critical";
+      /** @enum {string} */
+      status: "open" | "acknowledged" | "resolved";
+      /** @enum {string} */
+      reopen_policy: "reopen" | "new_incident";
+      /** Format: uuid */
+      assigned_to?: string;
+      /** Format: uuid */
+      linked_issue_id?: string;
+      /** Format: date-time */
+      opened_at: string;
+      /** Format: date-time */
+      acknowledged_at?: string;
+      /** Format: date-time */
+      resolved_at?: string;
+      /** Format: date-time */
+      last_occurred_at: string;
+      /** Format: int64 */
+      occurrence_count: number;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    IncidentListResponse: {
+      items: components["schemas"]["Incident"][];
+    };
+    /** @description An entry of the timeline. The body is plain text, never markup. */
+    IncidentEvent: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      incident_id: string;
+      /** @enum {string} */
+      event_type:
+        | "opened"
+        | "reopened"
+        | "acknowledged"
+        | "resolved"
+        | "assigned"
+        | "note"
+        | "issue_linked"
+        | "notification_sent"
+        | "notification_failed"
+        | "notification_suppressed";
+      /** Format: uuid */
+      actor_user_id?: string;
+      body: string;
+      metadata: {
+        [key: string]: unknown;
+      };
+      /** Format: date-time */
+      created_at: string;
+    };
+    IncidentEventListResponse: {
+      items: components["schemas"]["IncidentEvent"][];
+    };
+    AssignIncidentRequest: {
+      /** Format: uuid */
+      assigned_to: string;
+    };
+    AddIncidentNoteRequest: {
+      body: string;
+    };
+    LinkIncidentIssueRequest: {
+      /** Format: uuid */
+      issue_id: string;
+    };
+    Silence: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      organization_id: string;
+      /** Format: uuid */
+      project_id?: string;
+      /** Format: uuid */
+      environment_id?: string;
+      /** Format: uuid */
+      alert_rule_id?: string;
+      match_labels: {
+        [key: string]: string;
+      };
+      reason: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
+      /** Format: uuid */
+      created_by?: string;
+      /** Format: date-time */
+      cancelled_at?: string;
+      /** Format: date-time */
+      created_at: string;
+    };
+    SilenceListResponse: {
+      items: components["schemas"]["Silence"][];
+    };
+    CreateSilenceRequest: {
+      /** Format: uuid */
+      project_id?: string;
+      /** Format: uuid */
+      environment_id?: string;
+      /** Format: uuid */
+      alert_rule_id?: string;
+      match_labels?: {
+        [key: string]: string;
+      };
+      reason: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
+    };
+    MaintenanceWindow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      organization_id: string;
+      /** Format: uuid */
+      project_id?: string;
+      /** Format: uuid */
+      environment_id?: string;
+      title: string;
+      description: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
+      /** Format: uuid */
+      created_by?: string;
+      /** Format: date-time */
+      cancelled_at?: string;
+      /** Format: date-time */
+      created_at: string;
+    };
+    MaintenanceWindowListResponse: {
+      items: components["schemas"]["MaintenanceWindow"][];
+    };
+    CreateMaintenanceWindowRequest: {
+      /** Format: uuid */
+      project_id?: string;
+      /** Format: uuid */
+      environment_id?: string;
+      title: string;
+      description?: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
+    };
+    /** @description The config has the fields of CollectorHTTPConfig or CollectorDatabaseConfig. */
+    Collector: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      organization_id: string;
+      /** Format: uuid */
+      project_id: string;
+      /** Format: uuid */
+      environment_id?: string;
+      name: string;
+      /** @enum {string} */
+      kind: "http_get_json" | "db_readonly";
+      /** @enum {string} */
+      output_kind: "metrics" | "events";
+      enabled: boolean;
+      interval_seconds: number;
+      timeout_seconds: number;
+      config: {
+        [key: string]: unknown;
+      };
+      has_credentials: boolean;
+      cursor_value?: string;
+      cursor_tiebreaker?: string;
+      /** Format: date-time */
+      cursor_updated_at?: string;
+      consecutive_failures: number;
+      last_error_code?: string;
+      /** Format: date-time */
+      last_run_at?: string;
+      /** Format: date-time */
+      next_run_at: string;
+      disabled_reason?: string;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    CollectorListResponse: {
+      items: components["schemas"]["Collector"][];
+    };
+    CollectorConfig:
+      | components["schemas"]["CollectorHTTPConfig"]
+      | components["schemas"]["CollectorDatabaseConfig"];
+    CollectorHTTPConfig: {
+      url: string;
+      headers?: {
+        [key: string]: string;
+      };
+      allow_redirects?: boolean;
+      items_path?: string;
+      cursor_field?: string;
+      tiebreaker_field?: string;
+      cursor_is_temporal?: boolean;
+      cursor_query_param?: string;
+      mapping: {
+        [key: string]: string;
+      };
+    };
+    CollectorDatabaseConfig: {
+      /** @enum {string} */
+      engine: "postgres";
+      host: string;
+      port: number;
+      database: string;
+      username: string;
+      schema: string;
+      view: string;
+      columns: string[];
+      cursor_column: string;
+      tiebreaker_column: string;
+      cursor_is_temporal?: boolean;
+      limit?: number;
+      custom_ca_pem?: string;
+      column_mapping?: {
+        [key: string]: string;
+      };
+    };
+    /** @description Stored encrypted and never returned. */
+    CollectorCredentials: {
+      auth_header?: string;
+      /** @enum {string} */
+      header_name?: "Authorization" | "X-API-Key";
+      db_pass?: string;
+    };
+    CreateCollectorRequest: {
+      /** Format: uuid */
+      environment_id?: string;
+      name: string;
+      /** @enum {string} */
+      kind: "http_get_json" | "db_readonly";
+      /** @enum {string} */
+      output_kind: "metrics" | "events";
+      interval_seconds: number;
+      timeout_seconds: number;
+      config: components["schemas"]["CollectorConfig"];
+      credentials?: components["schemas"]["CollectorCredentials"];
+      enabled?: boolean;
+    };
+    UpdateCollectorRequest: {
+      name?: string;
+      enabled?: boolean;
+      interval_seconds?: number;
+      timeout_seconds?: number;
+      config?: components["schemas"]["CollectorConfig"];
+      credentials?: components["schemas"]["CollectorCredentials"];
+    };
+    CollectorPreviewResponse: {
+      preview: {
+        [key: string]: unknown;
+      }[];
+    };
+    CollectorRunResponse: {
+      queued: boolean;
+    };
+    CreateWebhookDestinationRequest: {
+      name: string;
+      url: string;
+    };
+    WebhookDestinationCreated: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: "webhook";
+      name: string;
+      /** @enum {string} */
+      status: "pending_verification";
+      signing_secret: string;
+    };
+    WebhookVerifiedResponse: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: "active";
+      verified: boolean;
+    };
+    WebhookTestResponse: {
+      sent: boolean;
+      event_id: string;
+    };
+    RotateWebhookSecretResponse: {
+      /** Format: uuid */
+      id: string;
+      signing_secret: string;
+      /** Format: date-time */
+      previous_secret_expires_at: string;
+    };
+    CreateChatIntegrationRequest: {
+      name: string;
+      webhook_url: string;
+      channel_tag?: string;
+    };
+    /** @description The webhook URL is a secret and is never returned. */
+    ChatIntegrationCreated: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: "slack" | "teams";
+      provider: string;
+      label: string;
+      enabled: boolean;
+      has_webhook: boolean;
+    };
+    ChatIntegrationTestResponse: {
+      delivered: boolean;
+    };
+    WebPushPublicKeyResponse: {
+      public_key: string;
+    };
+    WebPushKeys: {
+      p256dh: string;
+      auth: string;
+    };
+    CreateWebPushSubscriptionRequest: {
+      name?: string;
+      endpoint: string;
+      keys: components["schemas"]["WebPushKeys"];
+    };
+    WebPushSubscriptionCreated: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: "webpush";
+      name: string;
+      /** @enum {string} */
+      status: "active";
+    };
+    CreateStreamTicketRequest: {
+      /** Format: uuid */
+      organizationId: string;
+    };
+    StreamTicketResponse: {
+      ticket: string;
+      /** Format: date-time */
+      expires_at: string;
+    };
+    /** @description The data of an event of the stream. Fetch the resource for its details. */
+    StreamEvent: {
+      /** @enum {string} */
+      type:
+        | "incident.created"
+        | "incident.updated"
+        | "alert.state_changed"
+        | "notification.created";
+      resourceId: string;
+      projectId?: string;
+      environmentId?: string;
+      severity?: string;
+      status?: string;
+      /** Format: date-time */
+      occurredAt: string;
+    };
+    InAppNotification: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      project_id?: string;
+      /** Format: uuid */
+      incident_id?: string;
+      event_type: string;
+      severity: string;
+      title: string;
+      body: string;
+      resource_url: string;
+      /** Format: date-time */
+      read_at?: string;
+      /** Format: date-time */
+      created_at: string;
+    };
+    InAppNotificationListResponse: {
+      items: components["schemas"]["InAppNotification"][];
+    };
+    NotificationReadResponse: {
+      /** Format: uuid */
+      id: string;
+      read: boolean;
+    };
+    NotificationsReadResponse: {
+      /** Format: int64 */
+      updated: number;
+    };
+    IngestMetricsRequest: {
+      schema_version?: number;
+      source?: string;
+      metrics: components["schemas"]["IngestMetricPoint"][];
+    };
+    IngestMetricPoint: {
+      event_id?: string;
+      name: string;
+      /** @enum {string} */
+      type: "gauge" | "counter";
+      /** Format: double */
+      value: number;
+      unit?: string;
+      labels?: {
+        [key: string]: string;
+      };
+      /** Format: date-time */
+      occurred_at?: string;
+      /** Format: date-time */
+      timestamp?: string;
+    };
+    IngestEventsRequest: {
+      schema_version?: number;
+      source?: string;
+      events: components["schemas"]["IngestEvent"][];
+    };
+    IngestEvent: {
+      event_id?: string;
+      event_type: string;
+      /** @enum {string} */
+      severity?: "debug" | "info" | "warning" | "error" | "critical";
+      title: string;
+      service_name?: string;
+      host_name?: string;
+      trace_id?: string;
+      span_id?: string;
+      /** Format: date-time */
+      occurred_at?: string;
+      attributes?: {
+        [key: string]: unknown;
+      };
+    };
+    IngestResponse: {
+      accepted: number;
+      deduplicated: boolean;
+    };
+    IngestLogsRequest: {
+      service?: string;
+      logs: components["schemas"]["IngestLog"][];
+    };
+    IngestLog: {
+      /** Format: date-time */
+      timestamp?: string;
+      level?: string;
+      message: string;
+      service?: string;
+      traceId?: string;
+      spanId?: string;
+      attributes?: {
+        [key: string]: unknown;
+      };
+    };
+    IngestLogsResponse: {
+      accepted: number;
+      rejected: number;
+      reason?: string;
+    };
+    /** @description A message of the OpenTelemetry protocol. */
+    OtlpPayload: {
+      [key: string]: unknown;
+    };
+    UploadSourceMapsResponse: {
+      uploaded_maps: number;
+      /** Format: int64 */
+      total_bytes: number;
     };
   };
   responses: {
@@ -1581,6 +3705,8 @@ export interface components {
     InvitationIDPath: string;
     /** @description Team UUID. */
     TeamIDPath: string;
+    /** @description Data request UUID. */
+    DataRequestIDPath: string;
     /** @description Project UUID. */
     ProjectIDPath: string;
     /** @description Environment UUID. */
@@ -1591,8 +3717,24 @@ export interface components {
     IssueIDPath: string;
     /** @description Alert rule UUID. */
     AlertRuleIDPath: string;
+    /** @description Trace id, 32 hexadecimal characters. */
+    TraceIDPath: string;
+    /** @description Monitor UUID. */
+    MonitorIDPath: string;
+    /** @description Dashboard UUID. */
+    DashboardIDPath: string;
     /** @description Notification destination UUID. */
     DestinationIDPath: string;
+    /** @description Incident UUID. */
+    IncidentIDPath: string;
+    /** @description Silence UUID. */
+    SilenceIDPath: string;
+    /** @description Maintenance window UUID. */
+    MaintenanceWindowIDPath: string;
+    /** @description Collector UUID. */
+    CollectorIDPath: string;
+    /** @description In-app notification UUID. */
+    NotificationIDPath: string;
   };
   requestBodies: never;
   headers: never;
@@ -2463,6 +4605,37 @@ export interface operations {
       default: components["responses"]["DefaultError"];
     };
   };
+  getIssueOccurrences: {
+    parameters: {
+      query?: {
+        range?: "24h" | "14d";
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Issue UUID. */
+        issueId: components["parameters"]["IssueIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Occurrences per bucket, oldest first, with empty buckets filled with 0 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssueOccurrencesResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
   listIssueEvents: {
     parameters: {
       query?: {
@@ -3236,6 +5409,754 @@ export interface operations {
       default: components["responses"]["DefaultError"];
     };
   };
+  createDataExport: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Export queued */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DataRequestResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  downloadDataExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Data request UUID. */
+        requestId: components["parameters"]["DataRequestIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One JSON object per line, with "type" and "data" */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/gzip": string;
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listProjectMonitors: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Monitors */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonitorListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createProjectMonitor: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateMonitorRequest"];
+      };
+    };
+    responses: {
+      /** @description Monitor created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonitorResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getMonitor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Monitor UUID. */
+        monitorId: components["parameters"]["MonitorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Monitor */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonitorResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteMonitor: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Monitor UUID. */
+        monitorId: components["parameters"]["MonitorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Monitor deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  updateMonitor: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Monitor UUID. */
+        monitorId: components["parameters"]["MonitorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateMonitorRequest"];
+      };
+    };
+    responses: {
+      /** @description Monitor updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonitorResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  testMonitor: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Monitor UUID. */
+        monitorId: components["parameters"]["MonitorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Check queued */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TestMonitorResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  searchProjectLogs: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 7 days after from, or 24 hours with q or attributeKey. */
+        to: string;
+        minSeverity?: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+        /** @description Exact service name. */
+        service?: string;
+        environmentId?: string;
+        /** @description 32 hexadecimal characters. */
+        traceId?: string;
+        /** @description Text the body contains, ignoring case. */
+        q?: string;
+        /** @description Attribute of the log or of its resource. Needs attributeValue. */
+        attributeKey?: string;
+        attributeValue?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Logs */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LogListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listProjectTraces: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 7 days after from. */
+        to: string;
+        /** @description Exact service name. */
+        service?: string;
+        environmentId?: string;
+        /** @description ok is every trace whose root span did not fail. */
+        status?: "ok" | "error";
+        minDurationMs?: number;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Root spans */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TraceListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getProjectServiceMap: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 1 hour after from. */
+        to: string;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Service map */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ServiceMapResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getOrganizationTrace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Trace id, 32 hexadecimal characters. */
+        traceId: components["parameters"]["TraceIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Trace */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TraceResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The search took too long (QUERY_TOO_EXPENSIVE). Use a shorter period or more filters. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listMonitorResults: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 31 days after from. */
+        to: string;
+        /** @description Most results to return. For the next page use the oldest checkedAt as to. */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Monitor UUID. */
+        monitorId: components["parameters"]["MonitorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Results */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonitorResultListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getMonitorUptime: {
+    parameters: {
+      query: {
+        /** @description Start of the period, included. */
+        from: string;
+        /** @description End of the period, excluded. At most 31 days after from. */
+        to: string;
+        /** @description IANA time zone in which days start. Default UTC. */
+        timezone?: string;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Monitor UUID. */
+        monitorId: components["parameters"]["MonitorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful checks divided by checks made, without manual checks and maintenance */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonitorUptimeResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listDashboards: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dashboards */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardListResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createDashboard: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateDashboardRequest"];
+      };
+    };
+    responses: {
+      /** @description Dashboard created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getDashboard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Dashboard UUID. */
+        dashboardId: components["parameters"]["DashboardIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dashboard */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  updateDashboard: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Dashboard UUID. */
+        dashboardId: components["parameters"]["DashboardIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateDashboardRequest"];
+      };
+    };
+    responses: {
+      /** @description Dashboard updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteDashboard: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Dashboard UUID. */
+        dashboardId: components["parameters"]["DashboardIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dashboard deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listDataRequests: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Export and erasure requests */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DataRequestListResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createDataErasure: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateDataErasureRequest"];
+      };
+    };
+    responses: {
+      /** @description Erasure queued */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DataRequestResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
   listOrganizationAuditLogs: {
     parameters: {
       query?: {
@@ -3944,6 +6865,1768 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  queryMetrics: {
+    parameters: {
+      query: {
+        /** @description Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth. */
+        organization_id?: string;
+        /** @description Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth. */
+        project_id?: string;
+        environment_id?: string;
+        name: string;
+        from: string;
+        to: string;
+        /** @description Bucket interval (minimum 1m <= 24h, 10m <= 7d, 1h <= 31d). */
+        step?: string;
+        aggregation?: "avg" | "sum" | "min" | "max" | "count";
+        /** @description Label filter in key:value format (repeatable). */
+        label?: string[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Aggregated metric series */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricQueryResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getMetricHistory: {
+    parameters: {
+      query: {
+        organization_id?: string;
+        project_id?: string;
+        environment_id?: string;
+        name: string;
+        from: string;
+        to: string;
+        limit?: number;
+        label?: string[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Raw metric history points */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricHistoryResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listMetricNames: {
+    parameters: {
+      query?: {
+        organization_id?: string;
+        project_id?: string;
+        environment_id?: string;
+        prefix?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Metric name catalog */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricNamesResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listTelemetryEvents: {
+    parameters: {
+      query?: {
+        organization_id?: string;
+        project_id?: string;
+        environment_id?: string;
+        event_type?: string;
+        severity?: "debug" | "info" | "warning" | "error" | "critical";
+        service_name?: string;
+        from?: string;
+        to?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cursor-paginated generic telemetry events */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TelemetryEventListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listMetricAlertRules: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Rules */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricRuleListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createMetricAlertRule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateMetricRuleRequest"];
+      };
+    };
+    responses: {
+      /** @description Rule created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricRule"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  dryRunMetricAlertRule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateMetricRuleRequest"];
+      };
+    };
+    responses: {
+      /** @description Result by group */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricRuleDryRunResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getMetricAlertRule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Alert rule UUID. */
+        ruleId: components["parameters"]["AlertRuleIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Rule */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricRule"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteMetricAlertRule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Alert rule UUID. */
+        ruleId: components["parameters"]["AlertRuleIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Rule deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  updateMetricAlertRule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Alert rule UUID. */
+        ruleId: components["parameters"]["AlertRuleIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateMetricRuleRequest"];
+      };
+    };
+    responses: {
+      /** @description Rule updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MetricRule"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listIncidents: {
+    parameters: {
+      query?: {
+        project_id?: string;
+        status?: "open" | "acknowledged" | "resolved";
+        severity?: "info" | "warning" | "critical";
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Incidents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IncidentListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getIncident: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Incident */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Incident"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listIncidentEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Timeline */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IncidentEventListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  acknowledgeIncident: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Incident acknowledged */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Incident"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  resolveIncident: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Incident resolved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Incident"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  assignIncident: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AssignIncidentRequest"];
+      };
+    };
+    responses: {
+      /** @description Incident assigned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Incident"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  addIncidentNote: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddIncidentNoteRequest"];
+      };
+    };
+    responses: {
+      /** @description Note added */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IncidentEvent"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  linkIncidentIssue: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Incident UUID. */
+        incidentId: components["parameters"]["IncidentIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LinkIncidentIssueRequest"];
+      };
+    };
+    responses: {
+      /** @description Issue linked */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Incident"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listSilences: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Silences */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SilenceListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createSilence: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateSilenceRequest"];
+      };
+    };
+    responses: {
+      /** @description Silence created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Silence"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  cancelSilence: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Silence UUID. */
+        silenceId: components["parameters"]["SilenceIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Silence cancelled */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listMaintenanceWindows: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Maintenance windows */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MaintenanceWindowListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createMaintenanceWindow: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateMaintenanceWindowRequest"];
+      };
+    };
+    responses: {
+      /** @description Maintenance window created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MaintenanceWindow"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  cancelMaintenanceWindow: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Maintenance window UUID. */
+        windowId: components["parameters"]["MaintenanceWindowIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Maintenance window cancelled */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listCollectors: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Collectors */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectorListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createCollector: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateCollectorRequest"];
+      };
+    };
+    responses: {
+      /** @description Collector created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Collector"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getCollector: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Collector UUID. */
+        collectorId: components["parameters"]["CollectorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Collector */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Collector"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteCollector: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Collector UUID. */
+        collectorId: components["parameters"]["CollectorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Collector deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  updateCollector: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Collector UUID. */
+        collectorId: components["parameters"]["CollectorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateCollectorRequest"];
+      };
+    };
+    responses: {
+      /** @description Collector updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Collector"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  testCollector: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Collector UUID. */
+        collectorId: components["parameters"]["CollectorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description First items */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectorPreviewResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  runCollector: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Collector UUID. */
+        collectorId: components["parameters"]["CollectorIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Run queued */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectorRunResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createWebhookDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateWebhookDestinationRequest"];
+      };
+    };
+    responses: {
+      /** @description Webhook created. The signing secret is shown only once */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookDestinationCreated"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  verifyWebhookDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Webhook active */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookVerifiedResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  testWebhookDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Message accepted */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookTestResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  rotateWebhookSecret: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description New secret. It is shown only once */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RotateWebhookSecretResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createSlackDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateChatIntegrationRequest"];
+      };
+    };
+    responses: {
+      /** @description Integration created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChatIntegrationCreated"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createTeamsDestination: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateChatIntegrationRequest"];
+      };
+    };
+    responses: {
+      /** @description Integration created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChatIntegrationCreated"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  testChatIntegration: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Message delivered */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChatIntegrationTestResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  getWebPushPublicKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Public key */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebPushPublicKeyResponse"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createWebPushSubscription: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateWebPushSubscriptionRequest"];
+      };
+    };
+    responses: {
+      /** @description Browser registered */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebPushSubscriptionCreated"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  deleteWebPushSubscription: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Notification destination UUID. */
+        destinationId: components["parameters"]["DestinationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Browser removed */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  createStreamTicket: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateStreamTicketRequest"];
+      };
+    };
+    responses: {
+      /** @description Ticket */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StreamTicketResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  openStream: {
+    parameters: {
+      query?: {
+        /** @description Organization. X-Vigia-Org-Id is accepted instead. */
+        organization_id?: string;
+        /** @description Single-use ticket. API keys are refused here and must go in Authorization. */
+        ticket?: string;
+        /** @description The same as the header, for clients that cannot send it. */
+        lastEventId?: string;
+      };
+      header?: {
+        /** @description Continue after this event. */
+        "Last-Event-ID"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Each event has an id and a StreamEvent in JSON */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/event-stream": string;
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  listMyNotifications: {
+    parameters: {
+      query?: {
+        /** @description Organization. X-Vigia-Org-Id is accepted instead. */
+        organization_id?: string;
+        /** @description Only the unread ones. */
+        unread?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notifications */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InAppNotificationListResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  markNotificationRead: {
+    parameters: {
+      query?: {
+        /** @description Organization. X-Vigia-Org-Id is accepted instead. */
+        organization_id?: string;
+      };
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description In-app notification UUID. */
+        notificationId: components["parameters"]["NotificationIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Marked */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationReadResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  markAllNotificationsRead: {
+    parameters: {
+      query?: {
+        /** @description Organization. X-Vigia-Org-Id is accepted instead. */
+        organization_id?: string;
+      };
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Marked */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationsReadResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  ingestMetrics: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description A batch that is sent again with the same key is stored only once. */
+        "Idempotency-Key"?: string;
+        "Content-Encoding"?: "gzip" | "identity";
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["IngestMetricsRequest"];
+      };
+    };
+    responses: {
+      /** @description Batch accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  ingestEvents: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description A batch that is sent again with the same key is stored only once. */
+        "Idempotency-Key"?: string;
+        "Content-Encoding"?: "gzip" | "identity";
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["IngestEventsRequest"];
+      };
+    };
+    responses: {
+      /** @description Batch accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  ingestLogs: {
+    parameters: {
+      query?: never;
+      header?: {
+        "Content-Encoding"?: "gzip" | "identity";
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["IngestLogsRequest"];
+      };
+    };
+    responses: {
+      /** @description Logs accepted. The refused ones are counted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestLogsResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  ingestOtlpLogs: {
+    parameters: {
+      query?: never;
+      header?: {
+        "Content-Encoding"?: "gzip" | "identity";
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/x-protobuf": string;
+        "application/json": components["schemas"]["OtlpPayload"];
+      };
+    };
+    responses: {
+      /** @description OTLP export response, in the format of the request */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OtlpPayload"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  ingestOtlpTraces: {
+    parameters: {
+      query?: never;
+      header?: {
+        "Content-Encoding"?: "gzip" | "identity";
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/x-protobuf": string;
+        "application/json": components["schemas"]["OtlpPayload"];
+      };
+    };
+    responses: {
+      /** @description OTLP export response, in the format of the request */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OtlpPayload"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  ingestOtlpMetrics: {
+    parameters: {
+      query?: never;
+      header?: {
+        "Content-Encoding"?: "gzip" | "identity";
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/x-protobuf": string;
+        "application/json": components["schemas"]["OtlpPayload"];
+      };
+    };
+    responses: {
+      /** @description OTLP export response, in the format of the request */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OtlpPayload"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  uploadSourceMaps: {
+    parameters: {
+      query?: {
+        release?: string;
+      };
+      header?: never;
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/zip": string;
+      };
+    };
+    responses: {
+      /** @description Bundle stored */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UploadSourceMapsResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
       default: components["responses"]["DefaultError"];
     };
   };

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -168,4 +169,38 @@ func (s *Store) Stat(ctx context.Context, key string) (objectstore.ObjectInfo, e
 		return objectstore.ObjectInfo{}, fmt.Errorf("disk objectstore: stat: %w", err)
 	}
 	return objectstore.ObjectInfo{Size: fi.Size(), ModTime: fi.ModTime().UTC()}, nil
+}
+
+// Walk implements objectstore.Walker. Files that vanish meanwhile are skipped.
+func (s *Store) Walk(ctx context.Context, prefix string, fn func(string, objectstore.ObjectInfo) error) error {
+	root, err := s.resolvePath(prefix)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err == nil {
+			err = ctx.Err()
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("disk objectstore: walk: %w", err)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		fi, err := d.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("disk objectstore: walk: %w", err)
+		}
+		rel, err := filepath.Rel(s.baseDir, path)
+		if err != nil {
+			return fmt.Errorf("disk objectstore: walk: %w", err)
+		}
+		return fn(filepath.ToSlash(rel), objectstore.ObjectInfo{Size: fi.Size(), ModTime: fi.ModTime().UTC()})
+	})
 }

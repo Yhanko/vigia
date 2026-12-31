@@ -1,0 +1,3 @@
+overrides:
+  # @redocly/openapi-core, a development tool, pins a version with GHSA-2xrw-5p2q-h55j.
+  js-yaml@4.3.2: 4.3.3

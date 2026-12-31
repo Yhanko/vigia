@@ -188,6 +188,24 @@ func (e CreateCredentialRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for CreateDataErasureRequestField.
+const (
+	UserEmail CreateDataErasureRequestField = "user.email"
+	UserId    CreateDataErasureRequestField = "user.id"
+)
+
+// Valid indicates whether the value is a known member of the CreateDataErasureRequestField enum.
+func (e CreateDataErasureRequestField) Valid() bool {
+	switch e {
+	case UserEmail:
+		return true
+	case UserId:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateInvitationRequestRole.
 const (
 	CreateInvitationRequestRoleAdmin  CreateInvitationRequestRole = "admin"
@@ -203,6 +221,42 @@ func (e CreateInvitationRequestRole) Valid() bool {
 	case CreateInvitationRequestRoleMember:
 		return true
 	case CreateInvitationRequestRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateMonitorRequestMethod.
+const (
+	CreateMonitorRequestGet  CreateMonitorRequestMethod = "GET"
+	CreateMonitorRequestHead CreateMonitorRequestMethod = "HEAD"
+)
+
+// Valid indicates whether the value is a known member of the CreateMonitorRequestMethod enum.
+func (e CreateMonitorRequestMethod) Valid() bool {
+	switch e {
+	case CreateMonitorRequestGet:
+		return true
+	case CreateMonitorRequestHead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateMonitorRequestSeverity.
+const (
+	CreateMonitorRequestCritical CreateMonitorRequestSeverity = "critical"
+	CreateMonitorRequestWarning  CreateMonitorRequestSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the CreateMonitorRequestSeverity enum.
+func (e CreateMonitorRequestSeverity) Valid() bool {
+	switch e {
+	case CreateMonitorRequestCritical:
+		return true
+	case CreateMonitorRequestWarning:
 		return true
 	default:
 		return false
@@ -227,6 +281,174 @@ func (e CreateTelegramLinkRequestPurpose) Valid() bool {
 	}
 }
 
+// Defines values for DashboardConfigSchemaVersion.
+const (
+	DashboardSchemaV1 DashboardConfigSchemaVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the DashboardConfigSchemaVersion enum.
+func (e DashboardConfigSchemaVersion) Valid() bool {
+	switch e {
+	case DashboardSchemaV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardConfigTimeRange.
+const (
+	DashboardRange1h  DashboardConfigTimeRange = "1h"
+	DashboardRange24h DashboardConfigTimeRange = "24h"
+	DashboardRange30d DashboardConfigTimeRange = "30d"
+	DashboardRange6h  DashboardConfigTimeRange = "6h"
+	DashboardRange7d  DashboardConfigTimeRange = "7d"
+)
+
+// Valid indicates whether the value is a known member of the DashboardConfigTimeRange enum.
+func (e DashboardConfigTimeRange) Valid() bool {
+	switch e {
+	case DashboardRange1h:
+		return true
+	case DashboardRange24h:
+		return true
+	case DashboardRange30d:
+		return true
+	case DashboardRange6h:
+		return true
+	case DashboardRange7d:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetAggregation.
+const (
+	WidgetAggAvg   DashboardWidgetAggregation = "avg"
+	WidgetAggCount DashboardWidgetAggregation = "count"
+	WidgetAggMax   DashboardWidgetAggregation = "max"
+	WidgetAggMin   DashboardWidgetAggregation = "min"
+	WidgetAggRate  DashboardWidgetAggregation = "rate"
+	WidgetAggSum   DashboardWidgetAggregation = "sum"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetAggregation enum.
+func (e DashboardWidgetAggregation) Valid() bool {
+	switch e {
+	case WidgetAggAvg:
+		return true
+	case WidgetAggCount:
+		return true
+	case WidgetAggMax:
+		return true
+	case WidgetAggMin:
+		return true
+	case WidgetAggRate:
+		return true
+	case WidgetAggSum:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetSource.
+const (
+	WidgetSourceErrors    DashboardWidgetSource = "errors"
+	WidgetSourceIncidents DashboardWidgetSource = "incidents"
+	WidgetSourceMetric    DashboardWidgetSource = "metric"
+	WidgetSourceUptime    DashboardWidgetSource = "uptime"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetSource enum.
+func (e DashboardWidgetSource) Valid() bool {
+	switch e {
+	case WidgetSourceErrors:
+		return true
+	case WidgetSourceIncidents:
+		return true
+	case WidgetSourceMetric:
+		return true
+	case WidgetSourceUptime:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetType.
+const (
+	WidgetArea  DashboardWidgetType = "area"
+	WidgetBar   DashboardWidgetType = "bar"
+	WidgetLine  DashboardWidgetType = "line"
+	WidgetStat  DashboardWidgetType = "stat"
+	WidgetTable DashboardWidgetType = "table"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetType enum.
+func (e DashboardWidgetType) Valid() bool {
+	switch e {
+	case WidgetArea:
+		return true
+	case WidgetBar:
+		return true
+	case WidgetLine:
+		return true
+	case WidgetStat:
+		return true
+	case WidgetTable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataRequestResponseKind.
+const (
+	DataRequestErasure DataRequestResponseKind = "erasure"
+	DataRequestExport  DataRequestResponseKind = "export"
+)
+
+// Valid indicates whether the value is a known member of the DataRequestResponseKind enum.
+func (e DataRequestResponseKind) Valid() bool {
+	switch e {
+	case DataRequestErasure:
+		return true
+	case DataRequestExport:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataRequestResponseStatus.
+const (
+	DataRequestCompleted DataRequestResponseStatus = "completed"
+	DataRequestExpired   DataRequestResponseStatus = "expired"
+	DataRequestFailed    DataRequestResponseStatus = "failed"
+	DataRequestPending   DataRequestResponseStatus = "pending"
+	DataRequestRunning   DataRequestResponseStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the DataRequestResponseStatus enum.
+func (e DataRequestResponseStatus) Valid() bool {
+	switch e {
+	case DataRequestCompleted:
+		return true
+	case DataRequestExpired:
+		return true
+	case DataRequestFailed:
+		return true
+	case DataRequestPending:
+		return true
+	case DataRequestRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueOccurrencesResponseRange.
 const (
 	IssueOccurrencesResponseRangeN14d IssueOccurrencesResponseRange = "14d"
@@ -245,10 +467,119 @@ func (e IssueOccurrencesResponseRange) Valid() bool {
 	}
 }
 
+// Defines values for LogResponseLevel.
+const (
+	LogLevelDebug LogResponseLevel = "debug"
+	LogLevelError LogResponseLevel = "error"
+	LogLevelFatal LogResponseLevel = "fatal"
+	LogLevelInfo  LogResponseLevel = "info"
+	LogLevelTrace LogResponseLevel = "trace"
+	LogLevelWarn  LogResponseLevel = "warn"
+)
+
+// Valid indicates whether the value is a known member of the LogResponseLevel enum.
+func (e LogResponseLevel) Valid() bool {
+	switch e {
+	case LogLevelDebug:
+		return true
+	case LogLevelError:
+		return true
+	case LogLevelFatal:
+		return true
+	case LogLevelInfo:
+		return true
+	case LogLevelTrace:
+		return true
+	case LogLevelWarn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResponseMethod.
+const (
+	MonitorResponseGet  MonitorResponseMethod = "GET"
+	MonitorResponseHead MonitorResponseMethod = "HEAD"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResponseMethod enum.
+func (e MonitorResponseMethod) Valid() bool {
+	switch e {
+	case MonitorResponseGet:
+		return true
+	case MonitorResponseHead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResponseSeverity.
+const (
+	MonitorResponseCritical MonitorResponseSeverity = "critical"
+	MonitorResponseWarning  MonitorResponseSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResponseSeverity enum.
+func (e MonitorResponseSeverity) Valid() bool {
+	switch e {
+	case MonitorResponseCritical:
+		return true
+	case MonitorResponseWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResponseState.
+const (
+	MonitorResponseDown    MonitorResponseState = "down"
+	MonitorResponsePending MonitorResponseState = "pending"
+	MonitorResponseUp      MonitorResponseState = "up"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResponseState enum.
+func (e MonitorResponseState) Valid() bool {
+	switch e {
+	case MonitorResponseDown:
+		return true
+	case MonitorResponsePending:
+		return true
+	case MonitorResponseUp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MonitorResultResponseStatus.
+const (
+	MonitorResultResponseDown MonitorResultResponseStatus = "down"
+	MonitorResultResponseUp   MonitorResultResponseStatus = "up"
+)
+
+// Valid indicates whether the value is a known member of the MonitorResultResponseStatus enum.
+func (e MonitorResultResponseStatus) Valid() bool {
+	switch e {
+	case MonitorResultResponseDown:
+		return true
+	case MonitorResultResponseUp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationDestinationResponseChannel.
 const (
 	NotificationDestinationResponseChannelEmail    NotificationDestinationResponseChannel = "email"
+	NotificationDestinationResponseChannelSlack    NotificationDestinationResponseChannel = "slack"
+	NotificationDestinationResponseChannelTeams    NotificationDestinationResponseChannel = "teams"
 	NotificationDestinationResponseChannelTelegram NotificationDestinationResponseChannel = "telegram"
+	NotificationDestinationResponseChannelWebhook  NotificationDestinationResponseChannel = "webhook"
+	NotificationDestinationResponseChannelWebpush  NotificationDestinationResponseChannel = "webpush"
 	NotificationDestinationResponseChannelWhatsapp NotificationDestinationResponseChannel = "whatsapp"
 )
 
@@ -257,7 +588,15 @@ func (e NotificationDestinationResponseChannel) Valid() bool {
 	switch e {
 	case NotificationDestinationResponseChannelEmail:
 		return true
+	case NotificationDestinationResponseChannelSlack:
+		return true
+	case NotificationDestinationResponseChannelTeams:
+		return true
 	case NotificationDestinationResponseChannelTelegram:
+		return true
+	case NotificationDestinationResponseChannelWebhook:
+		return true
+	case NotificationDestinationResponseChannelWebpush:
 		return true
 	case NotificationDestinationResponseChannelWhatsapp:
 		return true
@@ -332,6 +671,57 @@ func (e NotificationHistoryItemResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for SpanKind.
+const (
+	SpanKindClient      SpanKind = "client"
+	SpanKindConsumer    SpanKind = "consumer"
+	SpanKindInternal    SpanKind = "internal"
+	SpanKindProducer    SpanKind = "producer"
+	SpanKindServer      SpanKind = "server"
+	SpanKindUnspecified SpanKind = "unspecified"
+)
+
+// Valid indicates whether the value is a known member of the SpanKind enum.
+func (e SpanKind) Valid() bool {
+	switch e {
+	case SpanKindClient:
+		return true
+	case SpanKindConsumer:
+		return true
+	case SpanKindInternal:
+		return true
+	case SpanKindProducer:
+		return true
+	case SpanKindServer:
+		return true
+	case SpanKindUnspecified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpanStatus.
+const (
+	SpanStatusError SpanStatus = "error"
+	SpanStatusOk    SpanStatus = "ok"
+	SpanStatusUnset SpanStatus = "unset"
+)
+
+// Valid indicates whether the value is a known member of the SpanStatus enum.
+func (e SpanStatus) Valid() bool {
+	switch e {
+	case SpanStatusError:
+		return true
+	case SpanStatusOk:
+		return true
+	case SpanStatusUnset:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateAlertRuleRequestMinLevel.
 const (
 	UpdateAlertRuleRequestMinLevelDebug   UpdateAlertRuleRequestMinLevel = "debug"
@@ -380,6 +770,42 @@ func (e UpdateMemberRoleRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for UpdateMonitorRequestMethod.
+const (
+	UpdateMonitorRequestGet  UpdateMonitorRequestMethod = "GET"
+	UpdateMonitorRequestHead UpdateMonitorRequestMethod = "HEAD"
+)
+
+// Valid indicates whether the value is a known member of the UpdateMonitorRequestMethod enum.
+func (e UpdateMonitorRequestMethod) Valid() bool {
+	switch e {
+	case UpdateMonitorRequestGet:
+		return true
+	case UpdateMonitorRequestHead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateMonitorRequestSeverity.
+const (
+	UpdateMonitorRequestCritical UpdateMonitorRequestSeverity = "critical"
+	UpdateMonitorRequestWarning  UpdateMonitorRequestSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the UpdateMonitorRequestSeverity enum.
+func (e UpdateMonitorRequestSeverity) Valid() bool {
+	switch e {
+	case UpdateMonitorRequestCritical:
+		return true
+	case UpdateMonitorRequestWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WhatsAppOptInStatusResponseStatus.
 const (
 	WhatsAppOptInStatusResponseStatusActive              WhatsAppOptInStatusResponseStatus = "active"
@@ -398,6 +824,60 @@ func (e WhatsAppOptInStatusResponseStatus) Valid() bool {
 	case WhatsAppOptInStatusResponseStatusNone:
 		return true
 	case WhatsAppOptInStatusResponseStatusPendingVerification:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListTelemetryEventsParamsSeverity.
+const (
+	ListTelemetryEventsParamsSeverityCritical ListTelemetryEventsParamsSeverity = "critical"
+	ListTelemetryEventsParamsSeverityDebug    ListTelemetryEventsParamsSeverity = "debug"
+	ListTelemetryEventsParamsSeverityError    ListTelemetryEventsParamsSeverity = "error"
+	ListTelemetryEventsParamsSeverityInfo     ListTelemetryEventsParamsSeverity = "info"
+	ListTelemetryEventsParamsSeverityWarning  ListTelemetryEventsParamsSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the ListTelemetryEventsParamsSeverity enum.
+func (e ListTelemetryEventsParamsSeverity) Valid() bool {
+	switch e {
+	case ListTelemetryEventsParamsSeverityCritical:
+		return true
+	case ListTelemetryEventsParamsSeverityDebug:
+		return true
+	case ListTelemetryEventsParamsSeverityError:
+		return true
+	case ListTelemetryEventsParamsSeverityInfo:
+		return true
+	case ListTelemetryEventsParamsSeverityWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QueryMetricsParamsAggregation.
+const (
+	Avg   QueryMetricsParamsAggregation = "avg"
+	Count QueryMetricsParamsAggregation = "count"
+	Max   QueryMetricsParamsAggregation = "max"
+	Min   QueryMetricsParamsAggregation = "min"
+	Sum   QueryMetricsParamsAggregation = "sum"
+)
+
+// Valid indicates whether the value is a known member of the QueryMetricsParamsAggregation enum.
+func (e QueryMetricsParamsAggregation) Valid() bool {
+	switch e {
+	case Avg:
+		return true
+	case Count:
+		return true
+	case Max:
+		return true
+	case Min:
+		return true
+	case Sum:
 		return true
 	default:
 		return false
@@ -467,6 +947,54 @@ func (e ListProjectIssuesParamsLevel) Valid() bool {
 	case ListProjectIssuesParamsLevelInfo:
 		return true
 	case ListProjectIssuesParamsLevelWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchProjectLogsParamsMinSeverity.
+const (
+	MinSeverityDebug SearchProjectLogsParamsMinSeverity = "debug"
+	MinSeverityError SearchProjectLogsParamsMinSeverity = "error"
+	MinSeverityFatal SearchProjectLogsParamsMinSeverity = "fatal"
+	MinSeverityInfo  SearchProjectLogsParamsMinSeverity = "info"
+	MinSeverityTrace SearchProjectLogsParamsMinSeverity = "trace"
+	MinSeverityWarn  SearchProjectLogsParamsMinSeverity = "warn"
+)
+
+// Valid indicates whether the value is a known member of the SearchProjectLogsParamsMinSeverity enum.
+func (e SearchProjectLogsParamsMinSeverity) Valid() bool {
+	switch e {
+	case MinSeverityDebug:
+		return true
+	case MinSeverityError:
+		return true
+	case MinSeverityFatal:
+		return true
+	case MinSeverityInfo:
+		return true
+	case MinSeverityTrace:
+		return true
+	case MinSeverityWarn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListProjectTracesParamsStatus.
+const (
+	ListTracesStatusError ListProjectTracesParamsStatus = "error"
+	ListTracesStatusOk    ListProjectTracesParamsStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the ListProjectTracesParamsStatus enum.
+func (e ListProjectTracesParamsStatus) Valid() bool {
+	switch e {
+	case ListTracesStatusError:
+		return true
+	case ListTracesStatusOk:
 		return true
 	default:
 		return false
@@ -626,6 +1154,25 @@ type CreateCredentialRequest struct {
 // CreateCredentialRequestKind defines model for CreateCredentialRequest.Kind.
 type CreateCredentialRequestKind string
 
+// CreateDashboardRequest defines model for CreateDashboardRequest.
+type CreateDashboardRequest struct {
+	Config DashboardConfig `json:"config"`
+	Name   string          `json:"name"`
+
+	// ProjectId Absent for a dashboard of the whole organization.
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
+// CreateDataErasureRequest defines model for CreateDataErasureRequest.
+type CreateDataErasureRequest struct {
+	// Field Event field that identifies the person.
+	Field CreateDataErasureRequestField `json:"field"`
+	Value string                        `json:"value"`
+}
+
+// CreateDataErasureRequestField Event field that identifies the person.
+type CreateDataErasureRequestField string
+
 // CreateEmailDestinationRequest defines model for CreateEmailDestinationRequest.
 type CreateEmailDestinationRequest struct {
 	Email string  `json:"email"`
@@ -646,6 +1193,44 @@ type CreateInvitationRequest struct {
 
 // CreateInvitationRequestRole defines model for CreateInvitationRequest.Role.
 type CreateInvitationRequestRole string
+
+// CreateMonitorRequest defines model for CreateMonitorRequest.
+type CreateMonitorRequest struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EnvironmentId Environment of the same project. In an update, empty removes it.
+	EnvironmentId *string `json:"environmentId,omitempty"`
+
+	// ExpectedContent Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+	ExpectedContent *string `json:"expectedContent,omitempty"`
+
+	// ExpectedStatuses Empty accepts any 2xx.
+	ExpectedStatuses *[]int `json:"expectedStatuses,omitempty"`
+
+	// FailureThreshold Failed checks in a row before the monitor is down.
+	FailureThreshold *int                        `json:"failureThreshold,omitempty"`
+	FollowRedirects  *bool                       `json:"followRedirects,omitempty"`
+	IntervalSeconds  *int                        `json:"intervalSeconds,omitempty"`
+	Method           *CreateMonitorRequestMethod `json:"method,omitempty"`
+	Name             string                      `json:"name"`
+
+	// RecoveryThreshold Successful checks in a row before it is up again.
+	RecoveryThreshold *int                          `json:"recoveryThreshold,omitempty"`
+	Retries           *int                          `json:"retries,omitempty"`
+	Severity          *CreateMonitorRequestSeverity `json:"severity,omitempty"`
+
+	// TimeoutMs Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+	TimeoutMs *int `json:"timeoutMs,omitempty"`
+
+	// Url http or https. Private addresses and user:password are refused.
+	Url string `json:"url"`
+}
+
+// CreateMonitorRequestMethod defines model for CreateMonitorRequest.Method.
+type CreateMonitorRequestMethod string
+
+// CreateMonitorRequestSeverity defines model for CreateMonitorRequest.Severity.
+type CreateMonitorRequestSeverity string
 
 // CreateOrganizationRequest defines model for CreateOrganizationRequest.
 type CreateOrganizationRequest struct {
@@ -713,6 +1298,101 @@ type CredentialResponse struct {
 	RevokedAt      *time.Time `json:"revokedAt,omitempty"`
 	Scopes         *[]string  `json:"scopes,omitempty"`
 }
+
+// DashboardConfig defines model for DashboardConfig.
+type DashboardConfig struct {
+	SchemaVersion DashboardConfigSchemaVersion `json:"schemaVersion"`
+	TimeRange     DashboardConfigTimeRange     `json:"timeRange"`
+	Widgets       []DashboardWidget            `json:"widgets"`
+}
+
+// DashboardConfigSchemaVersion defines model for DashboardConfig.SchemaVersion.
+type DashboardConfigSchemaVersion int
+
+// DashboardConfigTimeRange defines model for DashboardConfig.TimeRange.
+type DashboardConfigTimeRange string
+
+// DashboardLayout defines model for DashboardLayout.
+type DashboardLayout struct {
+	H int `json:"h"`
+	W int `json:"w"`
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+// DashboardListResponse defines model for DashboardListResponse.
+type DashboardListResponse struct {
+	Items []DashboardResponse `json:"items"`
+}
+
+// DashboardResponse defines model for DashboardResponse.
+type DashboardResponse struct {
+	Config    DashboardConfig `json:"config"`
+	CreatedAt time.Time       `json:"createdAt"`
+	Id        string          `json:"id"`
+	Name      string          `json:"name"`
+	ProjectId *string         `json:"projectId,omitempty"`
+	Revision  int             `json:"revision"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+// DashboardWidget defines model for DashboardWidget.
+type DashboardWidget struct {
+	Aggregation *DashboardWidgetAggregation `json:"aggregation,omitempty"`
+	Filters     *map[string]string          `json:"filters,omitempty"`
+	GroupBy     *[]string                   `json:"groupBy,omitempty"`
+	Id          string                      `json:"id"`
+	Layout      DashboardLayout             `json:"layout"`
+
+	// Metric Only for the metric source.
+	Metric *string `json:"metric,omitempty"`
+
+	// MonitorId Only for the uptime source.
+	MonitorId *string               `json:"monitorId,omitempty"`
+	ProjectId *string               `json:"projectId,omitempty"`
+	Source    DashboardWidgetSource `json:"source"`
+	Title     string                `json:"title"`
+	Type      DashboardWidgetType   `json:"type"`
+}
+
+// DashboardWidgetAggregation defines model for DashboardWidget.Aggregation.
+type DashboardWidgetAggregation string
+
+// DashboardWidgetSource defines model for DashboardWidget.Source.
+type DashboardWidgetSource string
+
+// DashboardWidgetType defines model for DashboardWidget.Type.
+type DashboardWidgetType string
+
+// DataRequestListResponse defines model for DataRequestListResponse.
+type DataRequestListResponse struct {
+	Items []DataRequestResponse `json:"items"`
+}
+
+// DataRequestResponse defines model for DataRequestResponse.
+type DataRequestResponse struct {
+	// AffectedEvents Events deleted by an erasure.
+	AffectedEvents int64      `json:"affectedEvents"`
+	CompletedAt    *time.Time `json:"completedAt,omitempty"`
+	CreatedAt      time.Time  `json:"createdAt"`
+
+	// ExpiresAt Until when a finished export can be downloaded.
+	ExpiresAt *time.Time              `json:"expiresAt,omitempty"`
+	Id        string                  `json:"id"`
+	Kind      DataRequestResponseKind `json:"kind"`
+	ProjectId *string                 `json:"projectId,omitempty"`
+
+	// SizeBytes Compressed size of a finished export.
+	SizeBytes    int64                     `json:"sizeBytes"`
+	Status       DataRequestResponseStatus `json:"status"`
+	SubjectField *string                   `json:"subjectField,omitempty"`
+}
+
+// DataRequestResponseKind defines model for DataRequestResponse.Kind.
+type DataRequestResponseKind string
+
+// DataRequestResponseStatus defines model for DataRequestResponse.Status.
+type DataRequestResponseStatus string
 
 // EnvironmentListResponse defines model for EnvironmentListResponse.
 type EnvironmentListResponse struct {
@@ -792,6 +1472,9 @@ type IssueEventResponse struct {
 	ReceivedAt     time.Time         `json:"receivedAt"`
 	Release        string            `json:"release"`
 	Tags           map[string]string `json:"tags"`
+
+	// TraceId Trace the SDK linked to the event.
+	TraceId *string `json:"traceId,omitempty"`
 }
 
 // IssueListResponse defines model for IssueListResponse.
@@ -841,6 +1524,36 @@ type IssueResponse struct {
 	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
+// LogListResponse defines model for LogListResponse.
+type LogListResponse struct {
+	Items      []LogResponse `json:"items"`
+	NextCursor *string       `json:"nextCursor,omitempty"`
+}
+
+// LogResponse defines model for LogResponse.
+type LogResponse struct {
+	Attributes map[string]any `json:"attributes"`
+
+	// Body Untrusted text sent by the application.
+	Body              string           `json:"body"`
+	DroppedAttributes int              `json:"droppedAttributes"`
+	EnvironmentId     *string          `json:"environmentId,omitempty"`
+	Id                string           `json:"id"`
+	Level             LogResponseLevel `json:"level"`
+	ReceivedAt        time.Time        `json:"receivedAt"`
+	Resource          map[string]any   `json:"resource"`
+	Service           string           `json:"service"`
+
+	// Severity OpenTelemetry severity number, 1 to 24.
+	Severity int       `json:"severity"`
+	SpanId   *string   `json:"spanId,omitempty"`
+	Time     time.Time `json:"time"`
+	TraceId  *string   `json:"traceId,omitempty"`
+}
+
+// LogResponseLevel defines model for LogResponse.Level.
+type LogResponseLevel string
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Email    string `json:"email"`
@@ -889,6 +1602,159 @@ type MemberResponse struct {
 	Role           string    `json:"role"`
 	Status         string    `json:"status"`
 	UserId         string    `json:"userId"`
+}
+
+// MetricDataPoint defines model for MetricDataPoint.
+type MetricDataPoint struct {
+	Count     int64     `json:"count"`
+	Timestamp time.Time `json:"timestamp"`
+	Value     float64   `json:"value"`
+}
+
+// MetricHistoryPoint defines model for MetricHistoryPoint.
+type MetricHistoryPoint struct {
+	Labels map[string]string `json:"labels"`
+	Time   time.Time         `json:"time"`
+	Type   string            `json:"type"`
+	Unit   string            `json:"unit"`
+	Value  float64           `json:"value"`
+}
+
+// MetricHistoryResponse defines model for MetricHistoryResponse.
+type MetricHistoryResponse struct {
+	Items []MetricHistoryPoint `json:"items"`
+}
+
+// MetricNameItem defines model for MetricNameItem.
+type MetricNameItem struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// MetricNamesResponse defines model for MetricNamesResponse.
+type MetricNamesResponse struct {
+	Items []MetricNameItem `json:"items"`
+}
+
+// MetricQueryResponse defines model for MetricQueryResponse.
+type MetricQueryResponse struct {
+	Aggregation string                 `json:"aggregation"`
+	From        time.Time              `json:"from"`
+	Name        string                 `json:"name"`
+	Series      []MetricSeriesResponse `json:"series"`
+	StepSeconds int64                  `json:"step_seconds"`
+	To          time.Time              `json:"to"`
+}
+
+// MetricSeriesResponse defines model for MetricSeriesResponse.
+type MetricSeriesResponse struct {
+	Labels map[string]string `json:"labels"`
+	Name   string            `json:"name"`
+	Points []MetricDataPoint `json:"points"`
+	Type   string            `json:"type"`
+}
+
+// MonitorListResponse defines model for MonitorListResponse.
+type MonitorListResponse struct {
+	Items []MonitorResponse `json:"items"`
+}
+
+// MonitorResponse defines model for MonitorResponse.
+type MonitorResponse struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Enabled   bool      `json:"enabled"`
+
+	// EnvironmentId Environment of the same project. In an update, empty removes it.
+	EnvironmentId *string `json:"environmentId,omitempty"`
+
+	// ExpectedContent Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+	ExpectedContent *string `json:"expectedContent,omitempty"`
+
+	// ExpectedStatuses Empty accepts any 2xx.
+	ExpectedStatuses []int `json:"expectedStatuses"`
+
+	// FailureThreshold Failed checks in a row before the monitor is down.
+	FailureThreshold int                   `json:"failureThreshold"`
+	FollowRedirects  bool                  `json:"followRedirects"`
+	Id               string                `json:"id"`
+	IntervalSeconds  int                   `json:"intervalSeconds"`
+	LastCheckedAt    *time.Time            `json:"lastCheckedAt,omitempty"`
+	Method           MonitorResponseMethod `json:"method"`
+	Name             string                `json:"name"`
+	ProjectId        string                `json:"projectId"`
+
+	// RecoveryThreshold Successful checks in a row before it is up again.
+	RecoveryThreshold int                     `json:"recoveryThreshold"`
+	Retries           int                     `json:"retries"`
+	Severity          MonitorResponseSeverity `json:"severity"`
+	State             MonitorResponseState    `json:"state"`
+	StateChangedAt    *time.Time              `json:"stateChangedAt,omitempty"`
+
+	// TimeoutMs Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+	TimeoutMs int       `json:"timeoutMs"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// Url http or https. Private addresses and user:password are refused.
+	Url string `json:"url"`
+}
+
+// MonitorResponseMethod defines model for MonitorResponse.Method.
+type MonitorResponseMethod string
+
+// MonitorResponseSeverity defines model for MonitorResponse.Severity.
+type MonitorResponseSeverity string
+
+// MonitorResponseState defines model for MonitorResponse.State.
+type MonitorResponseState string
+
+// MonitorResultListResponse defines model for MonitorResultListResponse.
+type MonitorResultListResponse struct {
+	HasMore bool                    `json:"hasMore"`
+	Items   []MonitorResultResponse `json:"items"`
+}
+
+// MonitorResultResponse defines model for MonitorResultResponse.
+type MonitorResultResponse struct {
+	Attempts  int       `json:"attempts"`
+	CheckedAt time.Time `json:"checkedAt"`
+
+	// ErrorCode Why it failed: UNEXPECTED_STATUS, CONTENT_MISMATCH, TIMEOUT, DNS_FAILED, TLS_FAILED, CONNECT_FAILED, BLOCKED_ADDRESS or another connection code.
+	ErrorCode   *string                     `json:"errorCode,omitempty"`
+	HttpStatus  *int                        `json:"httpStatus,omitempty"`
+	LatencyMs   int                         `json:"latencyMs"`
+	Maintenance bool                        `json:"maintenance"`
+	Manual      bool                        `json:"manual"`
+	Status      MonitorResultResponseStatus `json:"status"`
+}
+
+// MonitorResultResponseStatus defines model for MonitorResultResponse.Status.
+type MonitorResultResponseStatus string
+
+// MonitorUptimeDay defines model for MonitorUptimeDay.
+type MonitorUptimeDay struct {
+	// AvgLatencyMs Of the successful checks.
+	AvgLatencyMs float64   `json:"avgLatencyMs"`
+	Checks       int       `json:"checks"`
+	Start        time.Time `json:"start"`
+	UpChecks     int       `json:"upChecks"`
+
+	// UptimePercent Absent when there were no checks.
+	UptimePercent *float64 `json:"uptimePercent,omitempty"`
+}
+
+// MonitorUptimeResponse defines model for MonitorUptimeResponse.
+type MonitorUptimeResponse struct {
+	Checks int `json:"checks"`
+
+	// Days Only days with checks.
+	Days     []MonitorUptimeDay `json:"days"`
+	From     time.Time          `json:"from"`
+	Timezone string             `json:"timezone"`
+	To       time.Time          `json:"to"`
+	UpChecks int                `json:"upChecks"`
+
+	// UptimePercent Absent when there were no checks.
+	UptimePercent *float64 `json:"uptimePercent,omitempty"`
 }
 
 // NotificationDestinationListResponse defines model for NotificationDestinationListResponse.
@@ -963,19 +1829,25 @@ type NotificationSubscriptionResponse struct {
 
 // OrganizationQuotasResponse defines model for OrganizationQuotasResponse.
 type OrganizationQuotasResponse struct {
-	EventRetentionDays      int    `json:"eventRetentionDays"`
-	MaxAlertRulesPerProject int    `json:"maxAlertRulesPerProject"`
-	MaxArtifactBytes        int64  `json:"maxArtifactBytes"`
-	MaxEventsPerDay         int64  `json:"maxEventsPerDay"`
-	MaxEventsPerMonth       int64  `json:"maxEventsPerMonth"`
-	MaxMembers              int    `json:"maxMembers"`
-	MaxNotificationTargets  int    `json:"maxNotificationTargets"`
-	MaxProjects             int    `json:"maxProjects"`
-	MaxWhatsappPerMonth     int    `json:"maxWhatsappPerMonth"`
-	PlanId                  string `json:"planId"`
-	PlanName                string `json:"planName"`
-	RateLimitKeyPerMin      int    `json:"rateLimitKeyPerMin"`
-	RateLimitOrgPerMin      int    `json:"rateLimitOrgPerMin"`
+	EventRetentionDays      int   `json:"eventRetentionDays"`
+	MaxAlertRulesPerProject int   `json:"maxAlertRulesPerProject"`
+	MaxArtifactBytes        int64 `json:"maxArtifactBytes"`
+	MaxEventsPerDay         int64 `json:"maxEventsPerDay"`
+	MaxEventsPerMonth       int64 `json:"maxEventsPerMonth"`
+	MaxLogsPerDay           int   `json:"maxLogsPerDay"`
+	MaxMembers              int   `json:"maxMembers"`
+	MaxMonitors             int   `json:"maxMonitors"`
+	MaxNotificationTargets  int   `json:"maxNotificationTargets"`
+	MaxProjects             int   `json:"maxProjects"`
+
+	// MaxRecordsPerMin Logs and spans together.
+	MaxRecordsPerMin    int    `json:"maxRecordsPerMin"`
+	MaxSpansPerDay      int    `json:"maxSpansPerDay"`
+	MaxWhatsappPerMonth int    `json:"maxWhatsappPerMonth"`
+	PlanId              string `json:"planId"`
+	PlanName            string `json:"planName"`
+	RateLimitKeyPerMin  int    `json:"rateLimitKeyPerMin"`
+	RateLimitOrgPerMin  int    `json:"rateLimitOrgPerMin"`
 }
 
 // OrganizationResponse defines model for OrganizationResponse.
@@ -1014,14 +1886,21 @@ type OrganizationUsageResponse struct {
 	EventsLimitMonth int64  `json:"eventsLimitMonth"`
 	EventsUsedMonth  int64  `json:"eventsUsedMonth"`
 	EventsUsedToday  int64  `json:"eventsUsedToday"`
+	LogsLimitDay     int64  `json:"logsLimitDay"`
+	LogsUsedToday    int64  `json:"logsUsedToday"`
 	MaxMembers       int    `json:"maxMembers"`
 	MaxProjects      int    `json:"maxProjects"`
 
 	// MonthStart Current UTC month (YYYY-MM)
-	MonthStart         string `json:"monthStart"`
-	PlanId             string `json:"planId"`
-	WhatsappLimitMonth int    `json:"whatsappLimitMonth"`
-	WhatsappUsedMonth  int64  `json:"whatsappUsedMonth"`
+	MonthStart    string `json:"monthStart"`
+	PlanId        string `json:"planId"`
+	SpansLimitDay int64  `json:"spansLimitDay"`
+
+	// SpansUnsampledToday Spans left out by the trace sample of their project.
+	SpansUnsampledToday int64 `json:"spansUnsampledToday"`
+	SpansUsedToday      int64 `json:"spansUsedToday"`
+	WhatsappLimitMonth  int   `json:"whatsappLimitMonth"`
+	WhatsappUsedMonth   int64 `json:"whatsappUsedMonth"`
 }
 
 // PasswordForgotRequest defines model for PasswordForgotRequest.
@@ -1042,16 +1921,17 @@ type ProjectListResponse struct {
 
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
-	CreatedAt      time.Time  `json:"createdAt"`
-	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
-	Id             string     `json:"id"`
-	Name           string     `json:"name"`
-	OrganizationId string     `json:"organizationId"`
-	Platform       string     `json:"platform"`
-	PublicId       int64      `json:"publicId"`
-	Slug           string     `json:"slug"`
-	Status         string     `json:"status"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	CreatedAt          time.Time  `json:"createdAt"`
+	DeletedAt          *time.Time `json:"deletedAt,omitempty"`
+	Id                 string     `json:"id"`
+	Name               string     `json:"name"`
+	OrganizationId     string     `json:"organizationId"`
+	Platform           string     `json:"platform"`
+	PublicId           int64      `json:"publicId"`
+	Slug               string     `json:"slug"`
+	Status             string     `json:"status"`
+	TraceSamplePercent int        `json:"traceSamplePercent"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
 }
 
 // ReauthRequest defines model for ReauthRequest.
@@ -1090,6 +1970,65 @@ type ResolveIssueRequest struct {
 type RotateCredentialRequest struct {
 	OverlapSeconds *int `json:"overlapSeconds,omitempty"`
 }
+
+// ServiceMapEdge defines model for ServiceMapEdge.
+type ServiceMapEdge struct {
+	Calls  int64   `json:"calls"`
+	Errors int64   `json:"errors"`
+	P95Us  float64 `json:"p95Us"`
+	Source string  `json:"source"`
+	Target string  `json:"target"`
+}
+
+// ServiceMapNode defines model for ServiceMapNode.
+type ServiceMapNode struct {
+	Errors  int64   `json:"errors"`
+	P95Us   float64 `json:"p95Us"`
+	Service string  `json:"service"`
+	Spans   int64   `json:"spans"`
+}
+
+// ServiceMapResponse defines model for ServiceMapResponse.
+type ServiceMapResponse struct {
+	Edges []ServiceMapEdge `json:"edges"`
+	Nodes []ServiceMapNode `json:"nodes"`
+
+	// Truncated Only the newest 50000 spans of the period were read.
+	Truncated bool `json:"truncated"`
+}
+
+// SpanEventResponse defines model for SpanEventResponse.
+type SpanEventResponse struct {
+	Attributes map[string]any `json:"attributes"`
+	Name       string         `json:"name"`
+	Time       time.Time      `json:"time"`
+}
+
+// SpanKind defines model for SpanKind.
+type SpanKind string
+
+// SpanResponse defines model for SpanResponse.
+type SpanResponse struct {
+	Attributes        map[string]any      `json:"attributes"`
+	DroppedAttributes int                 `json:"droppedAttributes"`
+	DurationUs        int64               `json:"durationUs"`
+	EnvironmentId     *string             `json:"environmentId,omitempty"`
+	Events            []SpanEventResponse `json:"events"`
+	Kind              SpanKind            `json:"kind"`
+	Name              string              `json:"name"`
+
+	// ParentSpanId Absent in a root span. The parent may be missing from the trace.
+	ParentSpanId *string        `json:"parentSpanId,omitempty"`
+	ProjectId    string         `json:"projectId"`
+	Resource     map[string]any `json:"resource"`
+	Service      string         `json:"service"`
+	SpanId       string         `json:"spanId"`
+	Status       SpanStatus     `json:"status"`
+	Time         time.Time      `json:"time"`
+}
+
+// SpanStatus defines model for SpanStatus.
+type SpanStatus string
 
 // StartWhatsAppOptInRequest defines model for StartWhatsAppOptInRequest.
 type StartWhatsAppOptInRequest struct {
@@ -1134,10 +2073,84 @@ type TeamResponse struct {
 	Slug           string    `json:"slug"`
 }
 
+// TelemetryEventItem defines model for TelemetryEventItem.
+type TelemetryEventItem struct {
+	Attributes    map[string]any `json:"attributes"`
+	EnvironmentId *string        `json:"environment_id,omitempty"`
+	EventId       string         `json:"event_id"`
+	EventType     string         `json:"event_type"`
+	HostName      string         `json:"host_name"`
+	Id            string         `json:"id"`
+	OccurredAt    time.Time      `json:"occurred_at"`
+	ProjectId     string         `json:"project_id"`
+	ReceivedAt    time.Time      `json:"received_at"`
+	SchemaVersion int            `json:"schema_version"`
+	ServiceName   string         `json:"service_name"`
+	Severity      string         `json:"severity"`
+	Source        string         `json:"source"`
+	SpanId        string         `json:"span_id"`
+	Title         string         `json:"title"`
+	TraceId       string         `json:"trace_id"`
+}
+
+// TelemetryEventListResponse defines model for TelemetryEventListResponse.
+type TelemetryEventListResponse struct {
+	Items      []TelemetryEventItem `json:"items"`
+	NextCursor *string              `json:"nextCursor,omitempty"`
+}
+
 // TestAlertRuleResponse defines model for TestAlertRuleResponse.
 type TestAlertRuleResponse struct {
 	Queued     int `json:"queued"`
 	Suppressed int `json:"suppressed"`
+}
+
+// TestMonitorResponse defines model for TestMonitorResponse.
+type TestMonitorResponse struct {
+	// CheckedAt checkedAt of the result to look for.
+	CheckedAt time.Time `json:"checkedAt"`
+}
+
+// TraceErrorResponse defines model for TraceErrorResponse.
+type TraceErrorResponse struct {
+	EventId    string    `json:"eventId"`
+	IssueId    string    `json:"issueId"`
+	Level      string    `json:"level"`
+	ProjectId  string    `json:"projectId"`
+	ReceivedAt time.Time `json:"receivedAt"`
+	Title      string    `json:"title"`
+}
+
+// TraceListResponse defines model for TraceListResponse.
+type TraceListResponse struct {
+	Items      []TraceSummaryResponse `json:"items"`
+	NextCursor *string                `json:"nextCursor,omitempty"`
+}
+
+// TraceResponse defines model for TraceResponse.
+type TraceResponse struct {
+	Errors []TraceErrorResponse `json:"errors"`
+
+	// Partial The root span or the parent of some span is missing.
+	Partial bool           `json:"partial"`
+	Spans   []SpanResponse `json:"spans"`
+	TraceId string         `json:"traceId"`
+
+	// Truncated The trace has more spans than the 2000 returned.
+	Truncated bool `json:"truncated"`
+}
+
+// TraceSummaryResponse defines model for TraceSummaryResponse.
+type TraceSummaryResponse struct {
+	DurationUs    int64      `json:"durationUs"`
+	EnvironmentId *string    `json:"environmentId,omitempty"`
+	Kind          SpanKind   `json:"kind"`
+	Name          string     `json:"name"`
+	RootSpanId    string     `json:"rootSpanId"`
+	Service       string     `json:"service"`
+	Status        SpanStatus `json:"status"`
+	Time          time.Time  `json:"time"`
+	TraceId       string     `json:"traceId"`
 }
 
 // TransferOwnershipRequest defines model for TransferOwnershipRequest.
@@ -1165,6 +2178,15 @@ type UpdateAlertRuleRequest struct {
 // UpdateAlertRuleRequestMinLevel defines model for UpdateAlertRuleRequest.MinLevel.
 type UpdateAlertRuleRequestMinLevel string
 
+// UpdateDashboardRequest defines model for UpdateDashboardRequest.
+type UpdateDashboardRequest struct {
+	Config DashboardConfig `json:"config"`
+	Name   string          `json:"name"`
+
+	// Revision The revision this change was made on.
+	Revision int `json:"revision"`
+}
+
 // UpdateMemberRoleRequest defines model for UpdateMemberRoleRequest.
 type UpdateMemberRoleRequest struct {
 	Role UpdateMemberRoleRequestRole `json:"role"`
@@ -1172,6 +2194,44 @@ type UpdateMemberRoleRequest struct {
 
 // UpdateMemberRoleRequestRole defines model for UpdateMemberRoleRequest.Role.
 type UpdateMemberRoleRequestRole string
+
+// UpdateMonitorRequest defines model for UpdateMonitorRequest.
+type UpdateMonitorRequest struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EnvironmentId Environment of the same project. In an update, empty removes it.
+	EnvironmentId *string `json:"environmentId,omitempty"`
+
+	// ExpectedContent Text the first MiB of the answer must contain. Needs GET. In an update, empty removes it.
+	ExpectedContent *string `json:"expectedContent,omitempty"`
+
+	// ExpectedStatuses Empty accepts any 2xx.
+	ExpectedStatuses *[]int `json:"expectedStatuses,omitempty"`
+
+	// FailureThreshold Failed checks in a row before the monitor is down.
+	FailureThreshold *int                        `json:"failureThreshold,omitempty"`
+	FollowRedirects  *bool                       `json:"followRedirects,omitempty"`
+	IntervalSeconds  *int                        `json:"intervalSeconds,omitempty"`
+	Method           *UpdateMonitorRequestMethod `json:"method,omitempty"`
+	Name             *string                     `json:"name,omitempty"`
+
+	// RecoveryThreshold Successful checks in a row before it is up again.
+	RecoveryThreshold *int                          `json:"recoveryThreshold,omitempty"`
+	Retries           *int                          `json:"retries,omitempty"`
+	Severity          *UpdateMonitorRequestSeverity `json:"severity,omitempty"`
+
+	// TimeoutMs Per attempt. timeoutMs times (retries + 1) must not exceed 45 seconds.
+	TimeoutMs *int `json:"timeoutMs,omitempty"`
+
+	// Url http or https. Private addresses and user:password are refused.
+	Url *string `json:"url,omitempty"`
+}
+
+// UpdateMonitorRequestMethod defines model for UpdateMonitorRequest.Method.
+type UpdateMonitorRequestMethod string
+
+// UpdateMonitorRequestSeverity defines model for UpdateMonitorRequest.Severity.
+type UpdateMonitorRequestSeverity string
 
 // UpdateOrganizationRequest defines model for UpdateOrganizationRequest.
 type UpdateOrganizationRequest struct {
@@ -1182,6 +2242,9 @@ type UpdateOrganizationRequest struct {
 type UpdateProjectRequest struct {
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
+
+	// TraceSamplePercent Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent.
+	TraceSamplePercent *int `json:"traceSamplePercent,omitempty"`
 }
 
 // UpsertNotificationSubscriptionRequest defines model for UpsertNotificationSubscriptionRequest.
@@ -1220,6 +2283,12 @@ type CSRFTokenHeader = string
 // CredentialIDPath defines model for CredentialIDPath.
 type CredentialIDPath = string
 
+// DashboardIDPath defines model for DashboardIDPath.
+type DashboardIDPath = string
+
+// DataRequestIDPath defines model for DataRequestIDPath.
+type DataRequestIDPath = string
+
 // DestinationIDPath defines model for DestinationIDPath.
 type DestinationIDPath = string
 
@@ -1235,6 +2304,9 @@ type IssueIDPath = string
 // MemberIDPath defines model for MemberIDPath.
 type MemberIDPath = string
 
+// MonitorIDPath defines model for MonitorIDPath.
+type MonitorIDPath = string
+
 // OrgIDPath defines model for OrgIDPath.
 type OrgIDPath = string
 
@@ -1243,6 +2315,9 @@ type ProjectIDPath = string
 
 // TeamIDPath defines model for TeamIDPath.
 type TeamIDPath = string
+
+// TraceIDPath defines model for TraceIDPath.
+type TraceIDPath = string
 
 // BadRequest defines model for BadRequest.
 type BadRequest = ErrorResponse
@@ -1298,11 +2373,72 @@ type AuthRefreshParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// ListTelemetryEventsParams defines parameters for ListTelemetryEvents.
+type ListTelemetryEventsParams struct {
+	OrganizationId *openapi_types.UUID                `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+	ProjectId      *openapi_types.UUID                `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId  *openapi_types.UUID                `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	EventType      *string                            `form:"event_type,omitempty" json:"event_type,omitempty"`
+	Severity       *ListTelemetryEventsParamsSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+	ServiceName    *string                            `form:"service_name,omitempty" json:"service_name,omitempty"`
+	From           *time.Time                         `form:"from,omitempty" json:"from,omitempty"`
+	To             *time.Time                         `form:"to,omitempty" json:"to,omitempty"`
+	Cursor         *string                            `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit          *int                               `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListTelemetryEventsParamsSeverity defines parameters for ListTelemetryEvents.
+type ListTelemetryEventsParamsSeverity string
+
 // AcceptOrganizationInvitationParams defines parameters for AcceptOrganizationInvitation.
 type AcceptOrganizationInvitationParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
+
+// GetMetricHistoryParams defines parameters for GetMetricHistory.
+type GetMetricHistoryParams struct {
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+	ProjectId      *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId  *openapi_types.UUID `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	Name           string              `form:"name" json:"name"`
+	From           time.Time           `form:"from" json:"from"`
+	To             time.Time           `form:"to" json:"to"`
+	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Label          *[]string           `form:"label,omitempty" json:"label,omitempty"`
+}
+
+// ListMetricNamesParams defines parameters for ListMetricNames.
+type ListMetricNamesParams struct {
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+	ProjectId      *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId  *openapi_types.UUID `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	Prefix         *string             `form:"prefix,omitempty" json:"prefix,omitempty"`
+	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// QueryMetricsParams defines parameters for QueryMetrics.
+type QueryMetricsParams struct {
+	// OrganizationId Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth.
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+
+	// ProjectId Required for cookie sessions; inferred from vg_cli_ token when using Bearer auth.
+	ProjectId     *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	EnvironmentId *openapi_types.UUID `form:"environment_id,omitempty" json:"environment_id,omitempty"`
+	Name          string              `form:"name" json:"name"`
+	From          time.Time           `form:"from" json:"from"`
+	To            time.Time           `form:"to" json:"to"`
+
+	// Step Bucket interval (minimum 1m <= 24h, 10m <= 7d, 1h <= 31d).
+	Step        *string                        `form:"step,omitempty" json:"step,omitempty"`
+	Aggregation *QueryMetricsParamsAggregation `form:"aggregation,omitempty" json:"aggregation,omitempty"`
+
+	// Label Label filter in key:value format (repeatable).
+	Label *[]string `form:"label,omitempty" json:"label,omitempty"`
+}
+
+// QueryMetricsParamsAggregation defines parameters for QueryMetrics.
+type QueryMetricsParamsAggregation string
 
 // CreateOrganizationParams defines parameters for CreateOrganization.
 type CreateOrganizationParams struct {
@@ -1357,6 +2493,30 @@ type RevokeOrganizationCredentialParams struct {
 
 // RotateOrganizationCredentialParams defines parameters for RotateOrganizationCredential.
 type RotateOrganizationCredentialParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// CreateDashboardParams defines parameters for CreateDashboard.
+type CreateDashboardParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// DeleteDashboardParams defines parameters for DeleteDashboard.
+type DeleteDashboardParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UpdateDashboardParams defines parameters for UpdateDashboard.
+type UpdateDashboardParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// CreateDataExportParams defines parameters for CreateDataExport.
+type CreateDataExportParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
@@ -1435,6 +2595,48 @@ type UpdateOrganizationMemberParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// DeleteMonitorParams defines parameters for DeleteMonitor.
+type DeleteMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// UpdateMonitorParams defines parameters for UpdateMonitor.
+type UpdateMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// ListMonitorResultsParams defines parameters for ListMonitorResults.
+type ListMonitorResultsParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 31 days after from.
+	To time.Time `form:"to" json:"to"`
+
+	// Limit Most results to return. For the next page use the oldest checkedAt as to.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// TestMonitorParams defines parameters for TestMonitor.
+type TestMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
+// GetMonitorUptimeParams defines parameters for GetMonitorUptime.
+type GetMonitorUptimeParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 31 days after from.
+	To time.Time `form:"to" json:"to"`
+
+	// Timezone IANA time zone in which days start. Default UTC.
+	Timezone *string `form:"timezone,omitempty" json:"timezone,omitempty"`
+}
+
 // CreateEmailNotificationDestinationParams defines parameters for CreateEmailNotificationDestination.
 type CreateEmailNotificationDestinationParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1509,6 +2711,12 @@ type CreateProjectCredentialParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// CreateDataErasureParams defines parameters for CreateDataErasure.
+type CreateDataErasureParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // CreateProjectEnvironmentParams defines parameters for CreateProjectEnvironment.
 type CreateProjectEnvironmentParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -1532,11 +2740,77 @@ type ListProjectIssuesParamsStatus string
 // ListProjectIssuesParamsLevel defines parameters for ListProjectIssues.
 type ListProjectIssuesParamsLevel string
 
+// SearchProjectLogsParams defines parameters for SearchProjectLogs.
+type SearchProjectLogsParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 7 days after from, or 24 hours with q or attributeKey.
+	To          time.Time                           `form:"to" json:"to"`
+	MinSeverity *SearchProjectLogsParamsMinSeverity `form:"minSeverity,omitempty" json:"minSeverity,omitempty"`
+
+	// Service Exact service name.
+	Service       *string `form:"service,omitempty" json:"service,omitempty"`
+	EnvironmentId *string `form:"environmentId,omitempty" json:"environmentId,omitempty"`
+
+	// TraceId 32 hexadecimal characters.
+	TraceId *string `form:"traceId,omitempty" json:"traceId,omitempty"`
+
+	// Q Text the body contains, ignoring case.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// AttributeKey Attribute of the log or of its resource. Needs attributeValue.
+	AttributeKey   *string `form:"attributeKey,omitempty" json:"attributeKey,omitempty"`
+	AttributeValue *string `form:"attributeValue,omitempty" json:"attributeValue,omitempty"`
+	Cursor         *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit          *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SearchProjectLogsParamsMinSeverity defines parameters for SearchProjectLogs.
+type SearchProjectLogsParamsMinSeverity string
+
+// CreateProjectMonitorParams defines parameters for CreateProjectMonitor.
+type CreateProjectMonitorParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // ListProjectReleasesParams defines parameters for ListProjectReleases.
 type ListProjectReleasesParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// GetProjectServiceMapParams defines parameters for GetProjectServiceMap.
+type GetProjectServiceMapParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 1 hour after from.
+	To time.Time `form:"to" json:"to"`
+}
+
+// ListProjectTracesParams defines parameters for ListProjectTraces.
+type ListProjectTracesParams struct {
+	// From Start of the period, included.
+	From time.Time `form:"from" json:"from"`
+
+	// To End of the period, excluded. At most 7 days after from.
+	To time.Time `form:"to" json:"to"`
+
+	// Service Exact service name.
+	Service       *string `form:"service,omitempty" json:"service,omitempty"`
+	EnvironmentId *string `form:"environmentId,omitempty" json:"environmentId,omitempty"`
+
+	// Status ok is every trace whose root span did not fail.
+	Status        *ListProjectTracesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	MinDurationMs *int                           `form:"minDurationMs,omitempty" json:"minDurationMs,omitempty"`
+	Cursor        *string                        `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit         *int                           `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListProjectTracesParamsStatus defines parameters for ListProjectTraces.
+type ListProjectTracesParamsStatus string
 
 // CreateOrganizationTeamParams defines parameters for CreateOrganizationTeam.
 type CreateOrganizationTeamParams struct {
@@ -1595,6 +2869,12 @@ type UpdateOrganizationAlertRuleJSONRequestBody = UpdateAlertRuleRequest
 // RotateOrganizationCredentialJSONRequestBody defines body for RotateOrganizationCredential for application/json ContentType.
 type RotateOrganizationCredentialJSONRequestBody = RotateCredentialRequest
 
+// CreateDashboardJSONRequestBody defines body for CreateDashboard for application/json ContentType.
+type CreateDashboardJSONRequestBody = CreateDashboardRequest
+
+// UpdateDashboardJSONRequestBody defines body for UpdateDashboard for application/json ContentType.
+type UpdateDashboardJSONRequestBody = UpdateDashboardRequest
+
 // CreateOrganizationInvitationJSONRequestBody defines body for CreateOrganizationInvitation for application/json ContentType.
 type CreateOrganizationInvitationJSONRequestBody = CreateInvitationRequest
 
@@ -1606,6 +2886,9 @@ type ResolveOrganizationIssueJSONRequestBody = ResolveIssueRequest
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = UpdateMemberRoleRequest
+
+// UpdateMonitorJSONRequestBody defines body for UpdateMonitor for application/json ContentType.
+type UpdateMonitorJSONRequestBody = UpdateMonitorRequest
 
 // CreateEmailNotificationDestinationJSONRequestBody defines body for CreateEmailNotificationDestination for application/json ContentType.
 type CreateEmailNotificationDestinationJSONRequestBody = CreateEmailDestinationRequest
@@ -1634,8 +2917,14 @@ type CreateProjectAlertRuleJSONRequestBody = CreateAlertRuleRequest
 // CreateProjectCredentialJSONRequestBody defines body for CreateProjectCredential for application/json ContentType.
 type CreateProjectCredentialJSONRequestBody = CreateCredentialRequest
 
+// CreateDataErasureJSONRequestBody defines body for CreateDataErasure for application/json ContentType.
+type CreateDataErasureJSONRequestBody = CreateDataErasureRequest
+
 // CreateProjectEnvironmentJSONRequestBody defines body for CreateProjectEnvironment for application/json ContentType.
 type CreateProjectEnvironmentJSONRequestBody = CreateEnvironmentRequest
+
+// CreateProjectMonitorJSONRequestBody defines body for CreateProjectMonitor for application/json ContentType.
+type CreateProjectMonitorJSONRequestBody = CreateMonitorRequest
 
 // CreateOrganizationTeamJSONRequestBody defines body for CreateOrganizationTeam for application/json ContentType.
 type CreateOrganizationTeamJSONRequestBody = CreateTeamRequest
@@ -1675,9 +2964,21 @@ type ServerInterface interface {
 	// AuthVerifyEmail Verify a user email address using a single-use token
 	// (POST /auth/verify-email)
 	AuthVerifyEmail(w http.ResponseWriter, r *http.Request)
+	// ListTelemetryEvents List generic telemetry events (ADR-016)
+	// (GET /events)
+	ListTelemetryEvents(w http.ResponseWriter, r *http.Request, params ListTelemetryEventsParams)
 	// AcceptOrganizationInvitation Accept a pending organization invitation using its single-use token
 	// (POST /invitations/accept)
 	AcceptOrganizationInvitation(w http.ResponseWriter, r *http.Request, params AcceptOrganizationInvitationParams)
+	// GetMetricHistory Query raw metric points over at most 24 hours (ADR-007)
+	// (GET /metrics/history)
+	GetMetricHistory(w http.ResponseWriter, r *http.Request, params GetMetricHistoryParams)
+	// ListMetricNames List discovered metric names in a project
+	// (GET /metrics/names)
+	ListMetricNames(w http.ResponseWriter, r *http.Request, params ListMetricNamesParams)
+	// QueryMetrics Query aggregated time-series metrics (ADR-007)
+	// (GET /metrics/query)
+	QueryMetrics(w http.ResponseWriter, r *http.Request, params QueryMetricsParams)
 	// ListOrganizations List organizations the authenticated user belongs to
 	// (GET /organizations)
 	ListOrganizations(w http.ResponseWriter, r *http.Request)
@@ -1714,6 +3015,30 @@ type ServerInterface interface {
 	// RotateOrganizationCredential Rotate an API credential with optional overlap window (new secret shown once)
 	// (POST /organizations/{orgId}/credentials/{credentialId}/rotate)
 	RotateOrganizationCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, credentialId CredentialIDPath, params RotateOrganizationCredentialParams)
+	// ListDashboards List the saved dashboards of the organization
+	// (GET /organizations/{orgId}/dashboards)
+	ListDashboards(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
+	// CreateDashboard Save a dashboard
+	// (POST /organizations/{orgId}/dashboards)
+	CreateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDashboardParams)
+	// DeleteDashboard Delete a dashboard
+	// (DELETE /organizations/{orgId}/dashboards/{dashboardId})
+	DeleteDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params DeleteDashboardParams)
+	// GetDashboard Get a dashboard
+	// (GET /organizations/{orgId}/dashboards/{dashboardId})
+	GetDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath)
+	// UpdateDashboard Replace a dashboard. Answers 409 when revision is not the current one
+	// (PUT /organizations/{orgId}/dashboards/{dashboardId})
+	UpdateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params UpdateDashboardParams)
+	// CreateDataExport Queue an export of all data of the organization (owner, recent authentication)
+	// (POST /organizations/{orgId}/data-exports)
+	CreateDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDataExportParams)
+	// DownloadDataExport Download a finished export as gzip-compressed JSON lines (owner, recent authentication)
+	// (GET /organizations/{orgId}/data-exports/{requestId}/download)
+	DownloadDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, requestId DataRequestIDPath)
+	// ListDataRequests List the 50 most recent export and erasure requests
+	// (GET /organizations/{orgId}/data-requests)
+	ListDataRequests(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
 	// DeleteProjectEnvironment Delete a non-protected environment
 	// (DELETE /organizations/{orgId}/environments/{environmentId})
 	DeleteProjectEnvironment(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, environmentId EnvironmentIDPath, params DeleteProjectEnvironmentParams)
@@ -1759,6 +3084,24 @@ type ServerInterface interface {
 	// UpdateOrganizationMember Update a member's role
 	// (PATCH /organizations/{orgId}/members/{memberId})
 	UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, memberId MemberIDPath, params UpdateOrganizationMemberParams)
+	// DeleteMonitor Delete a monitor and its results
+	// (DELETE /organizations/{orgId}/monitors/{monitorId})
+	DeleteMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params DeleteMonitorParams)
+	// GetMonitor Get a monitor
+	// (GET /organizations/{orgId}/monitors/{monitorId})
+	GetMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath)
+	// UpdateMonitor Change a monitor. A new URL or a change of enabled restarts its state
+	// (PATCH /organizations/{orgId}/monitors/{monitorId})
+	UpdateMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params UpdateMonitorParams)
+	// ListMonitorResults List check results, newest first
+	// (GET /organizations/{orgId}/monitors/{monitorId}/results)
+	ListMonitorResults(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params ListMonitorResultsParams)
+	// TestMonitor Run one check now. The result appears in the results and changes neither state nor uptime
+	// (POST /organizations/{orgId}/monitors/{monitorId}/test)
+	TestMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params TestMonitorParams)
+	// GetMonitorUptime Availability in a period, split by day
+	// (GET /organizations/{orgId}/monitors/{monitorId}/uptime)
+	GetMonitorUptime(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params GetMonitorUptimeParams)
 	// ListNotificationDestinations List the authenticated user's notification destinations in an organization
 	// (GET /organizations/{orgId}/notification-destinations)
 	ListNotificationDestinations(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -1813,6 +3156,9 @@ type ServerInterface interface {
 	// CreateProjectCredential Create a new API credential (secret shown once)
 	// (POST /organizations/{orgId}/projects/{projectId}/credentials)
 	CreateProjectCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectCredentialParams)
+	// CreateDataErasure Queue the deletion of all events of one person in a project (recent authentication)
+	// (POST /organizations/{orgId}/projects/{projectId}/data-erasures)
+	CreateDataErasure(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateDataErasureParams)
 	// ListProjectEnvironments List environments for a project
 	// (GET /organizations/{orgId}/projects/{projectId}/environments)
 	ListProjectEnvironments(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
@@ -1822,9 +3168,24 @@ type ServerInterface interface {
 	// ListProjectIssues List grouped error issues in a project with filters and cursor pagination
 	// (GET /organizations/{orgId}/projects/{projectId}/issues)
 	ListProjectIssues(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectIssuesParams)
+	// SearchProjectLogs Search the logs of a project, newest first
+	// (GET /organizations/{orgId}/projects/{projectId}/logs)
+	SearchProjectLogs(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params SearchProjectLogsParams)
+	// ListProjectMonitors List the uptime monitors of a project
+	// (GET /organizations/{orgId}/projects/{projectId}/monitors)
+	ListProjectMonitors(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath)
+	// CreateProjectMonitor Create an uptime monitor
+	// (POST /organizations/{orgId}/projects/{projectId}/monitors)
+	CreateProjectMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectMonitorParams)
 	// ListProjectReleases List the releases seen in a project's error events, most recent first
 	// (GET /organizations/{orgId}/projects/{projectId}/releases)
 	ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams)
+	// GetProjectServiceMap Services of a project and the calls between them
+	// (GET /organizations/{orgId}/projects/{projectId}/service-map)
+	GetProjectServiceMap(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params GetProjectServiceMapParams)
+	// ListProjectTraces List the traces that start in a project, newest first
+	// (GET /organizations/{orgId}/projects/{projectId}/traces)
+	ListProjectTraces(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectTracesParams)
 	// GetOrganizationQuotas Get the organization's plan limits and retention configuration
 	// (GET /organizations/{orgId}/quotas)
 	GetOrganizationQuotas(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -1837,6 +3198,9 @@ type ServerInterface interface {
 	// DeleteOrganizationTeam Delete a team in the organization
 	// (DELETE /organizations/{orgId}/teams/{teamId})
 	DeleteOrganizationTeam(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, teamId TeamIDPath, params DeleteOrganizationTeamParams)
+	// GetOrganizationTrace Get the spans of a trace and the errors linked to it
+	// (GET /organizations/{orgId}/traces/{traceId})
+	GetOrganizationTrace(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, traceId TraceIDPath)
 	// TransferOrganizationOwnership Transfer organization ownership to another active member
 	// (POST /organizations/{orgId}/transfer-ownership)
 	TransferOrganizationOwnership(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params TransferOrganizationOwnershipParams)
@@ -1911,9 +3275,33 @@ func (_ Unimplemented) AuthVerifyEmail(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListTelemetryEvents List generic telemetry events (ADR-016)
+// (GET /events)
+func (_ Unimplemented) ListTelemetryEvents(w http.ResponseWriter, r *http.Request, params ListTelemetryEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // AcceptOrganizationInvitation Accept a pending organization invitation using its single-use token
 // (POST /invitations/accept)
 func (_ Unimplemented) AcceptOrganizationInvitation(w http.ResponseWriter, r *http.Request, params AcceptOrganizationInvitationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMetricHistory Query raw metric points over at most 24 hours (ADR-007)
+// (GET /metrics/history)
+func (_ Unimplemented) GetMetricHistory(w http.ResponseWriter, r *http.Request, params GetMetricHistoryParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMetricNames List discovered metric names in a project
+// (GET /metrics/names)
+func (_ Unimplemented) ListMetricNames(w http.ResponseWriter, r *http.Request, params ListMetricNamesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// QueryMetrics Query aggregated time-series metrics (ADR-007)
+// (GET /metrics/query)
+func (_ Unimplemented) QueryMetrics(w http.ResponseWriter, r *http.Request, params QueryMetricsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1986,6 +3374,54 @@ func (_ Unimplemented) RevokeOrganizationCredential(w http.ResponseWriter, r *ht
 // RotateOrganizationCredential Rotate an API credential with optional overlap window (new secret shown once)
 // (POST /organizations/{orgId}/credentials/{credentialId}/rotate)
 func (_ Unimplemented) RotateOrganizationCredential(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, credentialId CredentialIDPath, params RotateOrganizationCredentialParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListDashboards List the saved dashboards of the organization
+// (GET /organizations/{orgId}/dashboards)
+func (_ Unimplemented) ListDashboards(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateDashboard Save a dashboard
+// (POST /organizations/{orgId}/dashboards)
+func (_ Unimplemented) CreateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteDashboard Delete a dashboard
+// (DELETE /organizations/{orgId}/dashboards/{dashboardId})
+func (_ Unimplemented) DeleteDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params DeleteDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetDashboard Get a dashboard
+// (GET /organizations/{orgId}/dashboards/{dashboardId})
+func (_ Unimplemented) GetDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateDashboard Replace a dashboard. Answers 409 when revision is not the current one
+// (PUT /organizations/{orgId}/dashboards/{dashboardId})
+func (_ Unimplemented) UpdateDashboard(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, dashboardId DashboardIDPath, params UpdateDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateDataExport Queue an export of all data of the organization (owner, recent authentication)
+// (POST /organizations/{orgId}/data-exports)
+func (_ Unimplemented) CreateDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateDataExportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadDataExport Download a finished export as gzip-compressed JSON lines (owner, recent authentication)
+// (GET /organizations/{orgId}/data-exports/{requestId}/download)
+func (_ Unimplemented) DownloadDataExport(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, requestId DataRequestIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListDataRequests List the 50 most recent export and erasure requests
+// (GET /organizations/{orgId}/data-requests)
+func (_ Unimplemented) ListDataRequests(w http.ResponseWriter, r *http.Request, orgId OrgIDPath) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2076,6 +3512,42 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 // UpdateOrganizationMember Update a member's role
 // (PATCH /organizations/{orgId}/members/{memberId})
 func (_ Unimplemented) UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, memberId MemberIDPath, params UpdateOrganizationMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteMonitor Delete a monitor and its results
+// (DELETE /organizations/{orgId}/monitors/{monitorId})
+func (_ Unimplemented) DeleteMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params DeleteMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMonitor Get a monitor
+// (GET /organizations/{orgId}/monitors/{monitorId})
+func (_ Unimplemented) GetMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateMonitor Change a monitor. A new URL or a change of enabled restarts its state
+// (PATCH /organizations/{orgId}/monitors/{monitorId})
+func (_ Unimplemented) UpdateMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params UpdateMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMonitorResults List check results, newest first
+// (GET /organizations/{orgId}/monitors/{monitorId}/results)
+func (_ Unimplemented) ListMonitorResults(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params ListMonitorResultsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestMonitor Run one check now. The result appears in the results and changes neither state nor uptime
+// (POST /organizations/{orgId}/monitors/{monitorId}/test)
+func (_ Unimplemented) TestMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params TestMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMonitorUptime Availability in a period, split by day
+// (GET /organizations/{orgId}/monitors/{monitorId}/uptime)
+func (_ Unimplemented) GetMonitorUptime(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, monitorId MonitorIDPath, params GetMonitorUptimeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2187,6 +3659,12 @@ func (_ Unimplemented) CreateProjectCredential(w http.ResponseWriter, r *http.Re
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// CreateDataErasure Queue the deletion of all events of one person in a project (recent authentication)
+// (POST /organizations/{orgId}/projects/{projectId}/data-erasures)
+func (_ Unimplemented) CreateDataErasure(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateDataErasureParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListProjectEnvironments List environments for a project
 // (GET /organizations/{orgId}/projects/{projectId}/environments)
 func (_ Unimplemented) ListProjectEnvironments(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath) {
@@ -2205,9 +3683,39 @@ func (_ Unimplemented) ListProjectIssues(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// SearchProjectLogs Search the logs of a project, newest first
+// (GET /organizations/{orgId}/projects/{projectId}/logs)
+func (_ Unimplemented) SearchProjectLogs(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params SearchProjectLogsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectMonitors List the uptime monitors of a project
+// (GET /organizations/{orgId}/projects/{projectId}/monitors)
+func (_ Unimplemented) ListProjectMonitors(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateProjectMonitor Create an uptime monitor
+// (POST /organizations/{orgId}/projects/{projectId}/monitors)
+func (_ Unimplemented) CreateProjectMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListProjectReleases List the releases seen in a project's error events, most recent first
 // (GET /organizations/{orgId}/projects/{projectId}/releases)
 func (_ Unimplemented) ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetProjectServiceMap Services of a project and the calls between them
+// (GET /organizations/{orgId}/projects/{projectId}/service-map)
+func (_ Unimplemented) GetProjectServiceMap(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params GetProjectServiceMapParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListProjectTraces List the traces that start in a project, newest first
+// (GET /organizations/{orgId}/projects/{projectId}/traces)
+func (_ Unimplemented) ListProjectTraces(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectTracesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2232,6 +3740,12 @@ func (_ Unimplemented) CreateOrganizationTeam(w http.ResponseWriter, r *http.Req
 // DeleteOrganizationTeam Delete a team in the organization
 // (DELETE /organizations/{orgId}/teams/{teamId})
 func (_ Unimplemented) DeleteOrganizationTeam(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, teamId TeamIDPath, params DeleteOrganizationTeamParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganizationTrace Get the spans of a trace and the errors linked to it
+// (GET /organizations/{orgId}/traces/{traceId})
+func (_ Unimplemented) GetOrganizationTrace(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, traceId TraceIDPath) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2557,6 +4071,156 @@ func (siw *ServerInterfaceWrapper) AuthVerifyEmail(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListTelemetryEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListTelemetryEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTelemetryEventsParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event_type", r.URL.Query(), &params.EventType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "service_name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "service_name", r.URL.Query(), &params.ServiceName, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "service_name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTelemetryEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AcceptOrganizationInvitation operation middleware
 func (siw *ServerInterfaceWrapper) AcceptOrganizationInvitation(w http.ResponseWriter, r *http.Request) {
 
@@ -2593,6 +4257,352 @@ func (siw *ServerInterfaceWrapper) AcceptOrganizationInvitation(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptOrganizationInvitation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMetricHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetMetricHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMetricHistoryParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label", r.URL.Query(), &params.Label, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMetricHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMetricNames operation middleware
+func (siw *ServerInterfaceWrapper) ListMetricNames(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMetricNamesParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "prefix" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "prefix", r.URL.Query(), &params.Prefix, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "prefix"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prefix", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMetricNames(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QueryMetrics operation middleware
+func (siw *ServerInterfaceWrapper) QueryMetrics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params QueryMetricsParams
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment_id", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "step" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "step", r.URL.Query(), &params.Step, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "step"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "step", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "aggregation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "aggregation", r.URL.Query(), &params.Aggregation, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "aggregation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "aggregation", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label", r.URL.Query(), &params.Label, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QueryMetrics(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3191,6 +5201,362 @@ func (siw *ServerInterfaceWrapper) RotateOrganizationCredential(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RotateOrganizationCredential(w, r, orgId, credentialId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDashboards operation middleware
+func (siw *ServerInterfaceWrapper) ListDashboards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDashboards(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDashboard operation middleware
+func (siw *ServerInterfaceWrapper) CreateDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDashboardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDashboard(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDashboard operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboardId" -------------
+	var dashboardId DashboardIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboardId", chi.URLParam(r, "dashboardId"), &dashboardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboardId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDashboardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDashboard(w, r, orgId, dashboardId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboardId" -------------
+	var dashboardId DashboardIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboardId", chi.URLParam(r, "dashboardId"), &dashboardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboardId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDashboard(w, r, orgId, dashboardId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDashboard operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboardId" -------------
+	var dashboardId DashboardIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboardId", chi.URLParam(r, "dashboardId"), &dashboardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboardId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateDashboardParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDashboard(w, r, orgId, dashboardId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDataExport operation middleware
+func (siw *ServerInterfaceWrapper) CreateDataExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDataExportParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDataExport(w, r, orgId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadDataExport operation middleware
+func (siw *ServerInterfaceWrapper) DownloadDataExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "requestId" -------------
+	var requestId DataRequestIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "requestId", chi.URLParam(r, "requestId"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "requestId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadDataExport(w, r, orgId, requestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDataRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListDataRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDataRequests(w, r, orgId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4014,6 +6380,384 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMember(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationMember(w, r, orgId, memberId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMonitor operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMonitor(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMonitor operation middleware
+func (siw *ServerInterfaceWrapper) GetMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMonitor(w, r, orgId, monitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMonitor operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMonitor(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMonitorResults operation middleware
+func (siw *ServerInterfaceWrapper) ListMonitorResults(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMonitorResultsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMonitorResults(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestMonitor operation middleware
+func (siw *ServerInterfaceWrapper) TestMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TestMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestMonitor(w, r, orgId, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMonitorUptime operation middleware
+func (siw *ServerInterfaceWrapper) GetMonitorUptime(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "monitorId" -------------
+	var monitorId MonitorIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitorId", chi.URLParam(r, "monitorId"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitorId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMonitorUptimeParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "timezone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timezone", r.URL.Query(), &params.Timezone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timezone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timezone", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMonitorUptime(w, r, orgId, monitorId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4897,6 +7641,69 @@ func (siw *ServerInterfaceWrapper) CreateProjectCredential(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// CreateDataErasure operation middleware
+func (siw *ServerInterfaceWrapper) CreateDataErasure(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDataErasureParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDataErasure(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectEnvironments operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectEnvironments(w http.ResponseWriter, r *http.Request) {
 
@@ -5124,6 +7931,285 @@ func (siw *ServerInterfaceWrapper) ListProjectIssues(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// SearchProjectLogs operation middleware
+func (siw *ServerInterfaceWrapper) SearchProjectLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchProjectLogsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minSeverity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minSeverity", r.URL.Query(), &params.MinSeverity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minSeverity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minSeverity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "service" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "service", r.URL.Query(), &params.Service, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "service"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environmentId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environmentId", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environmentId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environmentId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "traceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "traceId", r.URL.Query(), &params.TraceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "traceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "traceId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "attributeKey" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attributeKey", r.URL.Query(), &params.AttributeKey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attributeKey"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attributeKey", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "attributeValue" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attributeValue", r.URL.Query(), &params.AttributeValue, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attributeValue"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attributeValue", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchProjectLogs(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjectMonitors operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectMonitors(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectMonitors(w, r, orgId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProjectMonitor operation middleware
+func (siw *ServerInterfaceWrapper) CreateProjectMonitor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateProjectMonitorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProjectMonitor(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectReleases operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r *http.Request) {
 
@@ -5179,6 +8265,212 @@ func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListProjectReleases(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectServiceMap operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectServiceMap(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectServiceMapParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectServiceMap(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjectTraces operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectTraces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectTracesParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "service" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "service", r.URL.Query(), &params.Service, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "service"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environmentId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environmentId", r.URL.Query(), &params.EnvironmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environmentId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environmentId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minDurationMs" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minDurationMs", r.URL.Query(), &params.MinDurationMs, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minDurationMs"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minDurationMs", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectTraces(w, r, orgId, projectId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5348,6 +8640,41 @@ func (siw *ServerInterfaceWrapper) DeleteOrganizationTeam(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteOrganizationTeam(w, r, orgId, teamId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationTrace operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationTrace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "traceId" -------------
+	var traceId TraceIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "traceId", chi.URLParam(r, "traceId"), &traceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "traceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationTrace(w, r, orgId, traceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5701,6 +9028,69 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/organizations/{orgId}/teams/{teamId}", wrapper.DeleteOrganizationTeam)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/data-exports", wrapper.CreateDataExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/data-exports/{requestId}/download", wrapper.DownloadDataExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/monitors", wrapper.ListProjectMonitors)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/monitors", wrapper.CreateProjectMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}", wrapper.DeleteMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}", wrapper.GetMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}", wrapper.UpdateMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/test", wrapper.TestMonitor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/logs", wrapper.SearchProjectLogs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/traces", wrapper.ListProjectTraces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/service-map", wrapper.GetProjectServiceMap)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/traces/{traceId}", wrapper.GetOrganizationTrace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/results", wrapper.ListMonitorResults)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/monitors/{monitorId}/uptime", wrapper.GetMonitorUptime)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/dashboards", wrapper.ListDashboards)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/dashboards", wrapper.CreateDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{orgId}/dashboards/{dashboardId}", wrapper.DeleteDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/dashboards/{dashboardId}", wrapper.GetDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/organizations/{orgId}/dashboards/{dashboardId}", wrapper.UpdateDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{orgId}/data-requests", wrapper.ListDataRequests)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/data-erasures", wrapper.CreateDataErasure)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/audit-logs", wrapper.ListOrganizationAuditLogs)
 	})
 	r.Group(func(r chi.Router) {
@@ -5765,6 +9155,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/notifications", wrapper.ListOrganizationNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/metrics/query", wrapper.QueryMetrics)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/metrics/history", wrapper.GetMetricHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/metrics/names", wrapper.ListMetricNames)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/events", wrapper.ListTelemetryEvents)
 	})
 
 	return r

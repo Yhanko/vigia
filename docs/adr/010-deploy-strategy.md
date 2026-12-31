@@ -59,7 +59,7 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
 
 ### 3.1 Topologia de produção e staging (`compose.yaml` + `compose.prod.yaml`)
 - Produção e staging usam **o mesmo ficheiro base** `compose.yaml` acrescido do overlay `compose.prod.yaml`:
-  - **`caddy`** (`caddy:2.11.2-alpine`, fixado por digest) é o **único** serviço que publica portas públicas (`80:80` e `443:443`), com `read_only: true`, `cap_drop: ALL`, `cap_add: [NET_BIND_SERVICE]`, `no-new-privileges:true`, limites de CPU/memória/PIDs e volumes dedicados para certificados/dados ACME.
+  - **`caddy`** (`caddy:2.11.9-alpine`, fixado por digest) é o **único** serviço que publica portas públicas (`80:80` e `443:443`), com `read_only: true`, `cap_drop: ALL`, `cap_add: [NET_BIND_SERVICE]`, `no-new-privileges:true`, limites de CPU/memória/PIDs e volumes dedicados para certificados/dados ACME.
   - **`api`** e **`web`** deixam de publicar portas no host (`ports: !reset []`) e só recebem tráfego através do `caddy` na rede `edge` (`web` usa `networks: !override [edge]`); `api` configura `APP_ENV=production` (ou `staging`) e `TRUSTED_PROXIES` restrito à sub-rede privada do Docker para o cálculo correcto de `ClientIP` (CTO #21).
   - **`db`**, **`redis`**, **`worker`**, **`migrate`** e **`backup`** permanecem exclusivamente na rede `backend` (`internal: true`), sem portas publicadas e sem acesso à internet.
   - **`dispatcher`** liga-se à rede `backend` (para PostgreSQL e Redis) e à rede dedicada **`egress`** (com saída para a internet e sem portas publicadas) para entregar notificações por SMTP/Brevo, Telegram e ElectroSoftware (CTO #76).

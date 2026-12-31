@@ -29,7 +29,7 @@ func NewLogger(w io.Writer, levelStr, service, env string) (*slog.Logger, error)
 	handler := slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level: level,
 	})
-	return slog.New(handler).With(
+	return slog.New(traceHandler{handler}).With(
 		slog.String("service", service),
 		slog.String("environment", env),
 	), nil

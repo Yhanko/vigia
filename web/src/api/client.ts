@@ -1,6 +1,8 @@
 // Cookie-only API client for Vigia (TASKS 2.8 security gate).
 // Session cookies are HttpOnly (never stored in Web Storage); state-changing
-// requests attach X-CSRF-Token read from the vigia_csrf cookie.
+// requests attach X-CSRF-Token. The API returns that token in the body of the
+// sign-in, MFA, refresh and reauth responses; it is kept in memory only, so a
+// page reload needs a new sign-in (hasCSRFToken).
 
 export interface APIErrorPayload {
   error?: {
@@ -37,7 +39,7 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   CSRF_INVALID:
     "Pedido rejeitado por validação de segurança. Actualiza a página e tenta novamente.",
   MFA_SETUP_REQUIRED:
-    "A tua função exige MFA activo antes de aceder a esta área.",
+    'A tua função exige autenticação em dois passos. Activa-a em "A minha conta".',
   EMAIL_NOT_VERIFIED:
     "Verifica o teu endereço de email antes de realizar esta acção.",
   PROTECTED_RESOURCE: "Este recurso está protegido e não pode ser alterado.",
@@ -54,10 +56,22 @@ const SAFE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   UNSUPPORTED_MEDIA_TYPE: "Formato de pedido não suportado.",
   RATE_LIMIT_EXCEEDED:
     "Demasiados pedidos num curto espaço de tempo. Aguarda alguns segundos.",
+  QUERY_TOO_EXPENSIVE:
+    "A pesquisa demorou demasiado. Escolhe um período mais curto ou mais filtros.",
   QUOTA_EXCEEDED: "A quota do plano da organização foi atingida.",
   SSRF_BLOCKED: "O destino indicado não é permitido por política de segurança.",
   WEBHOOK_VERIFICATION_FAILED:
     "Não foi possível verificar o endpoint de destino.",
+  INVALID_STATE: "O estado actual não permite esta acção.",
+  REENTER_CREDENTIALS_REQUIRED:
+    "Mudaste o servidor de origem. Indica as credenciais outra vez.",
+  DB_PRIVILEGE_VIOLATION:
+    "O utilizador da base de dados tem mais permissões do que só leitura.",
+  COLLECTOR_EXECUTION_FAILED:
+    "A origem dos dados não respondeu ou respondeu mal. Confirma o endereço e as credenciais.",
+  WEBPUSH_NOT_CONFIGURED:
+    "Esta instalação do Vigia não envia notificações para o browser.",
+  TOO_MANY_STREAMS: "Demasiadas ligações em tempo real abertas.",
   INTERNAL_ERROR:
     "Ocorreu um erro temporário. Tenta novamente dentro de instantes.",
   UPSTREAM_UNAVAILABLE:
@@ -91,6 +105,12 @@ export function readCSRFCookie(cookieString: string = document.cookie): string {
   return "";
 }
 
+let csrfToken = "";
+
+export function hasCSRFToken(): boolean {
+  return Boolean(csrfToken || readCSRFCookie());
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -104,7 +124,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
   if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-    const csrf = readCSRFCookie();
+    const csrf = csrfToken || readCSRFCookie();
     if (csrf) {
       headers.set("X-CSRF-Token", csrf);
     }
@@ -117,6 +137,9 @@ export async function apiFetch<T>(
     credentials: "include",
   });
 
+  if (res.ok && path === "/api/v1/auth/logout") {
+    csrfToken = "";
+  }
   if (res.status === 204) {
     return undefined as T;
   }
@@ -138,6 +161,13 @@ export async function apiFetch<T>(
       payload?.error?.code ?? "HTTP_ERROR",
       payload?.error?.message ?? `Erro HTTP ${res.status}`,
     );
+  }
+
+  if (path.startsWith("/api/v1/auth/")) {
+    const next = (parsed as { csrfToken?: unknown } | undefined)?.csrfToken;
+    if (typeof next === "string" && next) {
+      csrfToken = next;
+    }
   }
 
   return parsed as T;
