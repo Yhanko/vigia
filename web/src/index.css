@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 @layer base {
+  /* The pages are always dark; so are the browser's own icons and pickers. */
+  :root {
+    color-scheme: dark;
+  }
+
   /* Guaranteed visible keyboard focus indicator across all interactive controls (README §18.4). */
   a:focus-visible,
   button:focus-visible,

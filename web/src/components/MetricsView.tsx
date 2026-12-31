@@ -99,13 +99,8 @@ export function MetricChart({
 
   return (
     <figure>
-      <div className="flex justify-between text-xs tabular-nums text-slate-400">
-        <span>{formatNumber(high)}</span>
-        <span>
-          {at === null
-            ? "Último valor"
-            : formatDateTime(new Date(at).toISOString())}
-        </span>
+      <div className="text-xs tabular-nums text-slate-400">
+        {formatNumber(high)}
       </div>
       <svg
         role="img"
@@ -148,11 +143,18 @@ export function MetricChart({
           />
         ))}
       </svg>
+      <div className="text-xs tabular-nums text-slate-400">
+        {formatNumber(low)}
+      </div>
       <div className="flex justify-between text-xs tabular-nums text-slate-400">
         <span>{formatDateTime(data.from)}</span>
-        <span>{formatNumber(low)}</span>
         <span>{formatDateTime(data.to)}</span>
       </div>
+      <p className="mt-2 text-xs text-slate-400">
+        {at === null
+          ? "Último valor"
+          : formatDateTime(new Date(at).toISOString())}
+      </p>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-200">
         {series.map((s, i) => {
           const p = valueAt(i);

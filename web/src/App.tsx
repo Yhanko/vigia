@@ -255,8 +255,9 @@ export function App() {
               }`}
             >
               {label}
+              {id === "notifications" && unread > 0 && " "}
               {id === "notifications" && unread > 0 && (
-                <span className="ml-1.5 rounded-full bg-rose-700 px-1.5 text-xs text-white">
+                <span className="ml-1 rounded-full bg-rose-700 px-1.5 text-xs text-white">
                   {unread}
                   <span className="sr-only"> por ler</span>
                 </span>

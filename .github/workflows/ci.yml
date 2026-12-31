@@ -245,6 +245,50 @@ jobs:
       - name: pnpm audit
         run: pnpm audit --audit-level=high
 
+  e2e:
+    name: e2e (Playwright, docker compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: instalação completa em containers
+        run: |
+          mkdir -p secrets
+          for n in postgres_password postgres_app_password redis_password session_secret api_key_pepper smtp_password brevo_webhook_token telegram_bot_token telegram_webhook_secret electrosoftware_api_key electrosoftware_webhook_token; do
+            openssl rand -hex 32 | tr -d '\n' > "secrets/$n.txt"
+          done
+          printf 'k1:%s' "$(openssl rand -hex 32)" > "secrets/encryption_key.txt"
+          chmod 644 secrets/*.txt # read by the unprivileged users of the containers
+          docker compose up -d --build
+          timeout 180 sh -c 'until curl -fsS http://127.0.0.1:3000/api/v1/status; do sleep 2; done'
+      - name: browser
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: fluxos críticos
+        working-directory: web
+        run: pnpm run e2e
+      - name: logs em caso de falha
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-${{ github.sha }}
+          path: web/e2e-results/
+          retention-days: 7
+
   sourcemaps-contract:
     name: sourcemaps-contract (@sentry/cli + @sentry/vite-plugin)
     runs-on: ubuntu-latest
