@@ -115,10 +115,14 @@ jobs:
 
   integration:
     name: integration (testcontainers, -race)
+    env:
+      # The cleanup container is shared by all packages. With the default of 10s it
+      # may be going away just when the next package looks for it.
+      RYUK_RECONNECTION_TIMEOUT: 5m
     runs-on: ubuntu-latest
     # Includes the 2.9 E2E, the ingestion backpressure test and the backup
     # image build + restore.
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -127,7 +131,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test -race -tags=integration
-        run: go test -race -p 1 -count=1 -tags=integration -v ./...
+        run: go test -race -p 1 -count=1 -timeout=20m -tags=integration -v ./...
 
   security:
     name: security (govulncheck, gitleaks)
