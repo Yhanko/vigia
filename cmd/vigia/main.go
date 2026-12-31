@@ -75,6 +75,7 @@ Commands:
   migrate [up|down|status|version]  Run embedded SQL database migrations (default: up)
   db ensure-roles                Create/update PostgreSQL runtime roles (vigia_app, vigia_definer) without running migrations
   db rewrap-keys                 Move all encrypted data to the first key of ENCRYPTION_KEY_FILE
+  discord register-commands      Register the commands of the Discord bot (safe to repeat)
   healthcheck                    Check local /health/live (for container HEALTHCHECK)
   version                        Print binary version`
 
@@ -114,6 +115,12 @@ func main() {
 			fmt.Fprintln(os.Stderr, usage)
 			os.Exit(2)
 		}
+	case "discord":
+		if len(os.Args) < 3 || os.Args[2] != "register-commands" {
+			fmt.Fprintln(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = runRegisterDiscordCommands()
 	case "healthcheck":
 		err = runHealthcheck()
 	case "version":
@@ -509,7 +516,6 @@ func runAPI() error {
 			Cipher:               notifHandlerCipher,
 			AddressPepper:        notifAddrPepper,
 			DeliveryReceipts:     receiptsByChannel,
-			BotUsername:          os.Getenv("TELEGRAM_BOT_USERNAME"),
 			WhatsAppSenderNumber: os.Getenv("WHATSAPP_SENDER_NUMBER"),
 			TrustedProxies:       cfg.TrustedProxies,
 			Clock:                clk,
@@ -715,6 +721,21 @@ func runAPI() error {
 					mountPhase10(v1)
 				}
 			}
+			mountDiscord, dErr := initDiscordAPI(cfg, providerEnv, notifications.DiscordHandlerConfig{
+				Pool: pool, Authorizer: orgSvc, Cipher: encrypter, Limiter: limiter, Targets: quotaCheckerSvc,
+				AddressPepper: notifAddrPepper, SecondPepper: []byte(cfg.APIKeyPepperSecondary.Value()),
+				TrustedProxies: cfg.TrustedProxies, Clock: clk, Logger: logger,
+			})
+			if dErr != nil {
+				return dErr
+			}
+			prevDiscord := mountV1
+			mountV1 = func(v1 chi.Router) {
+				if prevDiscord != nil {
+					prevDiscord(v1)
+				}
+				mountDiscord(v1)
+			}
 			if rdb != nil && idHandler != nil {
 				ssoHandler, err := newSSOHandler(ssoDeps{
 					cfg: cfg, pool: pool, rdb: rdb, orgs: orgSvc, sessions: idSvc, hasher: idHasher, login: idHandler,
@@ -763,6 +784,7 @@ func runAPI() error {
 					SecondaryAddressPepper: []byte(cfg.APIKeyPepperSecondary.Value()),
 					Senders:                inboundSenders,
 					Limiter:                limiter,
+					Authorizer:             orgSvc,
 					Targets:                quotaCheckerSvc,
 					TrustedProxies:         cfg.TrustedProxies,
 					Clock:                  clk,
@@ -1409,14 +1431,6 @@ func (s compositeAPIServer) DeleteNotificationDestination(w http.ResponseWriter,
 		return
 	}
 	s.notifications.DeleteNotificationDestination(w, r, orgId, destinationId, params)
-}
-
-func (s compositeAPIServer) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.CreateTelegramNotificationLinkParams) {
-	if s.notifications == nil {
-		writeServiceUnavailable(w, r)
-		return
-	}
-	s.notifications.CreateTelegramNotificationLink(w, r, orgId, params)
 }
 
 func (s compositeAPIServer) StartWhatsAppOptIn(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, params api.StartWhatsAppOptInParams) {

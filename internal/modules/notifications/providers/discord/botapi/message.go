@@ -58,14 +58,8 @@ func plainMessage(text string) message {
 }
 
 func newMessage(msg port.OutboundMessage) message {
-	link := msg.Metadata["url"]
-	text := msg.TextBody
-	if link != "" {
-		// The neutral text ends with the link, which would be dead in the block.
-		text = strings.Replace(text, "Abrir no Vigia: "+link, "", 1)
-	}
-	m := plainMessage(text)
-	if safeLink(link) {
+	m := plainMessage(msg.TextBody)
+	if link := msg.Metadata["url"]; safeLink(link) {
 		m.Content += "\nAbrir no Vigia: <" + link + ">"
 	}
 	if m.Nonce = nonceOf(msg.IdempotencyKey); m.Nonce != "" {

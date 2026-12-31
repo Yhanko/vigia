@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -177,7 +178,8 @@ func bodies(tn tenant) map[string]any {
 		"createProjectCredential":            m{"kind": "ingest", "name": "New"},
 		"rotateOrganizationCredential":       m{},
 		"createEmailNotificationDestination": m{"email": "new@example.net"},
-		"createTelegramNotificationLink":     m{"purpose": "user_chat"},
+		"createDiscordLink":                  m{"purpose": "channel", "projectId": project},
+		"addDiscordColleague":                m{"name": "New", "discordUserId": "100000000000000001"},
 		"startWhatsAppOptIn":                 m{"phone": "+244923000000"},
 		"upsertNotificationSubscription":     m{"enabled": false},
 		"createMetricAlertRule":              metricRule,
@@ -305,7 +307,13 @@ func nothing(raw []byte) bool {
 // 1, 2, 3 and 5).
 func TestAPIWalk(t *testing.T) {
 	app := apptest.Start(t)
-	app.Run(t, "api")
+	// Discord is configured, so that its endpoints answer. No request reaches it.
+	token := filepath.Join(app.Secrets, "discord")
+	if err := os.WriteFile(token, []byte("not-a-real-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.Run(t, "api", "DISCORD_PROVIDER=botapi", "DISCORD_APPLICATION_ID=200000000000000001",
+		"DISCORD_PUBLIC_KEY="+strings.Repeat("ab", 32), "DISCORD_BOT_TOKEN_FILE="+token)
 	victim, attacker := newTenant(t, app, "victim"), newTenant(t, app, "attacker")
 	viewer := app.NewUser(t, victim.org, "viewer")
 	var ops []operation
@@ -393,6 +401,8 @@ func TestAPIWalk(t *testing.T) {
 			"environment of a collector":   {"POST", project + "/collectors", with("createCollector", m{"environment_id": victim.ids["environmentId"]})},
 			"team of an alert rule":        {"POST", project + "/alert-rules", with("createProjectAlertRule", m{"teamId": victim.ids["teamId"]})},
 			"project of a silence":         {"POST", org + "/silences", with("createSilence", m{"project_id": victim.ids["projectId"]})},
+			"project of a Discord channel": {"POST", org + "/notifications/discord/link", with("createDiscordLink", m{"projectId": victim.ids["projectId"]})},
+			"member of a colleague":        {"POST", org + "/notifications/discord/colleagues", with("addDiscordColleague", m{"userId": victim.ids["memberUserId"]})},
 			"rule of a silence":            {"POST", org + "/silences", with("createSilence", m{"alert_rule_id": victim.ids["metricRuleId"]})},
 			"project of a window":          {"POST", org + "/maintenance-windows", with("createMaintenanceWindow", m{"project_id": victim.ids["projectId"]})},
 			"issue of an incident":         {"POST", org + "/incidents/" + attacker.ids["incidentId"] + "/link-issue", m{"issue_id": victim.ids["issueId"]}},
@@ -431,7 +441,7 @@ func TestAPIWalk(t *testing.T) {
 		// What belongs to the person, or only reads.
 		own := map[string]bool{
 			"dryRunMetricAlertRule":              true, // reads metrics and stores nothing
-			"createEmailNotificationDestination": true, "createTelegramNotificationLink": true, "startWhatsAppOptIn": true,
+			"createEmailNotificationDestination": true, "testDiscordDestination": true, "startWhatsAppOptIn": true,
 			"createWebPushSubscription": true, "markAllNotificationsRead": true, "markNotificationRead": true,
 			"upsertNotificationSubscription": true, "deleteNotificationDestination": true, "deleteWebPushSubscription": true,
 		}

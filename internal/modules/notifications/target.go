@@ -56,12 +56,17 @@ func parseDestinationKey(key string) (destinationRef, error) {
 
 func knownChannel(c port.Channel) bool {
 	switch c {
-	case port.ChannelEmail, port.ChannelTelegram, port.ChannelWhatsApp, port.ChannelWebhook,
+	case port.ChannelEmail, port.ChannelDiscord, port.ChannelWhatsApp, port.ChannelWebhook,
 		port.ChannelWebPush, port.ChannelSlack, port.ChannelTeams:
 		return true
 	default:
 		return false
 	}
+}
+
+// isIntegration tells the channels that always belong to the organization.
+func isIntegration(c port.Channel) bool {
+	return c == port.ChannelWebhook || c == port.ChannelSlack || c == port.ChannelTeams
 }
 
 type resolvedTarget struct {
@@ -74,7 +79,7 @@ type resolvedTarget struct {
 // errNoRecipient, errDestinationConfig, or a database error worth retrying.
 func (d *Dispatcher) resolveTargetTx(ctx context.Context, qtx *sqlcgen.Queries, orgID pgtype.UUID, ref destinationRef) (resolvedTarget, error) {
 	if ref.user.Valid {
-		u, err := qtx.GetVerifiedActiveUserByID(ctx, ref.user)
+		u, err := qtx.GetActiveVerifiedMember(ctx, sqlcgen.GetActiveVerifiedMemberParams{OrganizationID: orgID, UserID: ref.user})
 		if err != nil {
 			return resolvedTarget{}, noRowsAs(err, errNoRecipient)
 		}
@@ -105,8 +110,12 @@ func (d *Dispatcher) resolveTargetTx(ctx context.Context, qtx *sqlcgen.Queries, 
 	if row.Status != "active" {
 		return out, errNoRecipient
 	}
+	personal := row.Audience == audienceUser && !isIntegration(port.Channel(row.Channel))
 	if row.OwnerUserID.Valid {
-		u, err := qtx.GetVerifiedActiveUserByID(ctx, row.OwnerUserID)
+		u, err := qtx.GetActiveVerifiedMember(ctx, sqlcgen.GetActiveVerifiedMemberParams{OrganizationID: orgID, UserID: row.OwnerUserID})
+		if errors.Is(err, pgx.ErrNoRows) && personal {
+			return out, errNoRecipient // they left after the alert was queued
+		}
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return out, err
 		}
@@ -119,7 +128,7 @@ func (d *Dispatcher) resolveTargetTx(ctx context.Context, qtx *sqlcgen.Queries, 
 }
 
 // decryptAddress returns what the adapter of the channel expects in
-// port.Destination.Address: the plain address for email, Telegram and
+// port.Destination.Address: the plain address for email, Discord and
 // WhatsApp; the whole configuration (JSON) for the channels that need more
 // than an address.
 func (d *Dispatcher) decryptAddress(row sqlcgen.GetNotificationDestinationByIDRow) (string, error) {
@@ -143,13 +152,9 @@ func (d *Dispatcher) decryptAddress(row sqlcgen.GetNotificationDestinationByIDRo
 	}
 	var cfg struct {
 		Address string `json:"address"`
-		ChatID  string `json:"chat_id"`
 	}
 	if err := json.Unmarshal(plain, &cfg); err != nil {
 		return "", errors.New("not valid JSON") // the cause could quote the address
-	}
-	if cfg.ChatID != "" {
-		return cfg.ChatID, nil
 	}
 	if cfg.Address == "" {
 		return "", errors.New("empty address")
@@ -157,12 +162,12 @@ func (d *Dispatcher) decryptAddress(row sqlcgen.GetNotificationDestinationByIDRo
 	return cfg.Address, nil
 }
 
-// breakerKey groups failures by what they share. Email, Telegram and WhatsApp
+// breakerKey groups failures by what they share. Email, Discord and WhatsApp
 // go through one provider; the other channels go to an endpoint each customer
 // chose, and one that is down must not stop the others.
 func breakerKey(channel port.Channel, destination pgtype.UUID) string {
 	switch channel {
-	case port.ChannelEmail, port.ChannelTelegram, port.ChannelWhatsApp:
+	case port.ChannelEmail, port.ChannelDiscord, port.ChannelWhatsApp:
 		return string(channel)
 	default:
 		return string(channel) + ":" + destination.String()

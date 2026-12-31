@@ -72,7 +72,6 @@ func writeTargetLimit(w http.ResponseWriter, r *http.Request) {
 // Handler implements the OpenAPI notification endpoints (CTO #66):
 //   - Destinations (list, create email, delete): each user's own, plus the
 //     integrations of the organization for its managers
-//   - Telegram single-use link (user_chat & group_project)
 //   - WhatsApp user-initiated opt-in (POST code + wa.me link, max 5/day; GET status)
 //   - User notification subscriptions / quiet hours
 //   - Redacted, cursor-paginated delivery history respecting DeliveryReceipts capability.
@@ -84,7 +83,6 @@ type Handler struct {
 	cipher               SecretCipher
 	addressPepper        []byte
 	deliveryReceipts     map[port.Channel]bool
-	botUsername          string
 	whatsappSenderNumber string
 	trustedProxies       []netip.Prefix
 	clk                  clock.Clock
@@ -99,7 +97,6 @@ type HandlerConfig struct {
 	Cipher               SecretCipher
 	AddressPepper        []byte
 	DeliveryReceipts     map[port.Channel]bool
-	BotUsername          string
 	WhatsAppSenderNumber string
 	TrustedProxies       []netip.Prefix
 	Clock                clock.Clock
@@ -139,7 +136,6 @@ func NewHandler(cfg HandlerConfig) (*Handler, error) {
 		cipher:               cfg.Cipher,
 		addressPepper:        pepper,
 		deliveryReceipts:     receipts,
-		botUsername:          strings.TrimSpace(cfg.BotUsername),
 		whatsappSenderNumber: strings.TrimSpace(cfg.WhatsAppSenderNumber),
 		trustedProxies:       cfg.TrustedProxies,
 		clk:                  clk,
@@ -173,7 +169,13 @@ func (h *Handler) ListNotificationDestinations(w http.ResponseWriter, r *http.Re
 	}
 	items := make([]api.NotificationDestinationResponse, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, mapDestinationFields(row.ID, row.OrganizationID, row.Channel, row.Name, row.Status, row.DisabledReason, row.CreatedAt))
+		d := mapDestinationFields(row.ID, row.OrganizationID, row.Channel, row.Name, row.Status, row.DisabledReason, row.CreatedAt)
+		d.Shared = isIntegration(port.Channel(row.Channel)) || row.Audience == audienceOrganization
+		if row.ProjectID.Valid {
+			id := row.ProjectID.String()
+			d.ProjectId = &id
+		}
+		items = append(items, d)
 	}
 	httpserver.WriteJSON(w, http.StatusOK, api.NotificationDestinationListResponse{Items: items})
 }
@@ -288,50 +290,6 @@ func (h *Handler) DeleteNotificationDestination(w http.ResponseWriter, r *http.R
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// CreateTelegramNotificationLink handles POST /api/v1/organizations/{orgId}/notifications/telegram/link.
-func (h *Handler) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, _ api.CreateTelegramNotificationLinkParams) {
-	var req api.CreateTelegramLinkRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON request body.")
-		return
-	}
-	perm := organizations.PermProjectRead
-	if req.Purpose == api.GroupProject {
-		// Group linking requires management permission (TASKS 2.7, CTO #66).
-		perm = organizations.PermProjectUpdate
-	}
-	actor, tid, orgUUID, _, ok := h.authOrg(w, r, orgId, perm)
-	if !ok {
-		return
-	}
-	// The webhook checks the limit again when it creates the destination, but
-	// only here can the user be told about it.
-	limitErr := database.WithTenantTx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
-		return checkTargetLimit(r.Context(), h.limiter, tx, orgUUID)
-	})
-	if errors.Is(limitErr, ErrTargetLimit) {
-		writeTargetLimit(w, r)
-		return
-	}
-	if limitErr != nil {
-		httpserver.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create the Telegram link.")
-		return
-	}
-	projID := ""
-	if req.ProjectId != nil {
-		projID = *req.ProjectId
-	}
-	_, linkURL, expiresAt, err := CreateTelegramLinkToken(r.Context(), h.pool, tid, actor, string(req.Purpose), projID, h.botUsername, h.clk)
-	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
-		return
-	}
-	httpserver.WriteJSON(w, http.StatusCreated, api.CreateTelegramLinkResponse{
-		LinkUrl:   linkURL,
-		ExpiresAt: expiresAt,
-	})
 }
 
 // StartWhatsAppOptIn handles POST /api/v1/organizations/{orgId}/notifications/whatsapp/opt-in (ADR-018 §3.4).

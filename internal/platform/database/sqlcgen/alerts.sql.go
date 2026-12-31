@@ -208,6 +208,35 @@ func (q *Queries) DeleteAlertRule(ctx context.Context, arg DeleteAlertRuleParams
 	return id, err
 }
 
+const getActiveVerifiedMember = `-- name: GetActiveVerifiedMember :one
+SELECT u.id, u.email, u.name
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.organization_id = $1
+  AND m.user_id = $2
+  AND m.status = 'active'
+  AND u.status = 'active'
+  AND u.email_verified_at IS NOT NULL
+`
+
+type GetActiveVerifiedMemberParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	UserID         pgtype.UUID `json:"user_id"`
+}
+
+type GetActiveVerifiedMemberRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Email string      `json:"email"`
+	Name  string      `json:"name"`
+}
+
+func (q *Queries) GetActiveVerifiedMember(ctx context.Context, arg GetActiveVerifiedMemberParams) (GetActiveVerifiedMemberRow, error) {
+	row := q.db.QueryRow(ctx, getActiveVerifiedMember, arg.OrganizationID, arg.UserID)
+	var i GetActiveVerifiedMemberRow
+	err := row.Scan(&i.ID, &i.Email, &i.Name)
+	return i, err
+}
+
 const getAlertRuleByID = `-- name: GetAlertRuleByID :one
 SELECT id, organization_id, project_id, name, rule_type, spike_scope,
        environment, min_level, tags, threshold, window_minutes,
@@ -400,6 +429,7 @@ SELECT id, channel
 FROM notification_destinations
 WHERE organization_id = $1
   AND owner_user_id = $2
+  AND audience = 'user'
   AND status = 'active'
 ORDER BY created_at ASC, id ASC
 LIMIT 20
@@ -415,7 +445,7 @@ type ListActiveDestinationsForUserRow struct {
 	Channel string      `json:"channel"`
 }
 
-// Destinations an alert recipient registered (Telegram chat, verified
+// Destinations an alert recipient registered (Discord account, verified
 // WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
 // 'pending_verification' never receives alerts (ADR-018 §3.4).
 func (q *Queries) ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error) {
@@ -439,14 +469,23 @@ func (q *Queries) ListActiveDestinationsForUser(ctx context.Context, arg ListAct
 }
 
 const listActiveSharedDestinations = `-- name: ListActiveSharedDestinations :many
-SELECT id, channel, owner_user_id
-FROM notification_destinations
-WHERE organization_id = $1
-  AND channel IN ('webhook', 'slack', 'teams')
-  AND status = 'active'
-ORDER BY created_at ASC, id ASC
+SELECT d.id, d.channel, d.owner_user_id
+FROM notification_destinations d
+WHERE d.organization_id = $1
+  AND (d.channel IN ('webhook', 'slack', 'teams') OR d.audience = 'organization')
+  AND d.status = 'active'
+  AND (d.project_id IS NULL OR (d.project_id = $2::uuid AND NOT EXISTS (
+        SELECT 1 FROM notification_destinations w
+        WHERE w.organization_id = d.organization_id AND w.channel = d.channel AND w.address_hmac = d.address_hmac
+          AND w.project_id IS NULL AND w.audience = 'organization' AND w.status = 'active')))
+ORDER BY d.created_at ASC, d.id ASC
 LIMIT 50
 `
+
+type ListActiveSharedDestinationsParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ProjectID      pgtype.UUID `json:"project_id"`
+}
 
 type ListActiveSharedDestinationsRow struct {
 	ID          pgtype.UUID `json:"id"`
@@ -454,11 +493,12 @@ type ListActiveSharedDestinationsRow struct {
 	OwnerUserID pgtype.UUID `json:"owner_user_id"`
 }
 
-// Integrations of the organization (webhook, Slack, Teams): one message per
-// alert, no matter who created them or whether that person still belongs to
-// the organization (CTO #102).
-func (q *Queries) ListActiveSharedDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveSharedDestinationsRow, error) {
-	rows, err := q.db.Query(ctx, listActiveSharedDestinations, organizationID)
+// Destinations of the organization (webhook, Slack, Teams, Discord): one message
+// per alert, no matter who created them or whether that person still belongs to
+// the organization (CTO #102). With a project, also those of that project,
+// except a place that already hears about the whole organization (ADR-045).
+func (q *Queries) ListActiveSharedDestinations(ctx context.Context, arg ListActiveSharedDestinationsParams) ([]ListActiveSharedDestinationsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveSharedDestinations, arg.OrganizationID, arg.ProjectID)
 	if err != nil {
 		return nil, err
 	}

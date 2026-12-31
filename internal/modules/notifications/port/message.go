@@ -10,7 +10,6 @@ type Channel string
 
 const (
 	ChannelEmail    Channel = "email"
-	ChannelTelegram Channel = "telegram"
 	ChannelDiscord  Channel = "discord"
 	ChannelWhatsApp Channel = "whatsapp"
 	ChannelWebhook  Channel = "webhook"
@@ -48,7 +47,7 @@ type Capabilities struct {
 type Destination struct {
 	Channel        Channel
 	DestinationID  string
-	Address        string // Email address, Telegram chat_id, or E.164 phone number
+	Address        string // Email address, Discord user or channel, or E.164 phone number
 	Label          string // Redacted/human-readable label for UI history
 	VerifiedSender string // Optional verified sender binding (e.g. WhatsApp opt-in)
 }

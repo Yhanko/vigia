@@ -91,7 +91,7 @@ type Config struct {
 
 	EmailProvider            string
 	EmailEventsProvider      string
-	TelegramProvider         string
+	DiscordProvider          string
 	WhatsAppProvider         string
 	ArtifactStore            string
 	MFARequiredForPrivileged bool
@@ -185,7 +185,7 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		QueryMaxRangeDays:          31,
 		EmailProvider:              "smtp",
 		EmailEventsProvider:        "none",
-		TelegramProvider:           "none",
+		DiscordProvider:            "none",
 		WhatsAppProvider:           "none",
 		ArtifactStore:              "disk",
 		WorkerShutdownTimeout:      30 * time.Second,
@@ -370,8 +370,8 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	if v := strings.ToLower(strings.TrimSpace(getenv("EMAIL_EVENTS_PROVIDER"))); v != "" {
 		cfg.EmailEventsProvider = v
 	}
-	if v := strings.ToLower(strings.TrimSpace(getenv("TELEGRAM_PROVIDER"))); v != "" {
-		cfg.TelegramProvider = v
+	if v := strings.ToLower(strings.TrimSpace(getenv("DISCORD_PROVIDER"))); v != "" {
+		cfg.DiscordProvider = v
 	}
 	if v := strings.ToLower(strings.TrimSpace(getenv("WHATSAPP_PROVIDER"))); v != "" {
 		cfg.WhatsAppProvider = v

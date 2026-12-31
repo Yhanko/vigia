@@ -28,13 +28,13 @@ func (t deliveryTarget) recipientID() string {
 }
 
 // deliveryTargetsTx lists where an alert is delivered: for each recipient the
-// account email and every active destination that person registered (Telegram,
+// account email and every active destination that person registered (Discord,
 // verified WhatsApp, extra emails, browsers) and, when the alert is for the
-// whole organization, its shared integrations (webhook, Slack, Teams), once
-// each. Every target is its own job with its own 10/h limit (TASKS 2.6, CTO
+// whole organization, the shared destinations of the organization and of the
+// project, once each. Every target is its own job with its own 10/h limit (TASKS 2.6, CTO
 // #101, #102). The dispatcher checks the destination status and the person's
 // subscription again at send time.
-func deliveryTargetsTx(ctx context.Context, qtx *sqlcgen.Queries, orgID pgtype.UUID, recipients []recipient, wholeOrg bool) ([]deliveryTarget, error) {
+func deliveryTargetsTx(ctx context.Context, qtx *sqlcgen.Queries, orgID, projectID pgtype.UUID, recipients []recipient, wholeOrg bool) ([]deliveryTarget, error) {
 	var out []deliveryTarget
 	seen := make(map[pgtype.UUID]bool)
 	add := func(id pgtype.UUID, channel string, user pgtype.UUID) {
@@ -57,7 +57,7 @@ func deliveryTargetsTx(ctx context.Context, qtx *sqlcgen.Queries, orgID pgtype.U
 		}
 	}
 	if wholeOrg {
-		shared, err := qtx.ListActiveSharedDestinations(ctx, orgID)
+		shared, err := qtx.ListActiveSharedDestinations(ctx, sqlcgen.ListActiveSharedDestinationsParams{OrganizationID: orgID, ProjectID: projectID})
 		if err != nil {
 			return nil, fmt.Errorf("list shared destinations: %w", err)
 		}

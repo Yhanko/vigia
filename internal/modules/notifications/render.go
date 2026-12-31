@@ -66,8 +66,11 @@ func RenderAlert(ch port.Channel, caps port.Capabilities, content AlertContent) 
 	var htmlBody string
 
 	switch ch {
-	case port.ChannelTelegram:
-		htmlBody = RenderTelegramHTML(content)
+	case port.ChannelDiscord:
+		// The adapter writes the link itself, away from the text of the event.
+		noLink := content
+		noLink.IssueURL = ""
+		textBody = RenderEmailText(noLink)
 	case port.ChannelEmail:
 		htmlBody = RenderEmailHTML(content)
 	default:
@@ -158,23 +161,4 @@ func RenderEmailHTML(msg AlertContent) string {
 		`<!doctype html><html lang="pt"><body><h2>Alerta Vigia (%s)</h2><ul><li><strong>Projecto:</strong> %s</li><li><strong>Ambiente:</strong> %s</li><li><strong>Nível:</strong> %s</li><li><strong>Ocorrências:</strong> %d</li></ul><p><strong>%s:</strong> %s</p>%s</body></html>`,
 		trig, proj, env, lvl, msg.EventCount, msg.subjectLabel(), title, linkHTML,
 	)
-}
-
-// RenderTelegramHTML renders the Telegram parse_mode=HTML v1 message with strict
-// HTML escaping (<, >, &) on all untrusted event fields (TASKS 2.7).
-func RenderTelegramHTML(msg AlertContent) string {
-	title := html.EscapeString(TruncateText(msg.Title, 160))
-	proj := html.EscapeString(TruncateText(msg.ProjectName, 64))
-	env := html.EscapeString(TruncateText(msg.Environment, 32))
-	lvl := html.EscapeString(msg.Level)
-	trig := html.EscapeString(msg.TriggerType)
-	var b strings.Builder
-	fmt.Fprintf(&b, "<b>Vigia · %s</b>\n", trig)
-	fmt.Fprintf(&b, "<b>Projecto:</b> %s (%s)\n", proj, env)
-	fmt.Fprintf(&b, "<b>Nível:</b> %s · <b>Ocorrências:</b> %d\n", lvl, msg.EventCount)
-	fmt.Fprintf(&b, "<b>%s:</b> %s", msg.subjectLabel(), title)
-	if msg.IssueURL != "" {
-		fmt.Fprintf(&b, "\n<a href=\"%s\">Abrir no Vigia</a>", html.EscapeString(msg.IssueURL))
-	}
-	return b.String()
 }

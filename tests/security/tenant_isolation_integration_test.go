@@ -26,7 +26,7 @@ var definerFunctions = map[string]string{
 	"lookup_api_credential_by_prefix":     "finds the organization of a credential before it is known",
 	"lookup_dsn_key":                      "finds the organization of a DSN before it is known",
 	"lookup_invitation_by_token_hash":     "finds the organization of an invitation token",
-	"lookup_telegram_link_token":          "finds the organization of a single-use token",
+	"lookup_notification_link_token":      "finds the organization of a single-use token",
 	"lookup_whatsapp_optin_by_phone_hmac": "finds the opt-in of a keyed hash of the phone",
 	"lookup_destinations_by_address_hmac": "finds the destinations of a keyed hash of the address",
 	"lookup_sso_organization_by_domain":   "finds the organization of a verified email domain; returns IDs only",

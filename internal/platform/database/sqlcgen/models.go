@@ -560,6 +560,22 @@ type NotificationDestination struct {
 	AddressHmac           []byte             `json:"address_hmac"`
 	SoftBounceCount       int32              `json:"soft_bounce_count"`
 	SoftBounceWindowStart pgtype.Timestamptz `json:"soft_bounce_window_start"`
+	Audience              string             `json:"audience"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	InvitedAt             pgtype.Timestamptz `json:"invited_at"`
+}
+
+type NotificationLinkToken struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Channel        string             `json:"channel"`
+	Purpose        string             `json:"purpose"`
+	TokenHash      []byte             `json:"token_hash"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	UsedAt         pgtype.Timestamptz `json:"used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type NotificationPolicy struct {
@@ -570,6 +586,13 @@ type NotificationPolicy struct {
 	Enabled        bool               `json:"enabled"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type NotificationRefusal struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Channel        string             `json:"channel"`
+	AddressHmac    []byte             `json:"address_hmac"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type NotificationSubscription struct {
@@ -856,18 +879,6 @@ type TeamMember struct {
 	OrganizationID pgtype.UUID        `json:"organization_id"`
 	TeamID         pgtype.UUID        `json:"team_id"`
 	UserID         pgtype.UUID        `json:"user_id"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-}
-
-type TelegramLinkToken struct {
-	ID             pgtype.UUID        `json:"id"`
-	OrganizationID pgtype.UUID        `json:"organization_id"`
-	UserID         pgtype.UUID        `json:"user_id"`
-	ProjectID      pgtype.UUID        `json:"project_id"`
-	Purpose        string             `json:"purpose"`
-	TokenHash      []byte             `json:"token_hash"`
-	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
-	UsedAt         pgtype.Timestamptz `json:"used_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 

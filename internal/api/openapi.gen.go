@@ -263,24 +263,6 @@ func (e CreateMonitorRequestSeverity) Valid() bool {
 	}
 }
 
-// Defines values for CreateTelegramLinkRequestPurpose.
-const (
-	GroupProject CreateTelegramLinkRequestPurpose = "group_project"
-	UserChat     CreateTelegramLinkRequestPurpose = "user_chat"
-)
-
-// Valid indicates whether the value is a known member of the CreateTelegramLinkRequestPurpose enum.
-func (e CreateTelegramLinkRequestPurpose) Valid() bool {
-	switch e {
-	case GroupProject:
-		return true
-	case UserChat:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for DashboardConfigSchemaVersion.
 const (
 	DashboardSchemaV1 DashboardConfigSchemaVersion = 1
@@ -574,10 +556,10 @@ func (e MonitorResultResponseStatus) Valid() bool {
 
 // Defines values for NotificationDestinationResponseChannel.
 const (
+	NotificationDestinationResponseChannelDiscord  NotificationDestinationResponseChannel = "discord"
 	NotificationDestinationResponseChannelEmail    NotificationDestinationResponseChannel = "email"
 	NotificationDestinationResponseChannelSlack    NotificationDestinationResponseChannel = "slack"
 	NotificationDestinationResponseChannelTeams    NotificationDestinationResponseChannel = "teams"
-	NotificationDestinationResponseChannelTelegram NotificationDestinationResponseChannel = "telegram"
 	NotificationDestinationResponseChannelWebhook  NotificationDestinationResponseChannel = "webhook"
 	NotificationDestinationResponseChannelWebpush  NotificationDestinationResponseChannel = "webpush"
 	NotificationDestinationResponseChannelWhatsapp NotificationDestinationResponseChannel = "whatsapp"
@@ -586,13 +568,13 @@ const (
 // Valid indicates whether the value is a known member of the NotificationDestinationResponseChannel enum.
 func (e NotificationDestinationResponseChannel) Valid() bool {
 	switch e {
+	case NotificationDestinationResponseChannelDiscord:
+		return true
 	case NotificationDestinationResponseChannelEmail:
 		return true
 	case NotificationDestinationResponseChannelSlack:
 		return true
 	case NotificationDestinationResponseChannelTeams:
-		return true
-	case NotificationDestinationResponseChannelTelegram:
 		return true
 	case NotificationDestinationResponseChannelWebhook:
 		return true
@@ -628,17 +610,32 @@ func (e NotificationDestinationResponseStatus) Valid() bool {
 
 // Defines values for NotificationHistoryItemResponseChannel.
 const (
+	NotificationHistoryItemResponseChannelDiscord  NotificationHistoryItemResponseChannel = "discord"
 	NotificationHistoryItemResponseChannelEmail    NotificationHistoryItemResponseChannel = "email"
+	NotificationHistoryItemResponseChannelSlack    NotificationHistoryItemResponseChannel = "slack"
+	NotificationHistoryItemResponseChannelTeams    NotificationHistoryItemResponseChannel = "teams"
 	NotificationHistoryItemResponseChannelTelegram NotificationHistoryItemResponseChannel = "telegram"
+	NotificationHistoryItemResponseChannelWebhook  NotificationHistoryItemResponseChannel = "webhook"
+	NotificationHistoryItemResponseChannelWebpush  NotificationHistoryItemResponseChannel = "webpush"
 	NotificationHistoryItemResponseChannelWhatsapp NotificationHistoryItemResponseChannel = "whatsapp"
 )
 
 // Valid indicates whether the value is a known member of the NotificationHistoryItemResponseChannel enum.
 func (e NotificationHistoryItemResponseChannel) Valid() bool {
 	switch e {
+	case NotificationHistoryItemResponseChannelDiscord:
+		return true
 	case NotificationHistoryItemResponseChannelEmail:
 		return true
+	case NotificationHistoryItemResponseChannelSlack:
+		return true
+	case NotificationHistoryItemResponseChannelTeams:
+		return true
 	case NotificationHistoryItemResponseChannelTelegram:
+		return true
+	case NotificationHistoryItemResponseChannelWebhook:
+		return true
+	case NotificationHistoryItemResponseChannelWebpush:
 		return true
 	case NotificationHistoryItemResponseChannelWhatsapp:
 		return true
@@ -1260,21 +1257,6 @@ type CreateTeamRequest struct {
 	Slug string `json:"slug"`
 }
 
-// CreateTelegramLinkRequest defines model for CreateTelegramLinkRequest.
-type CreateTelegramLinkRequest struct {
-	ProjectId *string                          `json:"projectId,omitempty"`
-	Purpose   CreateTelegramLinkRequestPurpose `json:"purpose"`
-}
-
-// CreateTelegramLinkRequestPurpose defines model for CreateTelegramLinkRequest.Purpose.
-type CreateTelegramLinkRequestPurpose string
-
-// CreateTelegramLinkResponse defines model for CreateTelegramLinkResponse.
-type CreateTelegramLinkResponse struct {
-	ExpiresAt time.Time `json:"expiresAt"`
-	LinkUrl   string    `json:"linkUrl"`
-}
-
 // CreatedCredentialResponse defines model for CreatedCredentialResponse.
 type CreatedCredentialResponse struct {
 	Credential CredentialResponse `json:"credential"`
@@ -1779,7 +1761,13 @@ type NotificationDestinationResponse struct {
 	Id             string                                 `json:"id"`
 	Name           string                                 `json:"name"`
 	OrganizationId string                                 `json:"organizationId"`
-	Status         NotificationDestinationResponseStatus  `json:"status"`
+
+	// ProjectId Set when it gets the alerts of one project only.
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Shared It gets the alerts of the organization, not those of one person.
+	Shared bool                                  `json:"shared"`
+	Status NotificationDestinationResponseStatus `json:"status"`
 }
 
 // NotificationDestinationResponseChannel defines model for NotificationDestinationResponse.Channel.
@@ -1790,13 +1778,15 @@ type NotificationDestinationResponseStatus string
 
 // NotificationHistoryItemResponse defines model for NotificationHistoryItemResponse.
 type NotificationHistoryItemResponse struct {
-	AttemptCount              int                                    `json:"attemptCount"`
+	AttemptCount int `json:"attemptCount"`
+
+	// Channel telegram appears only in deliveries from before it was replaced.
 	Channel                   NotificationHistoryItemResponseChannel `json:"channel"`
 	CreatedAt                 time.Time                              `json:"createdAt"`
 	DeliveryReceiptsSupported bool                                   `json:"deliveryReceiptsSupported"`
 	DestinationLabel          string                                 `json:"destinationLabel"`
 
-	// DisplayStatus User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Telegram/SMTP).
+	// DisplayStatus User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Discord/SMTP).
 	DisplayStatus     string                                `json:"displayStatus"`
 	Id                string                                `json:"id"`
 	LastErrorCode     *string                               `json:"lastErrorCode,omitempty"`
@@ -1807,7 +1797,7 @@ type NotificationHistoryItemResponse struct {
 	TriggerType       string                                `json:"triggerType"`
 }
 
-// NotificationHistoryItemResponseChannel defines model for NotificationHistoryItemResponse.Channel.
+// NotificationHistoryItemResponseChannel telegram appears only in deliveries from before it was replaced.
 type NotificationHistoryItemResponseChannel string
 
 // NotificationHistoryItemResponseStatus defines model for NotificationHistoryItemResponse.Status.
@@ -2693,12 +2683,6 @@ type ListOrganizationNotificationsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
-// CreateTelegramNotificationLinkParams defines parameters for CreateTelegramNotificationLink.
-type CreateTelegramNotificationLinkParams struct {
-	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
-	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
-}
-
 // StartWhatsAppOptInParams defines parameters for StartWhatsAppOptIn.
 type StartWhatsAppOptInParams struct {
 	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
@@ -2931,9 +2915,6 @@ type CreateEmailNotificationDestinationJSONRequestBody = CreateEmailDestinationR
 // UpsertNotificationSubscriptionJSONRequestBody defines body for UpsertNotificationSubscription for application/json ContentType.
 type UpsertNotificationSubscriptionJSONRequestBody = UpsertNotificationSubscriptionRequest
 
-// CreateTelegramNotificationLinkJSONRequestBody defines body for CreateTelegramNotificationLink for application/json ContentType.
-type CreateTelegramNotificationLinkJSONRequestBody = CreateTelegramLinkRequest
-
 // StartWhatsAppOptInJSONRequestBody defines body for StartWhatsAppOptIn for application/json ContentType.
 type StartWhatsAppOptInJSONRequestBody = StartWhatsAppOptInRequest
 
@@ -3161,9 +3142,6 @@ type ServerInterface interface {
 	// ListOrganizationNotifications List redacted notification delivery history with cursor pagination
 	// (GET /organizations/{orgId}/notifications)
 	ListOrganizationNotifications(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationNotificationsParams)
-	// CreateTelegramNotificationLink Generate a single-use Telegram link token (10 min TTL)
-	// (POST /organizations/{orgId}/notifications/telegram/link)
-	CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateTelegramNotificationLinkParams)
 	// GetWhatsAppOptInStatus Get the authenticated user's latest WhatsApp opt-in status
 	// (GET /organizations/{orgId}/notifications/whatsapp/opt-in)
 	GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request, orgId OrgIDPath)
@@ -3634,12 +3612,6 @@ func (_ Unimplemented) UpsertNotificationSubscription(w http.ResponseWriter, r *
 // ListOrganizationNotifications List redacted notification delivery history with cursor pagination
 // (GET /organizations/{orgId}/notifications)
 func (_ Unimplemented) ListOrganizationNotifications(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params ListOrganizationNotificationsParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// CreateTelegramNotificationLink Generate a single-use Telegram link token (10 min TTL)
-// (POST /organizations/{orgId}/notifications/telegram/link)
-func (_ Unimplemented) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, params CreateTelegramNotificationLinkParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7124,60 +7096,6 @@ func (siw *ServerInterfaceWrapper) ListOrganizationNotifications(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
-// CreateTelegramNotificationLink operation middleware
-func (siw *ServerInterfaceWrapper) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "orgId" -------------
-	var orgId OrgIDPath
-
-	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params CreateTelegramNotificationLinkParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "X-CSRF-Token" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
-		var XCSRFToken CSRFTokenHeader
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
-			return
-		}
-
-		params.XCSRFToken = XCSRFToken
-
-	} else {
-		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateTelegramNotificationLink(w, r, orgId, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetWhatsAppOptInStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -9276,9 +9194,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/organizations/{orgId}/notification-destinations/{destinationId}", wrapper.DeleteNotificationDestination)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/organizations/{orgId}/notifications/telegram/link", wrapper.CreateTelegramNotificationLink)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{orgId}/notifications/whatsapp/opt-in", wrapper.GetWhatsAppOptInStatus)

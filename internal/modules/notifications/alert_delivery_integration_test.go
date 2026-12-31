@@ -27,10 +27,10 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/incidents"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/discord/discordtest"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/smtp"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/slack"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/teams"
-	"github.com/Yhanko/vigia/internal/modules/notifications/providers/telegram/botapi"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/webhook"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/webpush"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/whatsapp/electrosoftware"
@@ -161,14 +161,15 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 	orgA, orgB := db.SeedOrg(t, "org-a"), db.SeedOrg(t, "org-b")
 
 	emailIn, smtpURL := smtpInbox(t)
-	telegramIn, telegramURL := httpInbox(t, `{"ok":true,"result":{"message_id":1}}`)
+	discord := discordtest.New(t)
+	const me, room, projectRoom = "100000000000000001", "500000000000000001", "500000000000000002"
 	whatsappIn, whatsappURL := httpInbox(t, `{"key":{"id":"wa-1"}}`)
 	webhookIn, webhookURL := httpInbox(t, `{}`)
 	pushIn, pushURL := httpInbox(t, ``)
 	slackIn, slackURL := httpInbox(t, `ok`)
 	teamsIn, teamsURL := httpInbox(t, `1`)
 	inboxes := map[string]*inbox{
-		"email": emailIn, "telegram": telegramIn, "whatsapp": whatsappIn, "webhook": webhookIn,
+		"email": emailIn, "whatsapp": whatsappIn, "webhook": webhookIn,
 		"webpush": pushIn, "slack": slackIn, "teams": teamsIn,
 	}
 
@@ -179,7 +180,7 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 	}
 	senders := []port.Sender{
 		must[*smtp.Sender](t)(smtp.New(smtp.Config{URL: smtpURL, From: "Vigia <alerts@vigia.example>"})),
-		must[*botapi.Sender](t)(botapi.New(botapi.Config{BotToken: "test-token", BaseURL: telegramURL})),
+		discordSender(t, discord),
 		must[*electrosoftware.Sender](t)(electrosoftware.New(electrosoftware.Config{BaseURL: whatsappURL, Instance: "test", APIKey: "test-key", MinSendInterval: time.Millisecond, AllowLoopbackForTest: true})),
 		must[*webhook.Sender](t)(webhook.New(client, clock.System{})),
 		must[*webpush.Sender](t)(webpush.New(webpush.Config{VAPIDPublicKey: vapidPub, VAPIDPrivateKey: vapidPriv, Subscriber: "mailto:test@vigia.example"}, client)),
@@ -195,7 +196,7 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 	pushConfig := fmt.Sprintf(`{"endpoint":%q,"keys":{"p256dh":%q,"auth":%q}}`, pushURL, b64(browser.PublicKey().Bytes()), b64([]byte("0123456789abcdef")))
 
 	// The owner's own channels.
-	db.SeedDestination(t, enc, orgA, orgA.Owner, "telegram", `{"chat_id":"987654"}`)
+	db.SeedDestination(t, enc, orgA, orgA.Owner, "discord", `{"address":"user:`+me+`"}`)
 	db.SeedDestination(t, enc, orgA, orgA.Owner, "whatsapp", `{"address":"+244923000001"}`)
 	db.SeedDestination(t, enc, orgA, orgA.Owner, "webpush", pushConfig)
 	// Integrations of the organization, created by somebody who is not an owner.
@@ -203,6 +204,24 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 	db.SeedDestination(t, enc, orgA, dev, "webhook", fmt.Sprintf(`{"url":%q,"signing_key":"whsec_test"}`, webhookURL))
 	db.SeedDestination(t, enc, orgA, dev, "slack", fmt.Sprintf(`{"webhook_url":%q}`, slackURL))
 	db.SeedDestination(t, enc, orgA, dev, "teams", fmt.Sprintf(`{"webhook_url":%q}`, teamsURL))
+
+	forOrg := db.SeedDestination(t, enc, orgA, dev, "discord", `{"address":"channel:`+room+`"}`)
+	db.Exec(t, `UPDATE notification_destinations SET audience = 'organization', address_hmac = sha256('room') WHERE id = $1`, forOrg)
+	// The same channel for one project too: it still gets each alert once.
+	forBoth := db.SeedDestination(t, enc, orgA, dev, "discord", `{"address":"channel:`+room+`"}`)
+	db.Exec(t, `UPDATE notification_destinations SET audience = 'organization', project_id = $2, address_hmac = sha256('room') WHERE id = $1`, forBoth, orgA.Project)
+	// And a channel of another project.
+	other := uuid.New()
+	db.Exec(t, `INSERT INTO projects (id, organization_id, public_id, name, slug, platform) VALUES ($1, $2, 7999, 'other', 'other', 'go')`, other, orgA.ID)
+	forOther := db.SeedDestination(t, enc, orgA, dev, "discord", `{"address":"channel:`+projectRoom+`"}`)
+	db.Exec(t, `UPDATE notification_destinations SET audience = 'organization', project_id = $2, address_hmac = sha256('other') WHERE id = $1`, forOther, other)
+	discordSeen := map[string]int{}
+	newDiscord := func(address string) []discordtest.Message {
+		all := discord.Messages(address)
+		fresh := all[discordSeen[address]:]
+		discordSeen[address] = len(all)
+		return fresh
+	}
 
 	jobs := &outbox{}
 	deliver := func(t *testing.T) {
@@ -215,6 +234,11 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 	}
 	wantEveryChannel := func(t *testing.T, text string) {
 		t.Helper()
+		for address, want := range map[string]int{"user:" + me: 1, "channel:" + room: 1, "channel:" + projectRoom: 0} {
+			if got := newDiscord(address); len(got) != want || want == 1 && !strings.Contains(got[0].Content, text) {
+				t.Errorf("discord %s received %+v, want %d with %q", address, got, want, text)
+			}
+		}
 		for channel, in := range inboxes {
 			got := in.take()
 			if len(got) != 1 {
@@ -265,6 +289,9 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 			}
 			// The other organization only has its owner's email: nothing of it
 			// may reach the channels of the first one.
+			if n := len(newDiscord("user:"+me)) + len(newDiscord("channel:"+room)); n != 0 {
+				t.Errorf("alert of org B: discord received %d messages", n)
+			}
 			for channel, in := range inboxes {
 				want := 0
 				if channel == "email" {
@@ -286,8 +313,8 @@ func TestAlertReachesEveryChannel(t *testing.T) {
 			WHERE n.trigger_type = 'metric'`).Scan(&sent, &linked); err != nil {
 			t.Fatal(err)
 		}
-		if sent != 8 || linked != 8 {
-			t.Errorf("sent=%d linked to rule and incident=%d, want 8 and 8", sent, linked)
+		if sent != 9 || linked != 9 {
+			t.Errorf("sent=%d linked to rule and incident=%d, want 9 and 9", sent, linked)
 		}
 	})
 

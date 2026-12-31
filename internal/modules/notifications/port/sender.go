@@ -27,7 +27,7 @@ type HealthChecker interface {
 }
 
 // InboundHandler is an optional port for adapters that receive provider webhooks
-// (Telegram updates, email bounces/complaints, WhatsApp opt-in/out).
+// (Discord interactions, email bounces/complaints, WhatsApp opt-in/out).
 // Route MUST follow "/integrations/{channel}/{provider}/..." (ADR-020 §3.6).
 type InboundHandler interface {
 	Channel() Channel

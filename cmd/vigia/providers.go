@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/discord/botapi"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/brevo"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/smtp"
-	"github.com/Yhanko/vigia/internal/modules/notifications/providers/telegram/botapi"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/whatsapp/electrosoftware"
 	"github.com/Yhanko/vigia/internal/platform/config"
 )
@@ -42,15 +42,15 @@ type InboundConstructor func(env ProviderEnv) (port.InboundHandler, error)
 
 // ProviderRegistry is the single wiring point (ADR-020 §3.5) that maps
 // provider names from configuration (EMAIL_PROVIDER, EMAIL_EVENTS_PROVIDER,
-// TELEGRAM_PROVIDER, WHATSAPP_PROVIDER) to concrete adapter constructors.
+// DISCORD_PROVIDER, WHATSAPP_PROVIDER) to concrete adapter constructors.
 // Unknown provider names or invalid adapter configs fail fast at startup.
 type ProviderRegistry struct {
 	emailSenders    map[string]SenderConstructor
-	telegramSenders map[string]SenderConstructor
+	discordSenders  map[string]SenderConstructor
 	whatsappSenders map[string]SenderConstructor
 
 	emailEvents     map[string]InboundConstructor
-	telegramInbound map[string]InboundConstructor
+	discordInbound  map[string]InboundConstructor
 	whatsappInbound map[string]InboundConstructor
 }
 
@@ -61,10 +61,10 @@ type ProviderRegistry struct {
 func defaultProviderRegistry() *ProviderRegistry {
 	r := &ProviderRegistry{
 		emailSenders:    make(map[string]SenderConstructor),
-		telegramSenders: make(map[string]SenderConstructor),
+		discordSenders:  make(map[string]SenderConstructor),
 		whatsappSenders: make(map[string]SenderConstructor),
 		emailEvents:     make(map[string]InboundConstructor),
-		telegramInbound: make(map[string]InboundConstructor),
+		discordInbound:  make(map[string]InboundConstructor),
 		whatsappInbound: make(map[string]InboundConstructor),
 	}
 
@@ -83,22 +83,19 @@ func defaultProviderRegistry() *ProviderRegistry {
 		return brevo.NewInbound(c)
 	})
 
-	r.RegisterTelegramSender("botapi", func(env ProviderEnv) (port.Sender, error) {
+	r.RegisterDiscordSender("botapi", func(env ProviderEnv) (port.Sender, error) {
 		c, err := botapi.LoadConfig(env.Getenv, env.ReadSecret)
 		if err != nil {
 			return nil, err
 		}
 		return botapi.New(c)
 	})
-	r.RegisterTelegramInbound("botapi", func(env ProviderEnv) (port.InboundHandler, error) {
+	r.RegisterDiscordInbound("botapi", func(env ProviderEnv) (port.InboundHandler, error) {
 		c, err := botapi.LoadConfig(env.Getenv, env.ReadSecret)
 		if err != nil {
 			return nil, err
 		}
-		if strings.TrimSpace(c.WebhookSecret) == "" {
-			return nil, nil
-		}
-		return botapi.NewInbound(c.WebhookSecret)
+		return botapi.NewInbound(c, nil)
 	})
 
 	r.RegisterWhatsAppSender("electrosoftware", func(env ProviderEnv) (port.Sender, error) {
@@ -127,9 +124,9 @@ func (r *ProviderRegistry) RegisterEmailSender(name string, fn SenderConstructor
 	r.emailSenders[strings.ToLower(strings.TrimSpace(name))] = fn
 }
 
-// RegisterTelegramSender registers a Telegram port.Sender constructor under name.
-func (r *ProviderRegistry) RegisterTelegramSender(name string, fn SenderConstructor) {
-	r.telegramSenders[strings.ToLower(strings.TrimSpace(name))] = fn
+// RegisterDiscordSender registers a Discord port.Sender constructor under name.
+func (r *ProviderRegistry) RegisterDiscordSender(name string, fn SenderConstructor) {
+	r.discordSenders[strings.ToLower(strings.TrimSpace(name))] = fn
 }
 
 // RegisterWhatsAppSender registers a WhatsApp port.Sender constructor under name.
@@ -142,9 +139,9 @@ func (r *ProviderRegistry) RegisterEmailEventsInbound(name string, fn InboundCon
 	r.emailEvents[strings.ToLower(strings.TrimSpace(name))] = fn
 }
 
-// RegisterTelegramInbound registers a Telegram inbound webhook handler.
-func (r *ProviderRegistry) RegisterTelegramInbound(name string, fn InboundConstructor) {
-	r.telegramInbound[strings.ToLower(strings.TrimSpace(name))] = fn
+// RegisterDiscordInbound registers a Discord interactions handler.
+func (r *ProviderRegistry) RegisterDiscordInbound(name string, fn InboundConstructor) {
+	r.discordInbound[strings.ToLower(strings.TrimSpace(name))] = fn
 }
 
 // RegisterWhatsAppInbound registers a WhatsApp inbound webhook handler.
@@ -160,7 +157,7 @@ func (r *ProviderRegistry) ValidateConfig(cfg config.Config) error {
 	if err := validateProviderName("EMAIL_EVENTS_PROVIDER", cfg.EmailEventsProvider, r.emailEvents); err != nil {
 		return err
 	}
-	if err := validateProviderName("TELEGRAM_PROVIDER", cfg.TelegramProvider, r.telegramSenders); err != nil {
+	if err := validateProviderName("DISCORD_PROVIDER", cfg.DiscordProvider, r.discordSenders); err != nil {
 		return err
 	}
 	if err := validateProviderName("WHATSAPP_PROVIDER", cfg.WhatsAppProvider, r.whatsappSenders); err != nil {
@@ -185,10 +182,10 @@ func (r *ProviderRegistry) BuildSenders(cfg config.Config, env ProviderEnv) ([]p
 		}
 		senders = append(senders, s)
 	}
-	if !isDisabledProvider(cfg.TelegramProvider) {
-		s, err := r.telegramSenders[cfg.TelegramProvider](env)
+	if !isDisabledProvider(cfg.DiscordProvider) {
+		s, err := r.discordSenders[cfg.DiscordProvider](env)
 		if err != nil {
-			return nil, fmt.Errorf("init TELEGRAM_PROVIDER=%q: %w", cfg.TelegramProvider, err)
+			return nil, fmt.Errorf("init DISCORD_PROVIDER=%q: %w", cfg.DiscordProvider, err)
 		}
 		senders = append(senders, s)
 	}
@@ -221,11 +218,11 @@ func (r *ProviderRegistry) BuildInboundHandlers(cfg config.Config, env ProviderE
 			handlers = append(handlers, h)
 		}
 	}
-	if !isDisabledProvider(cfg.TelegramProvider) {
-		if fn, ok := r.telegramInbound[cfg.TelegramProvider]; ok {
+	if !isDisabledProvider(cfg.DiscordProvider) {
+		if fn, ok := r.discordInbound[cfg.DiscordProvider]; ok {
 			h, err := fn(env)
 			if err != nil {
-				return nil, fmt.Errorf("init TELEGRAM_PROVIDER=%q inbound: %w", cfg.TelegramProvider, err)
+				return nil, fmt.Errorf("init DISCORD_PROVIDER=%q inbound: %w", cfg.DiscordProvider, err)
 			}
 			if h != nil {
 				handlers = append(handlers, h)

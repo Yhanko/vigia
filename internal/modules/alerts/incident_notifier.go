@@ -224,14 +224,15 @@ func (n *IncidentNotifier) enqueueExternalTx(ctx context.Context, tx pgx.Tx, not
 	for _, m := range managers {
 		recipients = append(recipients, recipient{ID: m.ID, Email: m.Email})
 	}
-	targets, err := deliveryTargetsTx(ctx, q, orgID, recipients, true)
+	targets, err := deliveryTargetsTx(ctx, q, orgID, pgUUID(&notice.Scope.ProjectID), recipients, true)
 	if err != nil {
 		return 0, 0, err
 	}
 	return n.enqueueTargetsTx(ctx, tx, q, notice, targets)
 }
 
-// SharedDestination is an integration of the organization (webhook, Slack, Teams).
+// SharedDestination is a destination of the organization (webhook, Slack, Teams,
+// or a Discord channel or person).
 type SharedDestination = sqlcgen.ListActiveSharedDestinationsRow
 
 // EscalateTx tells one level of an escalation: some people, inside the
@@ -254,7 +255,7 @@ func (n *IncidentNotifier) EscalateTx(ctx context.Context, tx pgx.Tx, notice Inc
 	for i := range people {
 		recipients[i] = recipient{ID: pgUUID(&people[i])}
 	}
-	targets, err := deliveryTargetsTx(ctx, q, pgUUID(&notice.Scope.OrganizationID), recipients, false)
+	targets, err := deliveryTargetsTx(ctx, q, pgUUID(&notice.Scope.OrganizationID), pgtype.UUID{}, recipients, false)
 	if err != nil {
 		return 0, 0, nil, err
 	}

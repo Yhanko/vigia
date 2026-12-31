@@ -57,39 +57,6 @@ func (f *fakeSender) Send(ctx context.Context, dest port.Destination, msg port.O
 	return f.fn(ctx, dest, msg)
 }
 
-type fakeInbound struct {
-	secret string
-}
-
-func (f *fakeInbound) Channel() port.Channel { return port.ChannelTelegram }
-func (f *fakeInbound) Provider() string      { return "fakebot" }
-func (f *fakeInbound) Route() string         { return "/integrations/telegram/fakebot/webhook" }
-func (f *fakeInbound) Verify(r *http.Request, _ []byte) error {
-	if r.Header.Get("X-Fake-Secret") != f.secret {
-		return errors.New("bad secret")
-	}
-	return nil
-}
-func (f *fakeInbound) Parse(body []byte) ([]port.InboundEvent, error) {
-	var p struct {
-		Token     string `json:"token"`
-		ChatID    string `json:"chat_id"`
-		ChatTitle string `json:"chat_title"`
-	}
-	if err := json.Unmarshal(body, &p); err != nil {
-		return nil, err
-	}
-	return []port.InboundEvent{{
-		Type:       port.EventLinkAccount,
-		Channel:    port.ChannelTelegram,
-		Provider:   "fakebot",
-		Address:    p.ChatID,
-		Token:      p.Token,
-		ChatTitle:  p.ChatTitle,
-		OccurredAt: time.Now().UTC(),
-	}}, nil
-}
-
 // TestNotificationsDomainDispatcherInboundAndCTO61 verifies the provider-agnostic
 // notifications domain (TASKS 2.6, 2.7, CTO #61, ADR-020) without importing any
 // concrete provider adapter package:
@@ -97,8 +64,8 @@ func (f *fakeInbound) Parse(body []byte) ([]port.InboundEvent, error) {
 //   - Idempotency: retrying an already-sent notification sends ZERO duplicates
 //   - Provider column persistence: notifications.provider populated from sender.Provider()
 //   - Simulated failures: 5xx retryable, 429 RetryAfter (JobSnooze), DLQ (failed on max attempts)
-//   - InboundHTTPHandler: invalid secret -> 401, valid link -> encrypted chat_id, replay rejected
-//   - Telegram invalid_destination (403) -> destination disabled + owner warned via email sender.
+//
+// TestDiscordLinks covers the codes, the invitations and the disabled destinations.
 func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -272,114 +239,9 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		}
 	})
 
-	// 3. Generic InboundHTTPHandler + encrypted chat_id + replay prevention + 403 disable + owner email warning.
-	t.Run("InboundHTTPHandler security, encrypted chat_id, replay rejection, and 403 disable", func(t *testing.T) {
-		tidA, _ := database.ParseTenantID(orgA.String())
-		actorA := organizations.Actor{UserID: userA.String(), Email: "owner@vigia.ao"}
-		token, linkURL, _, err := notifications.CreateTelegramLinkToken(ctx, pool, tidA, actorA, "user_chat", "", "VigiaTestBot", clock.System{})
-		if err != nil || !strings.Contains(linkURL, "https://t.me/VigiaTestBot?start="+token) {
-			t.Fatalf("CreateTelegramLinkToken: url=%q err=%v", linkURL, err)
-		}
-
-		wh, err := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
-			Handler: &fakeInbound{secret: "super-secret-token"},
-			Pool:    pool,
-			Cipher:  enc,
-		})
-		if err != nil {
-			t.Fatalf("NewInboundHTTPHandler: %v", err)
-		}
-
-		payload := []byte(fmt.Sprintf(`{"token":%q,"chat_id":"987654321","chat_title":"Alice"}`, token))
-
-		badReq := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(payload))
-		badReq.Header.Set("X-Fake-Secret", "wrong-secret")
-		badRec := httptest.NewRecorder()
-		wh.ServeHTTP(badRec, badReq)
-		if badRec.Code != http.StatusUnauthorized {
-			t.Fatalf("expected 401 on invalid webhook secret, got %d", badRec.Code)
-		}
-
-		okReq := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(payload))
-		okReq.Header.Set("X-Fake-Secret", "super-secret-token")
-		okRec := httptest.NewRecorder()
-		wh.ServeHTTP(okRec, okReq)
-		if okRec.Code != http.StatusOK {
-			t.Fatalf("expected 200 on valid webhook, got %d", okRec.Code)
-		}
-
-		// Replay same token -> must NOT create a 2nd destination.
-		repReq := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(payload))
-		repReq.Header.Set("X-Fake-Secret", "super-secret-token")
-		repRec := httptest.NewRecorder()
-		wh.ServeHTTP(repRec, repReq)
-
-		var destCount int
-		var destID string
-		var cfgEnc []byte
-		if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM notification_destinations WHERE organization_id = $1 AND channel = 'telegram'`, orgA).Scan(&destCount); err != nil || destCount != 1 {
-			t.Fatalf("expected 1 telegram destination (replay prevented), got %d err=%v", destCount, err)
-		}
-		if err := adminPool.QueryRow(ctx, `SELECT id::text, config_encrypted FROM notification_destinations WHERE organization_id = $1 AND channel = 'telegram' LIMIT 1`, orgA).Scan(&destID, &cfgEnc); err != nil {
-			t.Fatalf("fetch telegram dest: %v", err)
-		}
-		if bytes.Contains(cfgEnc, []byte("987654321")) {
-			t.Fatalf("SECURITY FAILURE: chat_id stored in plaintext!")
-		}
-
-		var gotHTML string
-		tgBlocked := &fakeSender{
-			channel:  port.ChannelTelegram,
-			provider: "fake-tg",
-			caps:     port.Capabilities{MaxBodyRunes: 4096},
-			fn: func(_ context.Context, _ port.Destination, msg port.OutboundMessage) (port.SendResult, error) {
-				gotHTML = msg.HTMLBody
-				return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassInvalidDestination, Code: "telegram_403_blocked"}
-			},
-		}
-		warnEmailCount := atomic.Int32{}
-		warnEmail := &fakeSender{
-			channel:  port.ChannelEmail,
-			provider: "fake-mail",
-			fn: func(_ context.Context, _ port.Destination, _ port.OutboundMessage) (port.SendResult, error) {
-				warnEmailCount.Add(1)
-				return port.SendResult{ProviderMessageID: "warn-1"}, nil
-			},
-		}
-		disp, _ := notifications.NewDispatcher(notifications.DispatcherConfig{
-			Pool: pool, Senders: []port.Sender{tgBlocked, warnEmail}, Cipher: enc,
-		})
-		err403 := disp.DeliverAlert(ctx, alerts.AlertNotificationArgs{
-			DispatchID:     uuid.NewString(),
-			OrganizationID: orgA.String(),
-			ProjectID:      projA.String(),
-			IssueTitle:     "XSS <script>alert(1)</script> & error",
-			TriggerType:    "new_issue",
-			Environment:    "production",
-			Level:          "error",
-			EventCount:     1,
-			DestinationKey: "dest:" + destID + ":telegram",
-			TriggeredAt:    time.Now().UTC(),
-		}, 1, 8)
-		var cancelErr *river.JobCancelError
-		if !errors.As(err403, &cancelErr) {
-			t.Fatalf("expected JobCancelError on Telegram 403, got %v", err403)
-		}
-		if strings.Contains(gotHTML, "<script>") || !strings.Contains(gotHTML, "&lt;script&gt;") {
-			t.Fatalf("Telegram message did not escape HTML: %s", gotHTML)
-		}
-		if warnEmailCount.Load() != 1 {
-			t.Fatalf("expected owner to be emailed on Telegram 403, got %d emails", warnEmailCount.Load())
-		}
-		var destStatus string
-		if err := adminPool.QueryRow(ctx, `SELECT status FROM notification_destinations WHERE id = $1`, destID).Scan(&destStatus); err != nil || destStatus != "disabled" {
-			t.Fatalf("expected Telegram destination disabled after 403, got %q err=%v", destStatus, err)
-		}
-	})
-
-	// 4. CTO #63: retention of notifications (> 90d) and telegram_link_tokens (used or expired > 7d)
+	// 4. CTO #63: retention of notifications (> 90d) and notification_link_tokens (used or expired > 7d)
 	// via purge_retention_batch, plus CTO #46 guard (p_now = now() + 10y cannot delete recent rows).
-	t.Run("CTO #63 retention for notifications and telegram_link_tokens", func(t *testing.T) {
+	t.Run("CTO #63 retention for notifications, link codes and invitations", func(t *testing.T) {
 		oldNotifID := uuid.New()
 		freshNotifID := uuid.New()
 		if _, err := adminPool.Exec(ctx, `
@@ -395,30 +257,37 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		usedTokID := uuid.New()
 		freshTokID := uuid.New()
 		if _, err := adminPool.Exec(ctx, `
-			INSERT INTO telegram_link_tokens (id, organization_id, user_id, purpose, token_hash, expires_at, used_at, created_at)
+			INSERT INTO notification_link_tokens (id, organization_id, user_id, channel, purpose, token_hash, expires_at, used_at, created_at)
 			VALUES
-				($1, $2, $3, 'user_chat', sha256('ret-expired-tok'::bytea), now() - INTERVAL '8 days', NULL, now() - INTERVAL '9 days'),
-				($4, $2, $3, 'user_chat', sha256('ret-used-tok'::bytea), now() + INTERVAL '1 day', now() - INTERVAL '8 days', now() - INTERVAL '9 days'),
-				($5, $2, $3, 'user_chat', sha256('ret-fresh-tok'::bytea), now() + INTERVAL '10 minutes', NULL, now())
+				($1, $2, $3, 'discord', 'person', sha256('ret-expired-tok'::bytea), now() - INTERVAL '8 days', NULL, now() - INTERVAL '9 days'),
+				($4, $2, $3, 'discord', 'person', sha256('ret-used-tok'::bytea), now() + INTERVAL '1 day', now() - INTERVAL '8 days', now() - INTERVAL '9 days'),
+				($5, $2, $3, 'discord', 'person', sha256('ret-fresh-tok'::bytea), now() + INTERVAL '10 minutes', NULL, now())
 		`, expiredTokID, orgA, userA, usedTokID, freshTokID); err != nil {
-			t.Fatalf("seed telegram tokens for retention: %v", err)
+			t.Fatalf("seed link codes for retention: %v", err)
+		}
+
+		for name, days := range map[string]int{"never answered": 31, "still waiting": 3} {
+			if _, err := adminPool.Exec(ctx, `INSERT INTO notification_destinations (id, organization_id, owner_user_id, channel, name, config_encrypted, status, invited_at)
+				VALUES ($1, $2, $3, 'email', $4, '\x01', 'pending_verification', now() - make_interval(days => $5))`, uuid.New(), orgA, userA, name, days); err != nil {
+				t.Fatal(err)
+			}
 		}
 
 		// Call as vigia_app with future p_now (now() + 10 years): CTO #46 must clamp to now().
-		var delNotif, delTgTok int64
+		var delNotif, delCodes, delInvites int64
 		if err := pool.QueryRow(ctx, `
-			SELECT deleted_notifications, deleted_telegram_tokens
+			SELECT deleted_notifications, deleted_link_tokens, deleted_invitations
 			FROM purge_retention_batch(now() + INTERVAL '10 years', 5000)
-		`).Scan(&delNotif, &delTgTok); err != nil {
+		`).Scan(&delNotif, &delCodes, &delInvites); err != nil {
 			t.Fatalf("purge_retention_batch: %v", err)
 		}
-		if delNotif != 1 || delTgTok != 2 {
-			t.Fatalf("expected deleted_notifications=1 deleted_telegram_tokens=2, got notif=%d tg=%d", delNotif, delTgTok)
+		if delNotif != 1 || delCodes != 2 || delInvites != 1 {
+			t.Fatalf("expected 1 notification, 2 codes and 1 invitation deleted, got %d, %d and %d", delNotif, delCodes, delInvites)
 		}
 
 		var freshNotifExists, freshTokExists bool
 		_ = adminPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notifications WHERE id = $1)`, freshNotifID).Scan(&freshNotifExists)
-		_ = adminPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM telegram_link_tokens WHERE id = $1)`, freshTokID).Scan(&freshTokExists)
+		_ = adminPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_link_tokens WHERE id = $1)`, freshTokID).Scan(&freshTokExists)
 		if !freshNotifExists || !freshTokExists {
 			t.Fatalf("CTO #46/#63 violated: recent rows were deleted (notif=%v tok=%v)", freshNotifExists, freshTokExists)
 		}
@@ -611,7 +480,7 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		}
 	})
 
-	t.Run("6. CTO #66 HTTP API handler (destinations, telegram, whatsapp opt-in, subscriptions, history, isolation)", func(t *testing.T) {
+	t.Run("6. CTO #66 HTTP API handler (destinations, whatsapp opt-in, subscriptions, history, isolation)", func(t *testing.T) {
 		fc := clock.NewFake(time.Now().UTC().Add(48 * time.Hour))
 		pepper := bytes.Repeat([]byte{0x44}, 32)
 		orgSvc, err := organizations.NewService(organizations.ServiceConfig{
@@ -646,7 +515,6 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 				port.ChannelEmail:    false,
 				port.ChannelWhatsApp: false,
 			},
-			BotUsername:          "vigia_test_bot",
 			WhatsAppSenderNumber: "+244900000000",
 			Clock:                fc,
 		})
@@ -679,26 +547,23 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 			t.Fatalf("unexpected created dest: %+v", createdDest)
 		}
 
-		// 6a-bis. With the plan limit reached, none of the three ways to add a
+		// 6a-bis. With the plan limit reached, none of the ways to add a
 		// destination works, and nothing is written.
 		full, err := notifications.NewHandler(notifications.HandlerConfig{
 			Pool: pool, Authorizer: orgSvc, Limiter: fullLimiter{}, Cipher: enc, AddressPepper: pepper,
-			BotUsername: "vigia_test_bot", WhatsAppSenderNumber: "+244900000000", Clock: fc,
+			WhatsAppSenderNumber: "+244900000000", Clock: fc,
 		})
 		if err != nil {
 			t.Fatalf("NewHandler: %v", err)
 		}
 		rowsBefore, rowsAfter := 0, 0
-		countRows := `SELECT (SELECT count(*) FROM notification_destinations) + (SELECT count(*) FROM telegram_link_tokens)`
+		countRows := `SELECT (SELECT count(*) FROM notification_destinations) + (SELECT count(*) FROM notification_link_tokens)`
 		if err := adminPool.QueryRow(ctx, countRows).Scan(&rowsBefore); err != nil {
 			t.Fatal(err)
 		}
 		for name, call := range map[string]func(http.ResponseWriter, *http.Request){
 			`{"email":"extra@vigia.ao"}`: func(w http.ResponseWriter, r *http.Request) {
 				full.CreateEmailNotificationDestination(w, r, orgA.String(), api.CreateEmailNotificationDestinationParams{})
-			},
-			`{"purpose":"user_chat"}`: func(w http.ResponseWriter, r *http.Request) {
-				full.CreateTelegramNotificationLink(w, r, orgA.String(), api.CreateTelegramNotificationLinkParams{})
 			},
 			`{"phone":"+244923000111"}`: func(w http.ResponseWriter, r *http.Request) {
 				full.StartWhatsAppOptIn(w, r, orgA.String(), api.StartWhatsAppOptInParams{})
@@ -753,21 +618,6 @@ func TestNotificationsDomainDispatcherInboundAndCTO61(t *testing.T) {
 		var subList api.NotificationSubscriptionListResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &subList); err != nil || len(subList.Items) == 0 {
 			t.Fatalf("expected non-empty subscriptions list, got %s", rec.Body.String())
-		}
-
-		// 6e. Telegram link generation.
-		rec = httptest.NewRecorder()
-		req = httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgA.String()+"/notifications/telegram/link", strings.NewReader(`{"purpose":"user_chat"}`)).WithContext(ctxUserA)
-		h.CreateTelegramNotificationLink(rec, req, orgA.String(), api.CreateTelegramNotificationLinkParams{})
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("telegram link: expected 201, got %d (%s)", rec.Code, rec.Body.String())
-		}
-		var tgResp api.CreateTelegramLinkResponse
-		if err := json.Unmarshal(rec.Body.Bytes(), &tgResp); err != nil {
-			t.Fatalf("decode telegram link: %v", err)
-		}
-		if !strings.HasPrefix(tgResp.LinkUrl, "https://t.me/vigia_test_bot?start=") {
-			t.Fatalf("unexpected telegram deep link: %q", tgResp.LinkUrl)
 		}
 
 		// 6f. WhatsApp opt-in start + status + 5/day rate limit -> 429 with Retry-After.

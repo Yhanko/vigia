@@ -637,6 +637,12 @@ func (s *Service) RemoveMember(ctx context.Context, tenantID database.TenantID, 
 		}); err != nil {
 			return err
 		}
+		if err := qtx.DeletePersonalDestinations(ctx, sqlcgen.DeletePersonalDestinationsParams{
+			OrganizationID: orgUUID,
+			OwnerUserID:    target.UserID,
+		}); err != nil {
+			return err
+		}
 		s.writeAuditTx(ctx, qtx, orgUUID, actor, "member.removed", "membership", memberID, "success", []byte(`{}`))
 		return nil
 	})

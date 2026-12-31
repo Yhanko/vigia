@@ -3,11 +3,8 @@ package notifications
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,7 +22,6 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
 	"github.com/Yhanko/vigia/internal/modules/organizations"
 	"github.com/Yhanko/vigia/internal/platform/clock"
-	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
 	"github.com/Yhanko/vigia/internal/platform/database/sqlcgen"
 	"github.com/Yhanko/vigia/internal/platform/httpserver"
@@ -33,9 +29,15 @@ import (
 )
 
 const (
-	telegramLinkTokenTTL = 10 * time.Minute // business-defaults.md §2
-	inboundMaxBodyBytes  = 256 * 1024       // 256 KiB (ADR-018 §3.5, ADR-019 §3.4)
-	inboundRatePerMin    = 120              // business-defaults.md §4
+	inboundMaxBodyBytes = 256 * 1024 // 256 KiB (ADR-018 §3.5, ADR-019 §3.4)
+	inboundRatePerMin   = 120        // business-defaults.md §4
+
+	// A provider that waits for the answer sends the requests of all customers
+	// from few addresses, so each person has a limit too (ADR-045 §3.4).
+	responderRatePerMin = 1200
+	personRatePerMin    = 20
+	replayWindow        = 15 * time.Minute
+	replyBudget         = 2 * time.Second
 )
 
 // InboundHTTPHandler wraps any provider's port.InboundHandler with uniform
@@ -53,6 +55,7 @@ type InboundHTTPHandler struct {
 	senders        map[port.Channel]port.Sender
 	verifiedSender string // Optional platform sender number for WhatsApp verified_sender binding
 	limiter        ratelimit.Limiter
+	authz          Authorizer
 	targets        TargetLimiter
 	trustedProxies []netip.Prefix
 	clk            clock.Clock
@@ -71,6 +74,7 @@ type InboundHTTPConfig struct {
 	Senders                []port.Sender
 	VerifiedSender         string
 	Limiter                ratelimit.Limiter
+	Authorizer             Authorizer    // checks who created a link code
 	Targets                TargetLimiter // plan limit on destinations
 	TrustedProxies         []netip.Prefix
 	Clock                  clock.Clock
@@ -115,6 +119,7 @@ func NewInboundHTTPHandler(cfg InboundHTTPConfig) (*InboundHTTPHandler, error) {
 		senders:        senderMap,
 		verifiedSender: strings.TrimSpace(cfg.VerifiedSender),
 		limiter:        cfg.Limiter,
+		authz:          cfg.Authorizer,
 		targets:        cfg.Targets,
 		trustedProxies: cfg.TrustedProxies,
 		clk:            clk,
@@ -122,16 +127,22 @@ func NewInboundHTTPHandler(cfg InboundHTTPConfig) (*InboundHTTPHandler, error) {
 	}, nil
 }
 
-// Route returns the provider-namespaced webhook route (e.g. /integrations/telegram/botapi/webhook).
+// Route returns the provider-namespaced webhook route (e.g. /integrations/discord/botapi/interactions).
 func (h *InboundHTTPHandler) Route() string { return h.handler.Route() }
 
 // ServeHTTP verifies, parses, and processes provider inbound events.
 func (h *InboundHTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// 1. Per-IP rate limit (120 req/min per business-defaults.md §4).
+	responder, waits := h.handler.(port.Responder)
+
+	// 1. Per-IP rate limit (business-defaults.md §4).
+	limit := inboundRatePerMin
+	if waits {
+		limit = responderRatePerMin
+	}
 	if h.limiter != nil {
 		clientIP := httpserver.ClientIP(r, h.trustedProxies)
 		key := fmt.Sprintf("wh:%s:%s:%s", h.handler.Channel(), h.handler.Provider(), clientIP)
-		res, lErr := h.limiter.Allow(r.Context(), key, inboundRatePerMin, time.Minute)
+		res, lErr := h.limiter.Allow(r.Context(), key, limit, time.Minute)
 		if lErr == nil && !res.Allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(res.RetryAfter.Seconds()))))
 			httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many webhook requests.")
@@ -163,16 +174,70 @@ func (h *InboundHTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if waits {
+		h.respond(w, r, responder, body, events)
+		return
+	}
 	for _, ev := range events {
 		h.processEvent(r.Context(), ev)
 	}
 	w.WriteHeader(http.StatusOK)
 }
 
+// respond handles a request whose answer the person reads.
+func (h *InboundHTTPHandler) respond(w http.ResponseWriter, r *http.Request, responder port.Responder, body []byte, events []port.InboundEvent) {
+	var reply *port.InboundReply
+	if len(events) > 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), replyBudget)
+		defer cancel()
+		out, replayed := h.answer(ctx, events[0])
+		if replayed {
+			httpserver.WriteError(w, r, http.StatusConflict, "CONFLICT", "This request was already handled.")
+			return
+		}
+		reply = &out
+	}
+	raw, err := responder.Respond(body, reply)
+	if err != nil {
+		httpserver.WriteError(w, r, http.StatusBadRequest, "INVALID_JSON", "Malformed webhook payload.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+// answer refuses a repeated request and does what the person asked. Without a
+// working limiter a repeated request cannot be told apart, so nothing is done.
+func (h *InboundHTTPHandler) answer(ctx context.Context, ev port.InboundEvent) (reply port.InboundReply, replayed bool) {
+	tryAgain := port.InboundReply{Text: replyTryAgain}
+	if h.limiter == nil || ev.RequestID == "" {
+		return tryAgain, false
+	}
+	prefix := fmt.Sprintf("wh:%s:%s:", h.handler.Channel(), h.handler.Provider())
+	res, err := h.limiter.Allow(ctx, prefix+"req:"+ev.RequestID, 1, replayWindow)
+	if err == nil && !res.Allowed {
+		return tryAgain, true
+	}
+	if err == nil {
+		res, err = h.limiter.Allow(ctx, prefix+"person:"+ratelimit.HashIdentifier(h.addressPepper, ev.Address), personRatePerMin, time.Minute)
+	}
+	if err != nil {
+		h.logger.WarnContext(ctx, "command refused: rate limiter unavailable", "error", err)
+		return tryAgain, false
+	}
+	if !res.Allowed {
+		return port.InboundReply{Text: replyTooMany}, false
+	}
+	if reply, err = h.replyTo(ctx, ev); err != nil {
+		h.logger.ErrorContext(ctx, "command failed", "type", string(ev.Type), "error", err)
+		return tryAgain, false
+	}
+	return reply, false
+}
+
 func (h *InboundHTTPHandler) processEvent(ctx context.Context, ev port.InboundEvent) {
 	switch ev.Type {
-	case port.EventLinkAccount:
-		h.handleLinkAccount(ctx, ev)
 	case port.EventOptOut:
 		h.handleOptOut(ctx, ev)
 	case port.EventBouncedHard, port.EventComplaint:
@@ -195,143 +260,84 @@ func (h *InboundHTTPHandler) processEvent(ctx context.Context, ev port.InboundEv
 	}
 }
 
-func (h *InboundHTTPHandler) handleLinkAccount(ctx context.Context, ev port.InboundEvent) {
-	if strings.TrimSpace(ev.Token) == "" || strings.TrimSpace(ev.Address) == "" {
-		return
-	}
-	sum := sha256.Sum256([]byte(strings.TrimSpace(ev.Token)))
-	tokRow, err := h.q.LookupTelegramLinkToken(ctx, sum[:])
-	if err != nil {
-		return
-	}
-	tid, err := database.ParseTenantID(tokRow.OrganizationID.String())
-	if err != nil {
-		return
-	}
-	if h.cipher == nil {
-		return
-	}
-	destUUID := newPgUUID()
-	cfgPlain, _ := json.Marshal(map[string]string{"chat_id": ev.Address})
-	enc, err := h.cipher.Encrypt(crypto.Scope{
-		OwnerType: "org",
-		OwnerID:   tokRow.OrganizationID.String(),
-		Table:     "notification_destinations",
-		Column:    "config_encrypted",
-		RecordID:  destUUID.String(),
-	}, cfgPlain)
-	if err != nil {
-		return
-	}
-	destName := "Telegram"
-	if strings.TrimSpace(ev.ChatTitle) != "" {
-		destName = "Telegram · " + TruncateText(ev.ChatTitle, 40)
-	}
-	addrHMAC := ComputeAddressHMAC(h.addressPepper, ev.Channel, ev.Address)
-	now := h.clk.Now().UTC()
-
-	err = database.WithTenantTx(ctx, h.pool, tid, func(tx pgx.Tx) error {
-		qtx := h.q.WithTx(tx)
-		if lErr := checkTargetLimit(ctx, h.targets, tx, tokRow.OrganizationID); lErr != nil {
-			return lErr
-		}
-		// Single-use atomic token consumption (prevents replay!).
-		if _, cErr := qtx.ConsumeTelegramLinkToken(ctx, sqlcgen.ConsumeTelegramLinkTokenParams{
-			OrganizationID: tokRow.OrganizationID,
-			ID:             tokRow.TokenID,
-			UsedAt:         pgtype.Timestamptz{Time: now, Valid: true},
-		}); cErr != nil {
-			return cErr
-		}
-		_, dErr := qtx.CreateNotificationDestination(ctx, sqlcgen.CreateNotificationDestinationParams{
-			ID:              destUUID,
-			OrganizationID:  tokRow.OrganizationID,
-			OwnerUserID:     tokRow.UserID,
-			Channel:         string(ev.Channel),
-			Btrim:           destName,
-			ConfigEncrypted: enc,
-			AddressHmac:     addrHMAC,
-			Status:          "active",
-			CreatedAt:       pgtype.Timestamptz{Time: now, Valid: true},
-		})
-		return dErr
-	})
-	if err != nil {
-		h.logger.WarnContext(ctx, "telegram destination not linked",
-			"organization_id", tokRow.OrganizationID.String(), "limit_reached", errors.Is(err, ErrTargetLimit))
-	}
-}
-
 // addressHMACs are the indexes an address may be stored under.
 func (h *InboundHTTPHandler) addressHMACs(ch port.Channel, address string) [][]byte {
-	var out [][]byte
-	for _, pepper := range [][]byte{h.addressPepper, h.secondPepper} {
-		if sum := ComputeAddressHMAC(pepper, ch, address); len(sum) > 0 {
-			out = append(out, sum)
-		}
-	}
-	return out
+	return addressHMACs(ch, address, h.addressPepper, h.secondPepper)
 }
 
-// destinationsOf finds the destinations of an address, in all organizations.
-func (h *InboundHTTPHandler) destinationsOf(ctx context.Context, ev port.InboundEvent) []sqlcgen.LookupDestinationsByAddressHMACRow {
+// lookupAddress finds the destinations of an address, in all organizations.
+func (h *InboundHTTPHandler) lookupAddress(ctx context.Context, ch port.Channel, address string) ([]sqlcgen.LookupDestinationsByAddressHMACRow, error) {
 	var out []sqlcgen.LookupDestinationsByAddressHMACRow
-	for _, sum := range h.addressHMACs(ev.Channel, ev.Address) {
+	for _, sum := range h.addressHMACs(ch, address) {
 		found, err := h.q.LookupDestinationsByAddressHMAC(ctx, sqlcgen.LookupDestinationsByAddressHMACParams{
-			Channel: string(ev.Channel), AddressHmac: sum,
+			Channel: string(ch), AddressHmac: sum,
 		})
 		if err != nil {
-			h.logger.WarnContext(ctx, "destination lookup failed", "channel", string(ev.Channel), "error", err)
-			continue
+			return out, err
 		}
 		out = append(out, found...)
+	}
+	return out, nil
+}
+
+func (h *InboundHTTPHandler) destinationsOf(ctx context.Context, ev port.InboundEvent) []sqlcgen.LookupDestinationsByAddressHMACRow {
+	out, err := h.lookupAddress(ctx, ev.Channel, ev.Address)
+	if err != nil {
+		h.logger.WarnContext(ctx, "destination lookup failed", "channel", string(ev.Channel), "error", err)
 	}
 	return out
 }
 
 // handleOptOut disables matching destinations across ALL organizations for this
-// address (WhatsApp PARAR/STOP, Telegram /stop) and sends a confirmation message (CTO #65).
+// address (WhatsApp PARAR/STOP) and sends a confirmation message (CTO #65).
 func (h *InboundHTTPHandler) handleOptOut(ctx context.Context, ev port.InboundEvent) {
-	matches := h.destinationsOf(ctx, ev)
-	if len(matches) == 0 {
-		return
+	reason := strings.TrimSpace(ev.Reason)
+	if reason == "" {
+		reason = "opt_out"
 	}
+	disabled, err := h.disableAddress(ctx, ev.Channel, ev.Address, reason)
+	if err != nil {
+		h.logger.WarnContext(ctx, "opt-out incomplete", "channel", string(ev.Channel), "error", err)
+	}
+	if disabled > 0 {
+		h.sendConfirmation(ctx, ev.Channel, ev.Address, "Vigia: notificações desactivadas. Não receberá mais alertas neste destino.")
+	}
+}
 
-	now := h.clk.Now().UTC()
-	reason := "opt_out"
-	if strings.TrimSpace(ev.Reason) != "" {
-		reason = strings.TrimSpace(ev.Reason)
-	}
-	disabledAny := false
+// disableAddress stops every destination of an address, in all organizations.
+// It returns how many there are, and an error when some may still be active.
+func (h *InboundHTTPHandler) disableAddress(ctx context.Context, ch port.Channel, address, reason string) (disabled int, err error) {
+	matches, err := h.lookupAddress(ctx, ch, address)
+	now := timestamptz(h.clk.Now().UTC())
 	for _, m := range matches {
 		tid, tErr := database.ParseTenantID(m.OrganizationID.String())
 		if tErr != nil {
+			err = errors.Join(err, tErr)
 			continue
 		}
 		txErr := database.WithTenantTx(ctx, h.pool, tid, func(tx pgx.Tx) error {
 			qtx := h.q.WithTx(tx)
-			if _, dErr := qtx.DisableNotificationDestination(ctx, sqlcgen.DisableNotificationDestinationParams{
-				OrganizationID: m.OrganizationID,
-				ID:             m.DestinationID,
-				DisabledReason: &reason,
-				UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
-			}); dErr != nil {
-				return dErr
-			}
-			return qtx.DisableSubscriptionsForDestination(ctx, sqlcgen.DisableSubscriptionsForDestinationParams{
-				OrganizationID: m.OrganizationID,
-				DestinationID:  m.DestinationID,
-				UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+			changed, err := qtx.DisableActiveDestination(ctx, sqlcgen.DisableActiveDestinationParams{
+				OrganizationID: m.OrganizationID, ID: m.DestinationID, DisabledReason: &reason, UpdatedAt: now,
 			})
+			if err != nil {
+				return err
+			}
+			if err := qtx.DisableSubscriptionsForDestination(ctx, sqlcgen.DisableSubscriptionsForDestinationParams{
+				OrganizationID: m.OrganizationID, DestinationID: m.DestinationID, UpdatedAt: now,
+			}); err != nil || changed == 0 {
+				return err
+			}
+			return auditDestinationTx(ctx, tx, tid, organizations.Actor{}, "notification_destination.stopped", m.DestinationID.String(),
+				map[string]any{"channel": string(ch), "reason": reason})
 		})
-		if txErr == nil {
-			disabledAny = true
+		if txErr != nil {
+			err = errors.Join(err, txErr)
+			continue
 		}
+		disabled++
 	}
-
-	if disabledAny {
-		h.sendConfirmation(ctx, ev.Channel, ev.Address, "Vigia: notificações desactivadas. Não receberá mais alertas neste destino.")
-	}
+	return disabled, err
 }
 
 // handlePermanentBounceOrComplaint disables matching email destinations across
@@ -517,79 +523,4 @@ func (h *InboundHTTPHandler) sendConfirmation(ctx context.Context, ch port.Chann
 		HTMLBody:        text,
 		TriggeredAt:     h.clk.Now().UTC(),
 	})
-}
-
-// CreateTelegramLinkToken generates a 32-byte CSPRNG single-use Telegram link
-// token (10-minute TTL, stored only as SHA-256 hash) for /start (user_chat) or
-// /link (group_project) (TASKS 2.7).
-func CreateTelegramLinkToken(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	tenantID database.TenantID,
-	actor organizations.Actor,
-	purpose string,
-	projectID string,
-	botUsername string,
-	clk clock.Clock,
-) (token string, linkURL string, expiresAt time.Time, err error) {
-	if purpose != "user_chat" && purpose != "group_project" {
-		return "", "", time.Time{}, errors.New("notifications: invalid telegram link purpose")
-	}
-	orgUUID, err := parseUUID(tenantID.String())
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
-	userUUID, err := parseUUID(actor.UserID)
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
-	var projUUID pgtype.UUID
-	if purpose == "group_project" {
-		projUUID, err = parseUUID(projectID)
-		if err != nil {
-			return "", "", time.Time{}, errors.New("notifications: project_id is required for group_project link")
-		}
-	}
-
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", "", time.Time{}, fmt.Errorf("csprng token: %w", err)
-	}
-	token = base64.RawURLEncoding.EncodeToString(raw[:])
-	sum := sha256.Sum256([]byte(token))
-
-	if clk == nil {
-		clk = clock.System{}
-	}
-	now := clk.Now().UTC()
-	expiresAt = now.Add(telegramLinkTokenTTL)
-
-	q := sqlcgen.New(pool)
-	err = database.WithTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error {
-		_, cErr := q.WithTx(tx).CreateTelegramLinkToken(ctx, sqlcgen.CreateTelegramLinkTokenParams{
-			ID:             newPgUUID(),
-			OrganizationID: orgUUID,
-			UserID:         userUUID,
-			ProjectID:      projUUID,
-			Purpose:        purpose,
-			TokenHash:      sum[:],
-			ExpiresAt:      pgtype.Timestamptz{Time: expiresAt, Valid: true},
-			CreatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
-		})
-		return cErr
-	})
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
-
-	bot := strings.TrimPrefix(strings.TrimSpace(botUsername), "@")
-	if bot == "" {
-		bot = "VigiaBot"
-	}
-	if purpose == "user_chat" {
-		linkURL = fmt.Sprintf("https://t.me/%s?start=%s", bot, token)
-	} else {
-		linkURL = fmt.Sprintf("/link %s", token)
-	}
-	return token, linkURL, expiresAt, nil
 }

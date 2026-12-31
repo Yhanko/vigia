@@ -364,7 +364,7 @@ func TestEscalation(t *testing.T) {
 		e.fresh(t)
 		enc := dbtest.Encrypter(t)
 		hook := e.SeedDestination(t, enc, e.org, e.org.Owner, "webhook", `{}`)
-		private := e.SeedDestination(t, enc, e.org, e.org.Owner, "telegram", `{}`)
+		private := e.SeedDestination(t, enc, e.org, e.org.Owner, "discord", `{}`)
 		bad := Policy{Enabled: true, MinSeverity: "info", Levels: []Level{level(5, Target{TargetDestination, private.String()})}}
 		if _, err := e.svc.SavePolicy(t.Context(), e.org.Tenant(), e.actor(e.org.Owner), bad); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("the private destination of a person: %v", err)

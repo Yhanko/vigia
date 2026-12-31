@@ -61,7 +61,7 @@ func TestDisabledChannelsNeverBlockStartup(t *testing.T) {
 		AppEnv:              "production",
 		EmailProvider:       "none",
 		EmailEventsProvider: "none",
-		TelegramProvider:    "none",
+		DiscordProvider:     "none",
 		WhatsAppProvider:    "none",
 	}
 	// Even with empty/missing secrets and URLs, channels set to "none" must allow startup (CTO #78).

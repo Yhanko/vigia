@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -22,8 +21,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/alerts"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
-	"github.com/Yhanko/vigia/internal/modules/organizations"
-	"github.com/Yhanko/vigia/internal/platform/clock"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/discord/discordtest"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
 	"github.com/Yhanko/vigia/internal/platform/database"
@@ -54,7 +52,7 @@ func (r *recordingEmailSender) Send(_ context.Context, _ port.Destination, _ por
 //  2. EMAIL_PROVIDER=fake-swap (a test-only adapter registered in ProviderRegistry)
 //
 // with ZERO changes to internal/modules/notifications domain code.
-// It also verifies Telegram botapi InboundHandler mounted via ProviderRegistry.
+// It also verifies the Discord interactions mounted via ProviderRegistry.
 func TestADR020ProviderSwapProof(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -230,43 +228,35 @@ func TestADR020ProviderSwapProof(t *testing.T) {
 		}
 	})
 
-	// 3. Telegram botapi InboundHandler wired via ProviderRegistry on /integrations/telegram/botapi/webhook.
-	t.Run("TELEGRAM_PROVIDER=botapi inbound webhook via registry", func(t *testing.T) {
-		cfg := config.Config{
-			EmailProvider:       "none",
-			EmailEventsProvider: "none",
-			TelegramProvider:    "botapi",
-			WhatsAppProvider:    "none",
-		}
-		handlers, err := reg.BuildInboundHandlers(cfg, mapEnv(nil, map[string]string{
-			"TELEGRAM_WEBHOOK_SECRET_FILE": "test-tg-secret",
-		}))
-		if err != nil || len(handlers) != 1 {
-			t.Fatalf("BuildInboundHandlers: len=%d err=%v", len(handlers), err)
-		}
-		if handlers[0].Route() != "/integrations/telegram/botapi/webhook" {
-			t.Fatalf("unexpected route: %q", handlers[0].Route())
-		}
-		wh, err := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
-			Handler: handlers[0],
-			Pool:    pool,
-			Cipher:  enc,
-		})
+	// 3. The Discord interactions, with the configuration of an installation.
+	t.Run("DISCORD_PROVIDER=botapi interactions via registry", func(t *testing.T) {
+		discord := discordtest.New(t)
+		env := map[string]string{"EMAIL_PROVIDER": "none", "DISCORD_PROVIDER": "botapi", "DISCORD_APPLICATION_ID": discordtest.AppID, "DISCORD_PUBLIC_KEY": hex.EncodeToString(discord.PublicKey())}
+		cfg, err := config.LoadFrom(func(k string) string { return env[k] })
 		if err != nil {
-			t.Fatalf("NewInboundHTTPHandler: %v", err)
+			t.Fatal(err)
 		}
-		tidA, _ := database.ParseTenantID(orgA.String())
-		tok, _, _, err := notifications.CreateTelegramLinkToken(ctx, pool, tidA, organizations.Actor{UserID: userA.String(), Email: "owner@vigia.ao"}, "user_chat", "", "VigiaBot", clock.System{})
+		if _, err := reg.BuildInboundHandlers(cfg, mapEnv(env, nil)); err == nil {
+			t.Fatal("started without the token of the bot")
+		}
+		handlers, err := reg.BuildInboundHandlers(cfg, mapEnv(env, map[string]string{"DISCORD_BOT_TOKEN_FILE": discordtest.Token}))
+		if err != nil || len(handlers) != 1 || handlers[0].Route() != "/integrations/discord/botapi/interactions" {
+			t.Fatalf("got %v (%v)", handlers, err)
+		}
+		wh, err := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{Handler: handlers[0], Pool: pool, Cipher: enc})
 		if err != nil {
-			t.Fatalf("CreateTelegramLinkToken: %v", err)
+			t.Fatal(err)
 		}
-		body := []byte(fmt.Sprintf(`{"message":{"text":"/start %s","chat":{"id":123456,"type":"private","title":"Ops"}}}`, tok))
-		req := httptest.NewRequest(http.MethodPost, wh.Route(), bytes.NewReader(body))
-		req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "test-tg-secret")
+		ping := []byte(`{"type":1}`)
 		rec := httptest.NewRecorder()
-		wh.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("expected 200 on botapi webhook, got %d", rec.Code)
+		wh.ServeHTTP(rec, discord.Sign(wh.Route(), ping, time.Now()))
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"type":1}` {
+			t.Fatalf("ping: %d %s", rec.Code, rec.Body)
+		}
+		rec = httptest.NewRecorder()
+		wh.ServeHTTP(rec, discordtest.New(t).Sign(wh.Route(), ping, time.Now()))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("signed with another key: %d", rec.Code)
 		}
 	})
 }

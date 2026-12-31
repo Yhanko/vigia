@@ -275,7 +275,7 @@ func (s *Sender) Send(ctx context.Context, dest port.Destination, msg port.Outbo
 		}
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassRetryable, Code: "whatsapp_429", RetryAfter: ra}
 	case http.StatusServiceUnavailable:
-		// Instance disconnected -> trigger fallback to email/Telegram (ADR-018 §3.3, §3.6).
+		// Instance disconnected -> trigger fallback to email (ADR-018 §3.3, §3.6).
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassUnavailable, Code: "whatsapp_instance_unavailable"}
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return port.SendResult{}, &port.DeliveryError{Class: port.ErrClassUnavailable, Code: fmt.Sprintf("whatsapp_%d", resp.StatusCode)}

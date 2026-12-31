@@ -40,7 +40,7 @@ var exportSections = []exportSection{
 	{"alert_rule", "alert_rules", `SELECT id, project_id, name, rule_type, spike_scope, environment, min_level, tags, threshold, window_minutes, cooldown_minutes, digest_minutes,
 		target_kind, team_id, notification_policy_id, enabled, created_by, created_at, updated_at FROM alert_rules WHERE organization_id = $1 ORDER BY created_at`},
 	{"notification_policy", "notification_policies", `SELECT id, name, config, enabled, created_at, updated_at FROM notification_policies WHERE organization_id = $1 ORDER BY created_at`},
-	{"notification_destination", "notification_destinations", `SELECT id, owner_user_id, channel, name, status, disabled_reason, created_at, updated_at
+	{"notification_destination", "notification_destinations", `SELECT id, owner_user_id, channel, name, audience, project_id, invited_at, status, disabled_reason, created_at, updated_at
 		FROM notification_destinations WHERE organization_id = $1 ORDER BY created_at`},
 	{"notification_subscription", "notification_subscriptions", `SELECT id, user_id, destination_id, severity_filter, project_filter, quiet_hours_start, quiet_hours_end, quiet_hours_tz, enabled, created_at
 		FROM notification_subscriptions WHERE organization_id = $1 ORDER BY created_at`},
@@ -101,7 +101,8 @@ var notExported = map[string]string{
 	"incident_escalations":      "internal state; the steps are in the incident timeline",
 	"issue_event_ids":           "deduplication keys of the exported events",
 	"quota_notifications":       "internal ledger of quota warnings",
-	"telegram_link_tokens":      "hashes of single-use tokens",
+	"notification_link_tokens":  "hashes of single-use codes",
+	"notification_refusals":     "keyed hashes of people who refused invitations",
 	"metric_alert_states":       "internal evaluation state; the incidents are exported",
 	"metric_event_ids":          "deduplication keys of the exported metrics",
 	"telemetry_event_ids":       "deduplication keys of the exported telemetry events",

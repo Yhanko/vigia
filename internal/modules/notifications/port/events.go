@@ -28,7 +28,7 @@ type InboundEvent struct {
 	Provider          string
 	Address           string // Chat ID, email, or E.164 phone (never logged)
 	Token             string // Single-use link or opt-in token if applicable
-	ChatTitle         string // Optional human label (e.g. Telegram chat/group title)
+	ChatTitle         string // Optional human label (e.g. name of the person in the chat)
 	ProviderMessageID string // External message ID for delivery receipts
 	Reason            string // Optional normalized reason code
 	OccurredAt        time.Time

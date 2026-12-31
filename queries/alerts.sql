@@ -163,6 +163,16 @@ WHERE id = $1
   AND status = 'active'
   AND email_verified_at IS NOT NULL;
 
+-- name: GetActiveVerifiedMember :one
+SELECT u.id, u.email, u.name
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.organization_id = $1
+  AND m.user_id = $2
+  AND m.status = 'active'
+  AND u.status = 'active'
+  AND u.email_verified_at IS NOT NULL;
+
 -- name: ListActiveVerifiedOrgOwners :many
 SELECT u.id, u.email, u.name
 FROM memberships m
@@ -236,15 +246,20 @@ HAVING count(*) >= sqlc.arg(threshold)::bigint
 ORDER BY event_count DESC, e.issue_id ASC;
 
 -- name: ListActiveSharedDestinations :many
--- Integrations of the organization (webhook, Slack, Teams): one message per
--- alert, no matter who created them or whether that person still belongs to
--- the organization (CTO #102).
-SELECT id, channel, owner_user_id
-FROM notification_destinations
-WHERE organization_id = $1
-  AND channel IN ('webhook', 'slack', 'teams')
-  AND status = 'active'
-ORDER BY created_at ASC, id ASC
+-- Destinations of the organization (webhook, Slack, Teams, Discord): one message
+-- per alert, no matter who created them or whether that person still belongs to
+-- the organization (CTO #102). With a project, also those of that project,
+-- except a place that already hears about the whole organization (ADR-045).
+SELECT d.id, d.channel, d.owner_user_id
+FROM notification_destinations d
+WHERE d.organization_id = sqlc.arg(organization_id)
+  AND (d.channel IN ('webhook', 'slack', 'teams') OR d.audience = 'organization')
+  AND d.status = 'active'
+  AND (d.project_id IS NULL OR (d.project_id = sqlc.narg(project_id)::uuid AND NOT EXISTS (
+        SELECT 1 FROM notification_destinations w
+        WHERE w.organization_id = d.organization_id AND w.channel = d.channel AND w.address_hmac = d.address_hmac
+          AND w.project_id IS NULL AND w.audience = 'organization' AND w.status = 'active')))
+ORDER BY d.created_at ASC, d.id ASC
 LIMIT 50;
 
 -- name: ListActiveVerifiedOrgManagers :many
@@ -260,13 +275,14 @@ WHERE m.organization_id = $1
 ORDER BY m.created_at ASC, u.id ASC;
 
 -- name: ListActiveDestinationsForUser :many
--- Destinations an alert recipient registered (Telegram chat, verified
+-- Destinations an alert recipient registered (Discord account, verified
 -- WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
 -- 'pending_verification' never receives alerts (ADR-018 §3.4).
 SELECT id, channel
 FROM notification_destinations
 WHERE organization_id = $1
   AND owner_user_id = $2
+  AND audience = 'user'
   AND status = 'active'
 ORDER BY created_at ASC, id ASC
 LIMIT 20;

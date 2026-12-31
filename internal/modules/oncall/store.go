@@ -105,9 +105,10 @@ func activePeopleTx(ctx context.Context, tx pgx.Tx, org uuid.UUID, ids []uuid.UU
 	return out, nil
 }
 
-// integrationsTx returns the active shared destinations by ID.
+// integrationsTx returns the active destinations of the whole organization by
+// ID. One that belongs to a project is not a target: incidents come from all.
 func integrationsTx(ctx context.Context, tx pgx.Tx, org uuid.UUID) (map[uuid.UUID]alerts.SharedDestination, error) {
-	list, err := sqlcgen.New(tx).ListActiveSharedDestinations(ctx, pgtype.UUID{Bytes: org, Valid: true})
+	list, err := sqlcgen.New(tx).ListActiveSharedDestinations(ctx, sqlcgen.ListActiveSharedDestinationsParams{OrganizationID: pgtype.UUID{Bytes: org, Valid: true}})
 	if err != nil {
 		return nil, fmt.Errorf("list shared destinations: %w", err)
 	}

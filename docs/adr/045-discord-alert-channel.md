@@ -51,12 +51,12 @@ O risco principal é enviar mensagens a quem não as pediu, ou deixar que algué
 | 429 | Repete depois do maior valor entre `Retry-After` e `retry_after`. Se for global, o processo pára todos os envios até lá |
 | 5xx, rede, tempo esgotado | Repete |
 | 40003 (conversas abertas depressa de mais) | Repete mais tarde |
-| 50007, 50278, 10003, 10013, 50001, 50013 | Destino inválido: pára e avisa o responsável por email |
+| 50007, 50278, 50033, 10003, 10013, 50001, 50013 | Destino inválido: pára e avisa o responsável por email |
 | 401 | Problema do nosso token: repete de 5 em 5 minutos e **nunca** invalida destinos de clientes |
 | 403 ou 404 sem um dos códigos acima | Não invalida o destino |
 | Outros 4xx | Erro permanente desta mensagem |
 
-O Discord bloqueia temporariamente um IP com 10 000 respostas 401, 403 ou 429 em 10 minutos. O disjuntor do canal, partilhado por todos os destinos Discord, e o intervalo do 401 mantêm-nos longe disso.
+O Discord bloqueia temporariamente um IP com 10 000 respostas 401, 403 ou 429 em 10 minutos. O disjuntor do canal, partilhado por todos os destinos Discord, e os intervalos do 401, do 403 e do 429 mantêm-nos longe disso. Uma resposta que diz quando voltar não abre o disjuntor: o canal ocupado de um cliente não pára os outros.
 
 ### 3.4 Entrada
 - `POST /integrations/discord/botapi/interactions`. A assinatura Ed25519 sobre `timestamp + corpo` é verificada **antes** de ler o JSON. Falhou: 401.
@@ -68,11 +68,12 @@ O Discord bloqueia temporariamente um IP com 10 000 respostas 401, 403 ou 429 em
 ### 3.5 Ligações
 - **Código:** 32 bytes aleatórios, 10 minutos, uma utilização, guardado em SHA-256. Quem o criou tem de continuar na organização e com a mesma permissão quando é usado.
 - **Minha conta:** `/vigia ligar <código>`. O ID é o da interacção assinada, nunca o de um formulário.
-- **Canal:** o mesmo comando, num servidor, por quem tem "Gerir servidor" ou "Administrador" segundo o payload assinado, e só se o bot puder escrever nesse canal. Recebe os alertas da organização ou de um só projecto. Se o canal estiver ligado das duas formas, recebe cada alerta uma vez.
+- **Canal:** o mesmo comando, num servidor, por quem tem "Gerir servidor" ou "Administrador" segundo o payload assinado, e só se o bot puder escrever nesse canal. Recebe os alertas da organização ou de um só projecto. Só um canal da organização inteira pode ser alvo do escalonamento. Se o canal estiver ligado das duas formas, recebe cada alerta uma vez.
 - **Colega:** quem gere destinos (`project:update`) indica nome, ID do Discord e, se existir, o membro do Vigia. Fica pendente até **esse ID** carregar em "Aceitar".
   - Com membro: recebe o que essa pessoa recebe.
   - Sem conta: recebe só os alertas da organização e pode ser alvo do escalonamento.
   - "Recusar" impede novos convites dessa organização, mesmo depois de apagado o colega. Fica apenas o HMAC do ID.
+  - Um convite sem resposta é apagado ao fim de 30 dias.
   - Limites: 20 convites por dia e por organização; 3 por dia para o mesmo ID, somando todas as organizações.
 - `/vigia parar` numa conversa privada desliga essa pessoa em todas as organizações. Num servidor desliga o canal, e só por quem o gere. `/vigia estado` mostra as ligações, com as mesmas regras.
 - As respostas só são visíveis para quem escreveu.

@@ -15,7 +15,8 @@ import (
 
 // auditDestinationTx records a change to a notification destination: who gets
 // the alerts of an organization is sensitive. Addresses, URLs and secrets stay
-// out of the log.
+// out of the log. Without a user in actor, the change came from the chat of
+// somebody who may have no account.
 func auditDestinationTx(ctx context.Context, tx pgx.Tx, tid database.TenantID, actor organizations.Actor, action, destID string, changes map[string]any) error {
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -25,7 +26,11 @@ func auditDestinationTx(ctx context.Context, tx pgx.Tx, tid database.TenantID, a
 	if err != nil {
 		return err
 	}
-	actorUUID, _ := parseUUID(actor.UserID)
+	actorUUID, noUser := parseUUID(actor.UserID)
+	actorType := "user"
+	if noUser != nil {
+		actorType = "system"
+	}
 	if changes == nil {
 		changes = map[string]any{}
 	}
@@ -40,7 +45,7 @@ func auditDestinationTx(ctx context.Context, tx pgx.Tx, tid database.TenantID, a
 	return sqlcgen.New(tx).InsertTenantAuditLog(ctx, sqlcgen.InsertTenantAuditLogParams{
 		ID:             pgtype.UUID{Bytes: id, Valid: true},
 		OrganizationID: orgUUID,
-		ActorType:      "user",
+		ActorType:      actorType,
 		ActorID:        actorUUID,
 		Action:         action,
 		ResourceType:   "notification_destination",

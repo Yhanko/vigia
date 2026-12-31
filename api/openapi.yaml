@@ -3317,41 +3317,6 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
-  /organizations/{orgId}/notifications/telegram/link:
-    post:
-      operationId: createTelegramNotificationLink
-      summary: Generate a single-use Telegram link token (10 min TTL)
-      tags:
-        - notifications
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: "#/components/parameters/OrgIDPath"
-        - $ref: "#/components/parameters/CSRFTokenHeader"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateTelegramLinkRequest"
-      responses:
-        "201":
-          description: Single-use Telegram link generated
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CreateTelegramLinkResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        default:
-          $ref: "#/components/responses/DefaultError"
-
   /organizations/{orgId}/notifications/whatsapp/opt-in:
     get:
       operationId: getWhatsAppOptInStatus
@@ -5072,6 +5037,174 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notifications/discord:
+    get:
+      operationId: getDiscordOverview
+      summary: Discord accounts, channels and colleagues the person may handle
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+      responses:
+        "200":
+          description: What is linked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordOverview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notifications/discord/link:
+    post:
+      operationId: createDiscordLink
+      summary: Create a single-use code that links an account or a channel (10 min)
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDiscordLinkRequest"
+      responses:
+        "201":
+          description: The command to write in Discord
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notifications/discord/colleagues:
+    post:
+      operationId: addDiscordColleague
+      summary: Invite somebody to get alerts on Discord
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddDiscordColleagueRequest"
+      responses:
+        "201":
+          description: Invitation stored, and whether it arrived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notifications/discord/colleagues/{destinationId}/invite:
+    post:
+      operationId: resendDiscordInvitation
+      summary: Send an invitation again
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Whether the invitation arrived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
+  /organizations/{orgId}/notifications/discord/destinations/{destinationId}/test:
+    post:
+      operationId: testDiscordDestination
+      summary: Send a test message
+      tags:
+        - integrations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/DestinationIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      responses:
+        "200":
+          description: Message accepted by Discord
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordTestResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/DefaultError"
         "429":
           $ref: "#/components/responses/RateLimited"
         default:
@@ -8265,6 +8398,7 @@ components:
         - channel
         - name
         - status
+        - shared
         - createdAt
       properties:
         id:
@@ -8273,7 +8407,7 @@ components:
           type: string
         channel:
           type: string
-          enum: [email, telegram, whatsapp, webhook, slack, teams, webpush]
+          enum: [email, discord, whatsapp, webhook, slack, teams, webpush]
         name:
           type: string
         status:
@@ -8281,6 +8415,13 @@ components:
           enum: [active, disabled, pending_verification]
         disabledReason:
           type: string
+        shared:
+          type: boolean
+          description: It gets the alerts of the organization, not those of one person.
+        projectId:
+          type: string
+          x-go-type: string
+          description: Set when it gets the alerts of one project only.
         createdAt:
           type: string
           format: date-time
@@ -8294,6 +8435,115 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NotificationDestinationResponse"
+
+    DiscordOverview:
+      type: object
+      required: [available, canManage, destinations]
+      properties:
+        available:
+          type: boolean
+          description: Whether this installation has a Discord bot.
+        installUrl:
+          type: string
+          description: Where the manager of a server adds the bot.
+        canManage:
+          type: boolean
+          description: Whether the person may link channels and invite colleagues.
+        destinations:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordDestination"
+
+    DiscordDestination:
+      type: object
+      required: [id, kind, name, maskedId, status, mine, createdAt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [person, channel, colleague]
+        name:
+          type: string
+        maskedId:
+          type: string
+          description: Only the last four digits of the Discord ID.
+        status:
+          type: string
+          enum: [active, disabled, pending_verification]
+        reason:
+          type: string
+          description: Why it is not active, such as refused, opt_out or cannot_message.
+        projectId:
+          type: string
+        userId:
+          type: string
+          description: The member who gets the alerts. Absent for a colleague without an account.
+        mine:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateDiscordLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose:
+          type: string
+          enum: [person, channel]
+        projectId:
+          type: string
+          format: uuid
+          description: Only for a channel that gets the alerts of one project.
+
+    DiscordLink:
+      type: object
+      required: [command, expiresAt]
+      properties:
+        command:
+          type: string
+          description: What to write in Discord. It works once.
+        expiresAt:
+          type: string
+          format: date-time
+
+    AddDiscordColleagueRequest:
+      type: object
+      additionalProperties: false
+      required: [name, discordUserId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        discordUserId:
+          type: string
+          pattern: "^[1-9][0-9]{14,19}$"
+        userId:
+          type: string
+          format: uuid
+          description: The member this person is, if they have an account.
+
+    DiscordInvitation:
+      type: object
+      required: [id, delivered]
+      properties:
+        id:
+          type: string
+        delivered:
+          type: boolean
+        reason:
+          type: string
+          enum: [cannot_message, provider_unavailable]
+
+    DiscordTestResult:
+      type: object
+      required: [delivered]
+      properties:
+        delivered:
+          type: boolean
 
     CreateEmailDestinationRequest:
       type: object
@@ -8309,32 +8559,6 @@ components:
         name:
           type: string
           maxLength: 80
-
-    CreateTelegramLinkRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - purpose
-      properties:
-        purpose:
-          type: string
-          enum: [user_chat, group_project]
-        projectId:
-          type: string
-          format: uuid
-          x-go-type: string
-
-    CreateTelegramLinkResponse:
-      type: object
-      required:
-        - linkUrl
-        - expiresAt
-      properties:
-        linkUrl:
-          type: string
-        expiresAt:
-          type: string
-          format: date-time
 
     StartWhatsAppOptInRequest:
       type: object
@@ -8477,7 +8701,8 @@ components:
           type: string
         channel:
           type: string
-          enum: [email, telegram, whatsapp]
+          enum: [email, discord, whatsapp, webhook, slack, teams, webpush, telegram]
+          description: telegram appears only in deliveries from before it was replaced.
         provider:
           type: string
         destinationLabel:
@@ -8489,7 +8714,7 @@ components:
           enum: [pending, sent, failed, suppressed]
         displayStatus:
           type: string
-          description: User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Telegram/SMTP).
+          description: User-facing label ('enviado' or 'entregue' according to provider DeliveryReceipts capability; never 'entregue' for WhatsApp/Discord/SMTP).
         deliveryReceiptsSupported:
           type: boolean
         suppressionReason:

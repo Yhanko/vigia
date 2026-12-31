@@ -41,9 +41,9 @@ func TestProviderRegistryRejectsUnknownProvider(t *testing.T) {
 			expect: `unknown EMAIL_PROVIDER="desconhecido"`,
 		},
 		{
-			name:   "TELEGRAM_PROVIDER=desconhecido fails startup",
-			env:    map[string]string{"TELEGRAM_PROVIDER": "desconhecido"},
-			expect: `unknown TELEGRAM_PROVIDER="desconhecido"`,
+			name:   "DISCORD_PROVIDER=desconhecido fails startup",
+			env:    map[string]string{"DISCORD_PROVIDER": "desconhecido"},
+			expect: `unknown DISCORD_PROVIDER="desconhecido"`,
 		},
 		{
 			name:   "EMAIL_EVENTS_PROVIDER=desconhecido fails startup",
@@ -72,7 +72,7 @@ func TestProviderRegistryRejectsUnknownProvider(t *testing.T) {
 func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T) {
 	reg := defaultProviderRegistry()
 
-	// Default config: EMAIL_PROVIDER=smtp, TELEGRAM_PROVIDER=none, WHATSAPP_PROVIDER=none.
+	// Default config: EMAIL_PROVIDER=smtp, DISCORD_PROVIDER=none, WHATSAPP_PROVIDER=none.
 	cfg, err := config.LoadFrom(func(string) string { return "" })
 	if err != nil {
 		t.Fatalf("config.LoadFrom: %v", err)
@@ -85,14 +85,14 @@ func TestProviderRegistryBuildsDefaultAndFailsOnMissingCredentials(t *testing.T)
 		t.Fatalf("expected 1 email/smtp sender, got %d", len(senders))
 	}
 
-	// Enabling TELEGRAM_PROVIDER=botapi without bot token must fail fast via botapi.LoadConfig.
-	tgEnv := map[string]string{"TELEGRAM_PROVIDER": "botapi"}
+	// Enabling DISCORD_PROVIDER=botapi without bot token must fail fast via botapi.LoadConfig.
+	tgEnv := map[string]string{"DISCORD_PROVIDER": "botapi"}
 	cfgNoToken, err := config.LoadFrom(func(k string) string { return tgEnv[k] })
 	if err != nil {
 		t.Fatalf("config.LoadFrom: %v", err)
 	}
 	if _, err := reg.BuildSenders(cfgNoToken, mapEnv(tgEnv, nil)); err == nil {
-		t.Fatal("expected BuildSenders to fail when TELEGRAM_PROVIDER=botapi has no token")
+		t.Fatal("expected BuildSenders to fail when DISCORD_PROVIDER=botapi has no token")
 	}
 
 	// Enabling EMAIL_EVENTS_PROVIDER=brevo requires BREVO_WEBHOOK_TOKEN_FILE.

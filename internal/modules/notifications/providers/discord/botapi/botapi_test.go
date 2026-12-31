@@ -37,11 +37,13 @@ func TestSenderContract(t *testing.T) {
 		return func(t *testing.T) (port.Sender, port.Destination) {
 			d := discordtest.New(t)
 			d.Fail(target, f)
-			return d.Sender(t), person()
+			return discordSender(t, d), person()
 		}
 	}
 	porttest.RunSenderContract(t, porttest.SenderFactory{
-		NewOK: func(t *testing.T) (port.Sender, port.Destination) { return discordtest.New(t).Sender(t), person() },
+		NewOK: func(t *testing.T) (port.Sender, port.Destination) {
+			return discordSender(t, discordtest.New(t)), person()
+		},
 		NewRateLimited: func(t *testing.T, wait time.Duration) (port.Sender, port.Destination) {
 			body, _ := json.Marshal(map[string]any{"message": "You are being rate limited.", "retry_after": wait.Seconds(), "global": false})
 			return failing("user:"+someone, discordtest.Failure{Status: 429, Body: string(body)})(t)
@@ -61,7 +63,7 @@ func TestSenderContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err := botapi.NewForTests(discordtest.New(t).Config(), client, srv.URL)
+			s, err := botapi.NewForTests(discordConfig(discordtest.New(t)), client, srv.URL)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +89,7 @@ func TestInboundContract(t *testing.T) {
 
 func inbound(t *testing.T, d *discordtest.Server, now func() time.Time) *botapi.Inbound {
 	t.Helper()
-	h, err := botapi.NewInbound(d.Config(), now)
+	h, err := botapi.NewInbound(discordConfig(d), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +107,7 @@ func TestErrorsAreClassified(t *testing.T) {
 		code       string
 		retryAfter time.Duration
 	}{
+		{"wrong person ID", 400, nil, `{"code":50033}`, port.ErrClassInvalidDestination, "discord_invalid_recipient", 0},
 		{"closed private messages", 403, nil, `{"code":50007}`, port.ErrClassInvalidDestination, "discord_dm_closed", 0},
 		{"no mutual server", 403, nil, `{"code":50278}`, port.ErrClassInvalidDestination, "discord_no_mutual_server", 0},
 		{"unknown channel", 404, nil, `{"code":10003}`, port.ErrClassInvalidDestination, "discord_unknown_channel", 0},
@@ -122,7 +125,7 @@ func TestErrorsAreClassified(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := discordtest.New(t)
 			d.Fail("channel:"+someChannel, discordtest.Failure{Status: tc.status, Header: tc.header, Body: tc.body})
-			_, err := d.Sender(t).Send(context.Background(), room(), porttest.SampleMessage())
+			_, err := discordSender(t, d).Send(context.Background(), room(), porttest.SampleMessage())
 			class, code, wait := port.ClassifyError(err)
 			if class != tc.class || code != tc.code || wait != tc.retryAfter {
 				t.Fatalf("got %s %s %v, want %s %s %v", class, code, wait, tc.class, tc.code, tc.retryAfter)
@@ -134,7 +137,7 @@ func TestErrorsAreClassified(t *testing.T) {
 func TestGlobalLimitStopsEveryDestination(t *testing.T) {
 	d := discordtest.New(t)
 	d.Fail("channel:"+someChannel, discordtest.Failure{Status: 429, Body: `{"retry_after":30,"global":true}`})
-	s := d.Sender(t)
+	s := discordSender(t, d)
 	if _, err := s.Send(context.Background(), room(), porttest.SampleMessage()); err == nil {
 		t.Fatal("expected a rate limit")
 	}
@@ -153,8 +156,8 @@ func TestMessageCannotMentionFormatOrLink(t *testing.T) {
 	d := discordtest.New(t)
 	msg := porttest.SampleMessage()
 	msg.Metadata = map[string]string{"url": "https://vigia.test/organizations/o/issues/i"}
-	msg.TextBody = "Erro: @everyone <@1> <@&2> [clica](https://mau.test)\n```\nhttps://mau.test **x** \u202e\u200b\nAbrir no Vigia: " + msg.Metadata["url"]
-	if _, err := d.Sender(t).Send(context.Background(), room(), msg); err != nil {
+	msg.TextBody = "Erro: @everyone <@1> <@&2> [clica](https://mau.test)\n```\nhttps://mau.test **x** \u202e\u200b"
+	if _, err := discordSender(t, d).Send(context.Background(), room(), msg); err != nil {
 		t.Fatal(err)
 	}
 	got := d.Messages(room().Address)
@@ -182,14 +185,14 @@ func TestLongMessageFits(t *testing.T) {
 	msg := porttest.SampleMessage()
 	msg.TextBody = strings.Repeat("😀", 3000)
 	msg.Metadata = map[string]string{"url": "https://vigia.test/" + strings.Repeat("a", 250)}
-	if _, err := d.Sender(t).Send(context.Background(), room(), msg); err != nil {
+	if _, err := discordSender(t, d).Send(context.Background(), room(), msg); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestRepeatedSendIsOneMessage(t *testing.T) {
 	d := discordtest.New(t)
-	s := d.Sender(t)
+	s := discordSender(t, d)
 	msg := porttest.SampleMessage()
 	first, err := s.Send(context.Background(), person(), msg)
 	if err != nil {
@@ -211,7 +214,7 @@ func TestRepeatedSendIsOneMessage(t *testing.T) {
 
 func TestInvalidAddressNeverLeaves(t *testing.T) {
 	d := discordtest.New(t)
-	s := d.Sender(t)
+	s := discordSender(t, d)
 	for _, address := range []string{"", someone, "user:", "user:1/../x", "channel:" + someone + "/x", "user:-10000000000000000", "user:99999999999999999999"} {
 		_, err := s.Send(context.Background(), port.Destination{Address: address}, porttest.SampleMessage())
 		if class, _, _ := port.ClassifyError(err); class != port.ErrClassInvalidDestination {
@@ -329,7 +332,7 @@ func TestResponses(t *testing.T) {
 
 func TestRegisterCommands(t *testing.T) {
 	d := discordtest.New(t)
-	s := d.Sender(t)
+	s := discordSender(t, d)
 	for range 2 {
 		if err := s.RegisterCommands(context.Background()); err != nil {
 			t.Fatal(err)
@@ -384,4 +387,18 @@ func TestLoadConfig(t *testing.T) {
 	if _, err := load(nil, "", errors.New("unreadable")); err == nil {
 		t.Error("unreadable token: accepted")
 	}
+}
+
+// discordConfig is the configuration of a bot of the simulated Discord.
+func discordConfig(d *discordtest.Server) botapi.Config {
+	return botapi.Config{ApplicationID: discordtest.AppID, BotToken: discordtest.Token, PublicKey: d.PublicKey()}
+}
+
+func discordSender(t *testing.T, d *discordtest.Server) *botapi.Sender {
+	t.Helper()
+	s, err := botapi.NewForTests(discordConfig(d), d.Client(t), d.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

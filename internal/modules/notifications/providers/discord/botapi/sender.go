@@ -186,6 +186,7 @@ var unreachable = map[int]string{
 	50001: "discord_missing_access",
 	50007: "discord_dm_closed",
 	50013: "discord_missing_permission",
+	50033: "discord_invalid_recipient",
 	50278: "discord_no_mutual_server",
 }
 

@@ -2,6 +2,7 @@
 package discordtest
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Yhanko/vigia/internal/modules/notifications/providers/discord/botapi"
 	"github.com/Yhanko/vigia/internal/platform/ssrf"
 )
 
@@ -90,28 +90,17 @@ func New(t testing.TB) *Server {
 	return s
 }
 
-// Config is the configuration of a bot of this server.
-func (s *Server) Config() botapi.Config {
-	return botapi.Config{ApplicationID: AppID, BotToken: Token, PublicKey: s.key.Public().(ed25519.PublicKey)}
-}
+// PublicKey verifies what this server signs.
+func (s *Server) PublicKey() ed25519.PublicKey { return s.key.Public().(ed25519.PublicKey) }
 
-// PublicKeyHex is DISCORD_PUBLIC_KEY.
-func (s *Server) PublicKeyHex() string {
-	return hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
-}
-
-// Sender returns the real adapter, pointed at this server.
-func (s *Server) Sender(t testing.TB) *botapi.Sender {
+// Client is an HTTP client that may reach this server.
+func (s *Server) Client(t testing.TB) *ssrf.Client {
 	t.Helper()
 	client, err := ssrf.NewClientForTests(ssrf.Options{Timeout: 10 * time.Second}, ssrf.TestOptions{AllowLoopback: true, AllowAnyPort: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	sender, err := botapi.NewForTests(s.Config(), client, s.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return sender
+	return client
 }
 
 // Fail makes every request about target fail: "channel:<id>", "user:<id>"
@@ -282,7 +271,7 @@ const ManageServer uint64 = 1 << 5
 // Sign builds the signed request for a body. The caller sets the host.
 func (s *Server) Sign(url string, body []byte, at time.Time) *http.Request {
 	timestamp := strconv.FormatInt(at.Unix(), 10)
-	r := httptest.NewRequest(http.MethodPost, url, strings.NewReader(string(body)))
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, url, strings.NewReader(string(body)))
 	r.RequestURI = "" // so that a client can send it too
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("X-Signature-Timestamp", timestamp)

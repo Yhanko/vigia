@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -27,8 +28,9 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/issues"
 	"github.com/Yhanko/vigia/internal/modules/notifications"
 	"github.com/Yhanko/vigia/internal/modules/notifications/port"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/discord/botapi"
+	"github.com/Yhanko/vigia/internal/modules/notifications/providers/discord/discordtest"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/email/smtp"
-	"github.com/Yhanko/vigia/internal/modules/notifications/providers/telegram/botapi"
 	"github.com/Yhanko/vigia/internal/modules/notifications/providers/whatsapp/electrosoftware"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/jobs"
@@ -63,31 +65,6 @@ func (o *providerOutbox) alerts(to, marker string) []sentMessage {
 		}
 	}
 	return out
-}
-
-// fakeTelegramAPI stands in for api.telegram.org (sendMessage only).
-func fakeTelegramAPI(t *testing.T, token string, out *providerOutbox) *httptest.Server {
-	t.Helper()
-	var next int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/bot"+token+"/sendMessage" {
-			http.NotFound(w, r)
-			return
-		}
-		var body struct {
-			ChatID json.Number `json:"chat_id"`
-			Text   string      `json:"text"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, "bad json", http.StatusBadRequest)
-			return
-		}
-		out.add(body.ChatID.String(), body.Text)
-		next++
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": map[string]any{"message_id": next}})
-	}))
-	t.Cleanup(srv.Close)
-	return srv
 }
 
 // fakeWhatsAppSandbox stands in for the ElectroSoftware API (sendText only).
@@ -152,34 +129,34 @@ func countMailpit(t *testing.T, apiURL, to, marker string) int {
 // TestFase2AlertToThreeChannelsEndToEnd is the 2.9 E2E (README §15.2):
 //
 //	official SDK sends an error -> issue -> default "new issue" rule ->
-//	notification by email (real SMTP into Mailpit), Telegram (Bot API fake)
-//	and WhatsApp (ElectroSoftware sandbox) -> resolve -> the same error
-//	regresses -> a new notification on the three channels.
+//	notification by email (real SMTP into Mailpit), Discord (simulated: the
+//	owner in private and a channel of a server) and WhatsApp (ElectroSoftware
+//	sandbox) -> resolve -> the same error regresses -> a new notification on
+//	each of them.
 //
-// The Telegram chat and the WhatsApp number are linked through the real
-// flows (webhook "/start <token>" and opt-in "VIGIA <code>"), not seeded.
+// The Discord account, the channel and the WhatsApp number are linked through
+// the real flows (signed "/vigia ligar <code>" and opt-in "VIGIA <code>").
 func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	const (
-		tgToken    = "123456:e2e-bot-token"
-		tgSecret   = "e2e-telegram-webhook-secret"
-		tgChatID   = "777000111"
+		dcUser     = "100000000000000111"
+		dcChannel  = "500000000000000111"
 		waInstance = "vigia-e2e"
 		waAPIKey   = "e2e-electrosoftware-key"
 		waHookTok  = "e2e-whatsapp-webhook-token-0123456789"
 		waPhone    = "+244923000111"
 	)
-	tgOut, waOut := &providerOutbox{}, &providerOutbox{}
-	tgAPI := fakeTelegramAPI(t, tgToken, tgOut)
+	waOut := &providerOutbox{}
+	discord := discordtest.New(t)
 	waAPI := fakeWhatsAppSandbox(t, waInstance, waAPIKey, waOut)
 
 	// Webhook routes are mounted before the handlers exist (they need the
 	// database), so they delegate through these.
-	var tgHook, waHook http.Handler
+	var dcHook, waHook http.Handler
 	p := platformtest.Start(t, platformtest.Options{
 		Plan:        platformtest.PlanLimits{EventsPerDay: 10_000, OrgPerMinute: 1000, KeyPerMinute: 600, WhatsAppMonth: 100},
 		WithMailpit: true,
 		MountIntegrations: func(r chi.Router) {
-			r.Post("/integrations/telegram/botapi/webhook", func(w http.ResponseWriter, req *http.Request) { tgHook.ServeHTTP(w, req) })
+			r.Post("/integrations/discord/botapi/interactions", func(w http.ResponseWriter, req *http.Request) { dcHook.ServeHTTP(w, req) })
 			r.Post("/integrations/whatsapp/electrosoftware/webhook/{token}", func(w http.ResponseWriter, req *http.Request) { waHook.ServeHTTP(w, req) })
 		},
 	})
@@ -191,10 +168,7 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("smtp.New: %v", err)
 	}
-	tgSender, err := botapi.New(botapi.Config{BotToken: tgToken, BaseURL: tgAPI.URL})
-	if err != nil {
-		t.Fatalf("botapi.New: %v", err)
-	}
+	dcSender := discordSender(t, discord)
 	waCfg := electrosoftware.Config{
 		AppEnv: "development", BaseURL: waAPI.URL, Instance: waInstance, APIKey: waAPIKey,
 		WebhookToken: waHookTok, AllowLoopbackForTest: true, MinSendInterval: time.Millisecond,
@@ -203,9 +177,9 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("electrosoftware.New: %v", err)
 	}
-	senders := []port.Sender{emailSender, tgSender, waSender}
+	senders := []port.Sender{emailSender, dcSender, waSender}
 
-	tgInbound, err := botapi.NewInbound(tgSecret)
+	dcInbound, err := botapi.NewInbound(discordConfig(discord), nil)
 	if err != nil {
 		t.Fatalf("botapi.NewInbound: %v", err)
 	}
@@ -216,14 +190,14 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	newInbound := func(h port.InboundHandler) http.Handler {
 		ih, iErr := notifications.NewInboundHTTPHandler(notifications.InboundHTTPConfig{
 			Handler: h, Pool: p.Pool, Cipher: p.Encrypter, AddressPepper: p.Pepper,
-			Senders: senders, Limiter: p.Limiter, Clock: clock.System{}, Logger: logger,
+			Senders: senders, Limiter: p.Limiter, Authorizer: p.Orgs, Clock: clock.System{}, Logger: logger,
 		})
 		if iErr != nil {
 			t.Fatalf("NewInboundHTTPHandler: %v", iErr)
 		}
 		return http.HandlerFunc(ih.ServeHTTP)
 	}
-	tgHook, waHook = newInbound(tgInbound), newInbound(waInbound)
+	dcHook, waHook = newInbound(dcInbound), newInbound(waInbound)
 
 	// The dispatcher role on the notifications queue.
 	deliveries := &countingObserver{}
@@ -245,15 +219,52 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	}
 	t.Cleanup(func() { platformtest.StopRiver(dispatcher) })
 
-	// 1. The owner links Telegram: the app issues a one-time token and the
-	// bot receives "/start <token>" from the user's chat.
-	token, _, _, err := notifications.CreateTelegramLinkToken(ctx, p.Pool, p.Tenant, p.Owner, "user_chat", "", "vigia_e2e_bot", clock.System{})
+	session := identity.WithActiveSession(ctx, identity.ActiveSession{ID: uuid.NewString(), UserID: p.Owner.UserID, LastAuthAt: time.Now()})
+
+	// 1. The owner links their account and a channel: the app gives a command
+	// for each, and Discord delivers it signed.
+	dcAPI, err := notifications.NewDiscordHandler(notifications.DiscordHandlerConfig{
+		Pool: p.Pool, Authorizer: p.Orgs, Cipher: p.Encrypter, Sender: dcSender, Limiter: p.Limiter, AddressPepper: p.Pepper, Logger: logger,
+	})
 	if err != nil {
-		t.Fatalf("CreateTelegramLinkToken: %v", err)
+		t.Fatalf("NewDiscordHandler: %v", err)
 	}
-	postWebhook(t, p.Server.URL+"/integrations/telegram/botapi/webhook",
-		map[string]string{"X-Telegram-Bot-Api-Secret-Token": tgSecret},
-		fmt.Sprintf(`{"message":{"text":"/start %s","date":%d,"chat":{"id":%s,"type":"private"}}}`, token, time.Now().Unix(), tgChatID))
+	screen := chi.NewRouter()
+	dcAPI.Mount(screen)
+	for purpose, from := range map[string]discordtest.Interaction{
+		"person":  {User: dcUser},
+		"channel": {User: dcUser, Channel: dcChannel, Permissions: discordtest.ManageServer},
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/organizations/"+p.OrgID.String()+"/notifications/discord/link", strings.NewReader(`{"purpose":"`+purpose+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		screen.ServeHTTP(rec, req.WithContext(session))
+		var link struct{ Command string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &link); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("link %s = %d %s", purpose, rec.Code, rec.Body)
+		}
+		from.Command, from.Code = "ligar", strings.TrimPrefix(link.Command, "/vigia ligar ")
+		signed := discord.Sign(p.Server.URL+"/integrations/discord/botapi/interactions", discord.Body(from), time.Now())
+		signed.RequestURI = ""
+		resp, err := e2eHTTP.Do(signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(answer), "alertas de") {
+			t.Fatalf("/vigia ligar (%s) = %d %s", purpose, resp.StatusCode, answer)
+		}
+	}
+	dcAlerts := func(address, marker string) []sentMessage {
+		var out []sentMessage
+		for _, m := range discord.Messages(address) {
+			if strings.Contains(m.Content, marker) {
+				out = append(out, sentMessage{To: address, Text: m.Content})
+			}
+		}
+		return out
+	}
 
 	// 2. The owner verifies a WhatsApp number: the API returns a code and the
 	// user sends "VIGIA <code>" from that phone.
@@ -264,7 +275,6 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("notifications.NewHandler: %v", err)
 	}
-	session := identity.WithActiveSession(ctx, identity.ActiveSession{ID: uuid.NewString(), UserID: p.Owner.UserID, LastAuthAt: time.Now()})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/opt-in", strings.NewReader(`{"phone":"`+waPhone+`"}`)).WithContext(session)
 	notifAPI.StartWhatsAppOptIn(rec, req, p.OrgID.String(), api.StartWhatsAppOptInParams{})
@@ -279,14 +289,14 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 		fmt.Sprintf(`{"event":"messages.upsert","instance":%q,"data":{"key":{"id":"wamid-1","remoteJid":"%s@s.whatsapp.net","fromMe":false},"message":{"conversation":"VIGIA %s"}}}`,
 			waInstance, strings.TrimPrefix(waPhone, "+"), optIn.Code))
 
-	var activeTG, activeWA int
+	var activeDC, activeWA int
 	if err := p.AdminPool.QueryRow(ctx, `
-		SELECT count(*) FILTER (WHERE channel = 'telegram'), count(*) FILTER (WHERE channel = 'whatsapp')
-		FROM notification_destinations WHERE organization_id = $1 AND status = 'active'`, p.OrgID).Scan(&activeTG, &activeWA); err != nil {
+		SELECT count(*) FILTER (WHERE channel = 'discord'), count(*) FILTER (WHERE channel = 'whatsapp')
+		FROM notification_destinations WHERE organization_id = $1 AND status = 'active'`, p.OrgID).Scan(&activeDC, &activeWA); err != nil {
 		t.Fatalf("count destinations: %v", err)
 	}
-	if activeTG != 1 || activeWA != 1 {
-		t.Fatalf("after linking: active telegram=%d whatsapp=%d, want 1 and 1", activeTG, activeWA)
+	if activeDC != 2 || activeWA != 1 {
+		t.Fatalf("after linking: active discord=%d whatsapp=%d, want 2 and 1", activeDC, activeWA)
 	}
 
 	// 3. The customer's service, using the official SDK, crashes in production.
@@ -318,20 +328,20 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 		deadline := time.Now().Add(60 * time.Second)
 		for {
 			mail := countMailpit(t, p.MailpitAPI, p.Owner.Email, "Pagamentos")
-			tg := len(tgOut.alerts(tgChatID, marker))
+			dm, room := len(dcAlerts("user:"+dcUser, marker)), len(dcAlerts("channel:"+dcChannel, marker))
 			wa := len(waOut.alerts(strings.TrimPrefix(waPhone, "+"), marker))
-			if mail >= want && tg >= want && wa >= want {
+			if mail >= want && dm >= want && room >= want && wa >= want {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("%s: email=%d telegram=%d whatsapp=%d, want %d each\n%s", stage, mail, tg, wa, want, dumpDeliveryState(t, p))
+				t.Fatalf("%s: email=%d discord=%d channel=%d whatsapp=%d, want %d each\n%s", stage, mail, dm, room, wa, want, dumpDeliveryState(t, p))
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
 	}
 	expectAlerts("new issue", 1)
 
-	for _, m := range append(tgOut.alerts(tgChatID, marker), waOut.alerts(strings.TrimPrefix(waPhone, "+"), marker)...) {
+	for _, m := range slices.Concat(dcAlerts("user:"+dcUser, marker), dcAlerts("channel:"+dcChannel, marker), waOut.alerts(strings.TrimPrefix(waPhone, "+"), marker)) {
 		if strings.Contains(m.Text, "nunca-num-alerta-123") {
 			t.Fatalf("a secret from the event reached a notification: %q", m.Text)
 		}
@@ -349,8 +359,9 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 	expectAlerts("regression", 2)
 
 	// Exactly one message per channel and per trigger: no duplicates on retry.
-	if tg, wa := len(tgOut.alerts(tgChatID, marker)), len(waOut.alerts(strings.TrimPrefix(waPhone, "+"), marker)); tg != 2 || wa != 2 {
-		t.Fatalf("telegram=%d whatsapp=%d alert messages, want exactly 2 each", tg, wa)
+	dm, room := len(dcAlerts("user:"+dcUser, marker)), len(dcAlerts("channel:"+dcChannel, marker))
+	if wa := len(waOut.alerts(strings.TrimPrefix(waPhone, "+"), marker)); dm != 2 || room != 2 || wa != 2 {
+		t.Fatalf("discord=%d channel=%d whatsapp=%d alert messages, want exactly 2 each", dm, room, wa)
 	}
 	// The provider sees the message just before the row is marked sent.
 	var sent, other int
@@ -360,18 +371,18 @@ func TestFase2AlertToThreeChannelsEndToEnd(t *testing.T) {
 			FROM notifications WHERE organization_id = $1`, p.OrgID).Scan(&sent, &other); err != nil {
 			t.Fatalf("count notifications: %v", err)
 		}
-		return sent == 6 && other == 0
+		return sent == 8 && other == 0
 	}
 	deadline := time.Now().Add(15 * time.Second)
 	for !countRows() {
 		if time.Now().After(deadline) {
-			t.Fatalf("notifications sent=%d other=%d, want 6 sent (3 channels x 2 triggers)\n%s", sent, other, dumpDeliveryState(t, p))
+			t.Fatalf("notifications sent=%d other=%d, want 8 sent (4 destinations x 2 triggers)\n%s", sent, other, dumpDeliveryState(t, p))
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	for _, ch := range []port.Channel{port.ChannelEmail, port.ChannelTelegram, port.ChannelWhatsApp} {
-		if n := deliveries.get(ch, notifications.OutcomeSent); n != 2 {
-			t.Errorf("delivery metric %s/sent = %d, want 2", ch, n)
+	for ch, want := range map[port.Channel]int{port.ChannelEmail: 2, port.ChannelDiscord: 4, port.ChannelWhatsApp: 2} {
+		if n := deliveries.get(ch, notifications.OutcomeSent); n != want {
+			t.Errorf("delivery metric %s/sent = %d, want %d", ch, n, want)
 		}
 	}
 }
@@ -436,4 +447,18 @@ func postWebhook(t *testing.T, url string, headers map[string]string, body strin
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("POST %s = %d %s", url, resp.StatusCode, b)
 	}
+}
+
+// discordConfig is the configuration of a bot of the simulated Discord.
+func discordConfig(d *discordtest.Server) botapi.Config {
+	return botapi.Config{ApplicationID: discordtest.AppID, BotToken: discordtest.Token, PublicKey: d.PublicKey()}
+}
+
+func discordSender(t *testing.T, d *discordtest.Server) *botapi.Sender {
+	t.Helper()
+	s, err := botapi.NewForTests(discordConfig(d), d.Client(t), d.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

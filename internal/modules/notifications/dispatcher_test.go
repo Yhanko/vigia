@@ -25,23 +25,16 @@ func TestRenderAlertHeaderSanitizationHTMLAndMaxBodyRunes(t *testing.T) {
 		t.Fatalf("expected both TextBody and HTMLBody for email")
 	}
 
-	tgMsg := RenderAlert(port.ChannelTelegram, port.Capabilities{MaxBodyRunes: 120}, AlertContent{
-		ProjectName: "Shop <script>",
-		Environment: "prod & stage",
-		TriggerType: "spike",
-		Level:       "error",
-		Title:       "Error <b>untrusted</b> & \"quoted\" " + strings.Repeat("x", 200),
-		EventCount:  42,
-		IssueURL:    "https://app.vigia.ao/issues/1?a=1&b=2",
+	discord := RenderAlert(port.ChannelDiscord, port.Capabilities{MaxBodyRunes: 120}, AlertContent{
+		ProjectName: "Shop",
+		Title:       strings.Repeat("x", 200),
+		IssueURL:    "https://app.vigia.ao/issues/1",
 	})
-	if strings.Contains(tgMsg.HTMLBody, "<script>") || strings.Contains(tgMsg.HTMLBody, "<b>untrusted</b>") {
-		t.Fatalf("Telegram HTML failed to escape untrusted content: %s", tgMsg.HTMLBody)
+	if strings.Contains(discord.TextBody, "https://") || discord.Metadata["url"] != "https://app.vigia.ao/issues/1" {
+		t.Fatalf("the link must go apart from the text: %q %v", discord.TextBody, discord.Metadata)
 	}
-	if !strings.Contains(tgMsg.HTMLBody, "&lt;script&gt;") || !strings.Contains(tgMsg.HTMLBody, "&amp;") {
-		t.Fatalf("expected escaped entities in Telegram HTML: %s", tgMsg.HTMLBody)
-	}
-	if utf8.RuneCountInString(tgMsg.HTMLBody) > 120 {
-		t.Fatalf("expected HTMLBody truncated to <= 120 runes, got %d", utf8.RuneCountInString(tgMsg.HTMLBody))
+	if utf8.RuneCountInString(discord.TextBody) > 120 {
+		t.Fatalf("expected at most 120 runes, got %d", utf8.RuneCountInString(discord.TextBody))
 	}
 }
 

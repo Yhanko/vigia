@@ -899,7 +899,7 @@ func (s *Service) maybeNotifyThreshold(ctx context.Context, tenantID database.Te
 	if resource == "whatsapp" {
 		label = "mensagens de WhatsApp"
 		if thresholdPct >= 100 {
-			extra = "Até ao fim do mês, os alertas que iriam por WhatsApp seguem por email e Telegram.\n"
+			extra = "Até ao fim do mês, os alertas que iriam por WhatsApp seguem por Discord, a quem o tiver ligado, e por email.\n"
 		}
 	}
 	subject := fmt.Sprintf("[Vigia] %d%% da quota mensal de %s (%s)", thresholdPct, label, monthStart.Format("2006-01"))

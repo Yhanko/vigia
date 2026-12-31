@@ -456,7 +456,7 @@ func (s *Service) evaluateAndDispatchScopeTx(
 	if oErr != nil {
 		return sum, oErr
 	}
-	targets, tErr := deliveryTargetsTx(ctx, qtx, rRow.OrganizationID, recipients, rRow.TargetKind != TargetKindTeam)
+	targets, tErr := deliveryTargetsTx(ctx, qtx, rRow.OrganizationID, rRow.ProjectID, recipients, rRow.TargetKind != TargetKindTeam)
 	if tErr != nil {
 		return sum, tErr
 	}

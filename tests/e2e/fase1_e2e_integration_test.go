@@ -240,9 +240,6 @@ func (s e2eAPIServer) CreateEmailNotificationDestination(w http.ResponseWriter, 
 func (s e2eAPIServer) DeleteNotificationDestination(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.DestinationIDPath, _ api.DeleteNotificationDestinationParams) {
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "notifications not mounted in fase1 e2e")
 }
-func (s e2eAPIServer) CreateTelegramNotificationLink(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath, _ api.CreateTelegramNotificationLinkParams) {
-	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "notifications not mounted in fase1 e2e")
-}
 func (s e2eAPIServer) GetWhatsAppOptInStatus(w http.ResponseWriter, r *http.Request, _ api.OrgIDPath) {
 	httpserver.WriteError(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "notifications not mounted in fase1 e2e")
 }

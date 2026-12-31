@@ -17,7 +17,7 @@ type Querier interface {
 	AssignIssue(ctx context.Context, arg AssignIssueParams) (Issue, error)
 	CancelOrganizationDeletion(ctx context.Context, arg CancelOrganizationDeletionParams) (Organization, error)
 	ClaimDueMonitors(ctx context.Context, maxMonitors int32) ([]ClaimDueMonitorsRow, error)
-	ConsumeTelegramLinkToken(ctx context.Context, arg ConsumeTelegramLinkTokenParams) (ConsumeTelegramLinkTokenRow, error)
+	ConsumeLinkToken(ctx context.Context, arg ConsumeLinkTokenParams) (int64, error)
 	ConsumeUserToken(ctx context.Context, arg ConsumeUserTokenParams) (ConsumeUserTokenRow, error)
 	ConsumeWhatsAppOptInChallenge(ctx context.Context, arg ConsumeWhatsAppOptInChallengeParams) (ConsumeWhatsAppOptInChallengeRow, error)
 	CountActiveOwners(ctx context.Context, organizationID pgtype.UUID) (int64, error)
@@ -49,13 +49,14 @@ type Querier interface {
 	CreateDashboard(ctx context.Context, arg CreateDashboardParams) (Dashboard, error)
 	CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) (Environment, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (CreateInvitationRow, error)
+	CreateLinkToken(ctx context.Context, arg CreateLinkTokenParams) error
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
 	// Uptime monitors (README §7.3). Except for ClaimDueMonitors and
 	// DropOldMonitorChunks, everything runs inside database.WithTenantTx.
 	CreateMonitor(ctx context.Context, arg CreateMonitorParams) (Monitor, error)
 	CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (CreateNotificationDestinationRow, error)
 	// Tenant-scoped notification policies, encrypted destinations, user subscriptions,
-	// delivery history, Telegram link tokens, and WhatsApp opt-in challenges
+	// delivery history, single-use link codes, and WhatsApp opt-in challenges
 	// (TASKS 2.6 & 2.7, ADR-004 §3.3, ADR-018, ADR-019, ADR-020, CTO #65, #66).
 	// Every tenant-scoped query MUST execute inside database.WithTenantTx.
 	CreateNotificationPolicy(ctx context.Context, arg CreateNotificationPolicyParams) (NotificationPolicy, error)
@@ -71,7 +72,6 @@ type Querier interface {
 	CreateSSOUser(ctx context.Context, arg CreateSSOUserParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
 	CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, error)
-	CreateTelegramLinkToken(ctx context.Context, arg CreateTelegramLinkTokenParams) (CreateTelegramLinkTokenRow, error)
 	// Identity core queries: users and sessions (ADR-005, TASKS 1.2 D3).
 	// Both tables are global (no organization_id).
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -88,12 +88,18 @@ type Querier interface {
 	DeleteNotificationDestination(ctx context.Context, arg DeleteNotificationDestinationParams) (pgtype.UUID, error)
 	DeleteNotificationPolicy(ctx context.Context, arg DeleteNotificationPolicyParams) (pgtype.UUID, error)
 	DeleteOldUsageAggregates(ctx context.Context, arg DeleteOldUsageAggregatesParams) (int64, error)
+	// A person who leaves the organization stops receiving its alerts.
+	DeletePersonalDestinations(ctx context.Context, arg DeletePersonalDestinationsParams) error
 	DeleteSSOConnection(ctx context.Context, organizationID pgtype.UUID) (int64, error)
 	DeleteSSODomain(ctx context.Context, arg DeleteSSODomainParams) (int64, error)
 	DeleteSSOIdentities(ctx context.Context, arg DeleteSSOIdentitiesParams) (int64, error)
 	DeleteTeam(ctx context.Context, arg DeleteTeamParams) (int64, error)
 	DeleteUserNotificationDestination(ctx context.Context, arg DeleteUserNotificationDestinationParams) (pgtype.UUID, error)
 	DeleteUserTokens(ctx context.Context, userID pgtype.UUID) error
+	// What the person behind an address may read about it.
+	DescribeLinkedDestination(ctx context.Context, arg DescribeLinkedDestinationParams) (DescribeLinkedDestinationRow, error)
+	// Tells whether this call is the one that disabled it.
+	DisableActiveDestination(ctx context.Context, arg DisableActiveDestinationParams) (int64, error)
 	DisableNotificationDestination(ctx context.Context, arg DisableNotificationDestinationParams) (DisableNotificationDestinationRow, error)
 	DisableSubscriptionsForDestination(ctx context.Context, arg DisableSubscriptionsForDestinationParams) error
 	DropOldIssueEventChunks(ctx context.Context, olderThan pgtype.Timestamptz) (int32, error)
@@ -108,8 +114,10 @@ type Querier interface {
 	EraseSubjectTelemetryEvents(ctx context.Context, arg EraseSubjectTelemetryEventsParams) (int64, error)
 	ExpireDataRequests(ctx context.Context) (int64, error)
 	FinishDataRequest(ctx context.Context, arg FinishDataRequestParams) (int64, error)
+	ForgetRefusal(ctx context.Context, arg ForgetRefusalParams) error
 	GetActiveAPICredentialByID(ctx context.Context, arg GetActiveAPICredentialByIDParams) (GetActiveAPICredentialByIDRow, error)
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
+	GetActiveVerifiedMember(ctx context.Context, arg GetActiveVerifiedMemberParams) (GetActiveVerifiedMemberRow, error)
 	GetAlertRuleByID(ctx context.Context, arg GetAlertRuleByIDParams) (AlertRule, error)
 	GetAlertRuleStateForUpdate(ctx context.Context, arg GetAlertRuleStateForUpdateParams) (AlertRuleState, error)
 	GetArtifactBundleByChecksum(ctx context.Context, arg GetArtifactBundleByChecksumParams) (ArtifactBundle, error)
@@ -117,6 +125,7 @@ type Querier interface {
 	GetDashboard(ctx context.Context, arg GetDashboardParams) (Dashboard, error)
 	GetDataRequest(ctx context.Context, arg GetDataRequestParams) (DataRequest, error)
 	GetEnvironmentByID(ctx context.Context, arg GetEnvironmentByIDParams) (Environment, error)
+	GetInvitedDestinationForUpdate(ctx context.Context, arg GetInvitedDestinationForUpdateParams) (GetInvitedDestinationForUpdateRow, error)
 	GetIssueByID(ctx context.Context, arg GetIssueByIDParams) (Issue, error)
 	GetIssueProject(ctx context.Context, arg GetIssueProjectParams) (pgtype.UUID, error)
 	GetIssueStatusForUpdate(ctx context.Context, arg GetIssueStatusForUpdateParams) (string, error)
@@ -157,6 +166,7 @@ type Querier interface {
 	GetUserSecurityStatus(ctx context.Context, id pgtype.UUID) (GetUserSecurityStatusRow, error)
 	GetVerifiedActiveUserByID(ctx context.Context, id pgtype.UUID) (GetVerifiedActiveUserByIDRow, error)
 	GetWhatsAppOptInChallengeByID(ctx context.Context, arg GetWhatsAppOptInChallengeByIDParams) (WhatsappOptinChallenge, error)
+	HasRefused(ctx context.Context, arg HasRefusedParams) (bool, error)
 	IncrementSessionMFAFailedAttempts(ctx context.Context, arg IncrementSessionMFAFailedAttemptsParams) (IncrementSessionMFAFailedAttemptsRow, error)
 	IncrementWhatsAppOptInAttempts(ctx context.Context, arg IncrementWhatsAppOptInAttemptsParams) (int32, error)
 	InsertAlertDispatch(ctx context.Context, arg InsertAlertDispatchParams) (AlertDispatch, error)
@@ -179,15 +189,16 @@ type Querier interface {
 	InsertTenantAuditLog(ctx context.Context, arg InsertTenantAuditLogParams) error
 	InvalidateUserTokensByKind(ctx context.Context, arg InvalidateUserTokensByKindParams) error
 	IsVerifiedSSODomain(ctx context.Context, arg IsVerifiedSSODomainParams) (bool, error)
-	// Destinations an alert recipient registered (Telegram chat, verified
+	// Destinations an alert recipient registered (Discord account, verified
 	// WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
 	// 'pending_verification' never receives alerts (ADR-018 §3.4).
 	ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error)
 	ListActiveProjectDSNs(ctx context.Context, arg ListActiveProjectDSNsParams) ([]ListActiveProjectDSNsRow, error)
-	// Integrations of the organization (webhook, Slack, Teams): one message per
-	// alert, no matter who created them or whether that person still belongs to
-	// the organization (CTO #102).
-	ListActiveSharedDestinations(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveSharedDestinationsRow, error)
+	// Destinations of the organization (webhook, Slack, Teams, Discord): one message
+	// per alert, no matter who created them or whether that person still belongs to
+	// the organization (CTO #102). With a project, also those of that project,
+	// except a place that already hears about the whole organization (ADR-045).
+	ListActiveSharedDestinations(ctx context.Context, arg ListActiveSharedDestinationsParams) ([]ListActiveSharedDestinationsRow, error)
 	ListActiveSpikeAlertRules(ctx context.Context) ([]ListActiveSpikeAlertRulesRow, error)
 	// Who is told about incidents: owners and admins.
 	ListActiveVerifiedOrgManagers(ctx context.Context, organizationID pgtype.UUID) ([]ListActiveVerifiedOrgManagersRow, error)
@@ -224,15 +235,18 @@ type Querier interface {
 	ListTenantAuditLogsFirstPage(ctx context.Context, arg ListTenantAuditLogsFirstPageParams) ([]AuditLog, error)
 	ListTraceErrors(ctx context.Context, arg ListTraceErrorsParams) ([]ListTraceErrorsRow, error)
 	// What a user may handle: their own destinations and, for a manager, the
-	// integrations of the organization.
+	// integrations of the organization and the people somebody added.
 	ListUserNotificationDestinations(ctx context.Context, arg ListUserNotificationDestinationsParams) ([]ListUserNotificationDestinationsRow, error)
 	ListUserNotificationSubscriptions(ctx context.Context, arg ListUserNotificationSubscriptionsParams) ([]NotificationSubscription, error)
+	// The destination of an address in this organization, for one project or for
+	// all of it. There may be two hashes while the pepper is being replaced.
+	LockLinkedDestination(ctx context.Context, arg LockLinkedDestinationParams) ([]LockLinkedDestinationRow, error)
 	// Serialises "count, then insert" for one limit of one organization until the
 	// transaction ends, so concurrent requests cannot pass the same count.
 	LockOrganizationQuota(ctx context.Context, arg LockOrganizationQuotaParams) error
 	LookupDSNKey(ctx context.Context, publicKey string) (LookupDSNKeyRow, error)
 	LookupDestinationsByAddressHMAC(ctx context.Context, arg LookupDestinationsByAddressHMACParams) ([]LookupDestinationsByAddressHMACRow, error)
-	LookupTelegramLinkToken(ctx context.Context, tokenHash []byte) (LookupTelegramLinkTokenRow, error)
+	LookupLinkToken(ctx context.Context, arg LookupLinkTokenParams) (LookupLinkTokenRow, error)
 	LookupWhatsAppOptInByPhoneHMAC(ctx context.Context, phoneHmac []byte) ([]LookupWhatsAppOptInByPhoneHMACRow, error)
 	MarkNotificationAttemptFailed(ctx context.Context, arg MarkNotificationAttemptFailedParams) (MarkNotificationAttemptFailedRow, error)
 	MarkNotificationSent(ctx context.Context, arg MarkNotificationSentParams) (MarkNotificationSentRow, error)
@@ -258,6 +272,10 @@ type Querier interface {
 	RevokeInvitation(ctx context.Context, arg RevokeInvitationParams) (int64, error)
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	// Only while it waits: the person may have answered already.
+	SaveInvitationFailure(ctx context.Context, arg SaveInvitationFailureParams) error
+	SaveLinkedDestination(ctx context.Context, arg SaveLinkedDestinationParams) error
+	SaveRefusal(ctx context.Context, arg SaveRefusalParams) error
 	ScheduleOrganizationDeletion(ctx context.Context, arg ScheduleOrganizationDeletionParams) (Organization, error)
 	SearchLogs(ctx context.Context, arg SearchLogsParams) ([]SearchLogsRow, error)
 	// Calls between two services: a span whose parent, in the same trace, belongs
@@ -266,6 +284,7 @@ type Querier interface {
 	ServiceMapEdges(ctx context.Context, arg ServiceMapEdgesParams) ([]ServiceMapEdgesRow, error)
 	ServiceMapNodes(ctx context.Context, arg ServiceMapNodesParams) ([]ServiceMapNodesRow, error)
 	SetAPICredentialOverlapExpiry(ctx context.Context, arg SetAPICredentialOverlapExpiryParams) error
+	SetInvitationState(ctx context.Context, arg SetInvitationStateParams) error
 	SetMonitorState(ctx context.Context, arg SetMonitorStateParams) error
 	SetSSOConnectionStatus(ctx context.Context, arg SetSSOConnectionStatusParams) (SsoConnection, error)
 	SetUserPendingMFASecret(ctx context.Context, arg SetUserPendingMFASecretParams) error

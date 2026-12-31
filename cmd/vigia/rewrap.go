@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -222,12 +221,11 @@ func (r *rewrapper) addresses(ctx context.Context) error {
 			}
 			var address struct {
 				Address string `json:"address"`
-				ChatID  string `json:"chat_id"`
 			}
 			if err := json.Unmarshal(plain, &address); err != nil {
 				return fmt.Errorf("destination %s: invalid configuration", d.ID)
 			}
-			sum := notifications.ComputeAddressHMAC(r.pepper, port.Channel(d.Channel), cmp.Or(address.Address, address.ChatID))
+			sum := notifications.ComputeAddressHMAC(r.pepper, port.Channel(d.Channel), address.Address)
 			if sum == nil || bytes.Equal(sum, d.HMAC) {
 				continue
 			}

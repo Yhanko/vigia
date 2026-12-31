@@ -475,7 +475,9 @@ func (d *Dispatcher) recordFailureAndDecide(
 	if isFinal {
 		status = "failed"
 	}
-	if class == port.ErrClassRetryable || class == port.ErrClassUnavailable {
+	// A provider that says when to come back is working: one busy destination
+	// must not stop the others that share the circuit.
+	if class == port.ErrClassRetryable && retryAfter == 0 || class == port.ErrClassUnavailable {
 		d.breaker.RecordFailure(breakerKey(channel, destUUID))
 	}
 	if isFinal {
@@ -484,6 +486,7 @@ func (d *Dispatcher) recordFailureAndDecide(
 		d.observe(channel, OutcomeRetry, 0)
 	}
 
+	var warn []string // who is told that the destination stopped
 	_ = database.WithTenantTx(ctx, d.pool, tid, func(tx pgx.Tx) error {
 		qtx := d.q.WithTx(tx)
 		_, _ = qtx.MarkNotificationAttemptFailed(ctx, sqlcgen.MarkNotificationAttemptFailedParams{
@@ -500,12 +503,15 @@ func (d *Dispatcher) recordFailureAndDecide(
 				_, _ = tx.Exec(ctx, `DELETE FROM notification_destinations WHERE organization_id = $1 AND id = $2 AND channel = 'webpush'`, orgUUID, destUUID)
 			} else {
 				reason := code
-				_, _ = qtx.DisableNotificationDestination(ctx, sqlcgen.DisableNotificationDestinationParams{
+				changed, _ := qtx.DisableActiveDestination(ctx, sqlcgen.DisableActiveDestinationParams{
 					OrganizationID: orgUUID,
 					ID:             destUUID,
 					DisabledReason: &reason,
 					UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
 				})
+				if changed > 0 && channel == port.ChannelDiscord {
+					warn = d.responsibleTx(ctx, qtx, orgUUID, ownerEmail)
+				}
 			}
 		}
 		return nil
@@ -517,29 +523,9 @@ func (d *Dispatcher) recordFailureAndDecide(
 		d.sendEmailFallback(ctx, args, ownerEmail, "[Fallback WhatsApp indisponível] ")
 	}
 
-	// TASKS 2.7: if Telegram bot was blocked/removed (403 -> invalid_destination), notify owner by email.
-	if class == port.ErrClassInvalidDestination && channel == port.ChannelTelegram && ownerEmail != "" {
-		if emailSender, ok := d.senders[port.ChannelEmail]; ok {
-			warnCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
-			warnMsg := RenderAlert(port.ChannelEmail, emailSender.Capabilities(), AlertContent{
-				TemplateID:      "telegram_disabled",
-				TemplateVersion: TemplateVersionV1,
-				ProjectName:     "Vigia",
-				Environment:     "system",
-				TriggerType:     "telegram_disabled",
-				Level:           "warning",
-				Title:           "O destino Telegram foi desactivado porque o bot foi bloqueado ou removido.",
-				EventCount:      1,
-				TriggeredAt:     now,
-			})
-			_, _ = emailSender.Send(warnCtx, port.Destination{
-				Channel: port.ChannelEmail,
-				Address: ownerEmail,
-				Label:   maskEmail(ownerEmail),
-			}, warnMsg)
-			cancel()
-		}
-	}
+	// The bot was removed or blocked: somebody has to know that alerts stopped
+	// arriving there (ADR-045 §3.3).
+	d.warnDisabled(ctx, warn, now)
 
 	if class == port.ErrClassPermanent || class == port.ErrClassInvalidDestination || class == port.ErrClassUnavailable {
 		return river.JobCancel(sendErr)
@@ -549,6 +535,48 @@ func (d *Dispatcher) recordFailureAndDecide(
 		return river.JobSnooze(RetryDelay(attempt, retryAfter))
 	}
 	return sendErr
+}
+
+// responsibleTx is who answers for a destination: its owner or, when that person
+// left, the managers of the organization.
+func (d *Dispatcher) responsibleTx(ctx context.Context, qtx *sqlcgen.Queries, org pgtype.UUID, ownerEmail string) []string {
+	if ownerEmail != "" {
+		return []string{ownerEmail}
+	}
+	managers, err := qtx.ListActiveVerifiedOrgManagers(ctx, org)
+	if err != nil {
+		d.logger.WarnContext(ctx, "nobody to tell about a disabled destination", "error", err)
+	}
+	var out []string
+	for _, m := range managers[:min(len(managers), 5)] {
+		out = append(out, m.Email)
+	}
+	return out
+}
+
+func (d *Dispatcher) warnDisabled(ctx context.Context, emails []string, now time.Time) {
+	sender, ok := d.senders[port.ChannelEmail]
+	if !ok {
+		return
+	}
+	msg := RenderAlert(port.ChannelEmail, sender.Capabilities(), AlertContent{
+		TemplateID:      "discord_disabled",
+		TemplateVersion: TemplateVersionV1,
+		ProjectName:     "Vigia",
+		Environment:     "system",
+		TriggerType:     "discord_disabled",
+		Level:           "warning",
+		Title:           "Um destino Discord foi desligado: o bot foi removido ou não pode enviar mensagens. Volta a ligá-lo em Notificações.",
+		EventCount:      1,
+		TriggeredAt:     now,
+	})
+	for _, email := range emails {
+		sendCtx, cancel := context.WithTimeout(ctx, d.sendTimeout)
+		if _, err := sender.Send(sendCtx, port.Destination{Channel: port.ChannelEmail, Address: email, Label: maskEmail(email)}, msg); err != nil {
+			d.logger.WarnContext(ctx, "disabled destination warning failed", "error", err)
+		}
+		cancel()
+	}
 }
 
 // sendEmailFallback sends the alert to the owner's email when the WhatsApp
