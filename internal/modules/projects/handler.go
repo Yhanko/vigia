@@ -99,6 +99,31 @@ func (h *Handler) UpdateOrganizationProject(w http.ResponseWriter, r *http.Reque
 	httpserver.WriteJSON(w, http.StatusOK, toProjectResponse(p))
 }
 
+func (h *Handler) UpdateProjectPrivacy(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, _ api.UpdateProjectPrivacyParams) {
+	actor, tid, ok := h.actorAndTenant(w, r, orgId)
+	if !ok {
+		return
+	}
+	var req api.ProjectPrivacy
+	if !httpserver.DecodeJSON(w, r, &req) {
+		return
+	}
+	p, err := h.svc.UpdatePrivacy(r.Context(), tid, actor, projectId, Privacy{
+		AllowRequestBody: req.AllowRequestBody,
+		AllowUserIP:      req.AllowUserIp,
+		InboundFilters: InboundFilters{
+			BrowserExtensions: req.InboundFilters.BrowserExtensions,
+			Localhost:         req.InboundFilters.Localhost,
+			Crawlers:          req.InboundFilters.Crawlers,
+		},
+	})
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toProjectResponse(p))
+}
+
 func (h *Handler) DeleteOrganizationProject(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, _ api.DeleteOrganizationProjectParams) {
 	actor, tid, ok := h.actorAndTenant(w, r, orgId)
 	if !ok {
@@ -222,6 +247,15 @@ func toProjectResponse(p Project) api.ProjectResponse {
 		UpdatedAt:      p.UpdatedAt,
 
 		TraceSamplePercent: p.TraceSamplePercent,
+		Privacy: api.ProjectPrivacy{
+			AllowRequestBody: p.Privacy.AllowRequestBody,
+			AllowUserIp:      p.Privacy.AllowUserIP,
+			InboundFilters: api.ProjectInboundFilters{
+				BrowserExtensions: p.Privacy.InboundFilters.BrowserExtensions,
+				Localhost:         p.Privacy.InboundFilters.Localhost,
+				Crawlers:          p.Privacy.InboundFilters.Crawlers,
+			},
+		},
 	}
 }
 

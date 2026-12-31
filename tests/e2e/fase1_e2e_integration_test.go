@@ -147,6 +147,9 @@ func (s e2eAPIServer) CreateOrganizationProject(w http.ResponseWriter, r *http.R
 func (s e2eAPIServer) GetOrganizationProject(w http.ResponseWriter, r *http.Request, id api.OrgIDPath, pid api.ProjectIDPath) {
 	s.proj.GetOrganizationProject(w, r, id, pid)
 }
+func (s e2eAPIServer) UpdateProjectPrivacy(w http.ResponseWriter, r *http.Request, id api.OrgIDPath, pid api.ProjectIDPath, p api.UpdateProjectPrivacyParams) {
+	s.proj.UpdateProjectPrivacy(w, r, id, pid, p)
+}
 func (s e2eAPIServer) UpdateOrganizationProject(w http.ResponseWriter, r *http.Request, id api.OrgIDPath, pid api.ProjectIDPath, p api.UpdateOrganizationProjectParams) {
 	s.proj.UpdateOrganizationProject(w, r, id, pid, p)
 }

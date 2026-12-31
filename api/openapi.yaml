@@ -2898,6 +2898,45 @@ paths:
         default:
           $ref: "#/components/responses/DefaultError"
 
+  /organizations/{orgId}/projects/{projectId}/privacy:
+    put:
+      operationId: updateProjectPrivacy
+      summary: Replace what a project keeps from its events, and which events it discards
+      description: >
+        Owners and administrators only. Applies to the events that arrive from
+        now on; the ones already stored do not change.
+      security:
+        - sessionCookie: []
+      tags:
+        - projects
+      parameters:
+        - $ref: "#/components/parameters/OrgIDPath"
+        - $ref: "#/components/parameters/ProjectIDPath"
+        - $ref: "#/components/parameters/CSRFTokenHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectPrivacy"
+      responses:
+        "200":
+          description: Privacy settings replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/DefaultError"
+
   /organizations/{orgId}/projects/{projectId}:
     get:
       operationId: getOrganizationProject
@@ -6651,6 +6690,39 @@ components:
           maximum: 100
           description: Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent.
 
+    ProjectPrivacy:
+      type: object
+      additionalProperties: false
+      required:
+        - allowRequestBody
+        - allowUserIp
+        - inboundFilters
+      properties:
+        allowRequestBody:
+          type: boolean
+          description: Keep the body of the HTTP request of an event. Recognised secrets are always removed.
+        allowUserIp:
+          type: boolean
+          description: Keep the whole IP address of the user. Otherwise only its network prefix is kept.
+        inboundFilters:
+          $ref: "#/components/schemas/ProjectInboundFilters"
+
+    ProjectInboundFilters:
+      type: object
+      additionalProperties: false
+      description: Events discarded when they arrive. They do not count toward the quota.
+      required:
+        - browserExtensions
+        - localhost
+        - crawlers
+      properties:
+        browserExtensions:
+          type: boolean
+        localhost:
+          type: boolean
+        crawlers:
+          type: boolean
+
     ProjectResponse:
       type: object
       required:
@@ -6664,9 +6736,12 @@ components:
         - createdAt
         - updatedAt
         - traceSamplePercent
+        - privacy
       properties:
         traceSamplePercent:
           type: integer
+        privacy:
+          $ref: "#/components/schemas/ProjectPrivacy"
         id:
           type: string
         organizationId:

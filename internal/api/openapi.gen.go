@@ -1923,24 +1923,44 @@ type PasswordResetRequest struct {
 	Token    string `json:"token"`
 }
 
+// ProjectInboundFilters Events discarded when they arrive. They do not count toward the quota.
+type ProjectInboundFilters struct {
+	BrowserExtensions bool `json:"browserExtensions"`
+	Crawlers          bool `json:"crawlers"`
+	Localhost         bool `json:"localhost"`
+}
+
 // ProjectListResponse defines model for ProjectListResponse.
 type ProjectListResponse struct {
 	Items []ProjectResponse `json:"items"`
 }
 
+// ProjectPrivacy defines model for ProjectPrivacy.
+type ProjectPrivacy struct {
+	// AllowRequestBody Keep the body of the HTTP request of an event. Recognised secrets are always removed.
+	AllowRequestBody bool `json:"allowRequestBody"`
+
+	// AllowUserIp Keep the whole IP address of the user. Otherwise only its network prefix is kept.
+	AllowUserIp bool `json:"allowUserIp"`
+
+	// InboundFilters Events discarded when they arrive. They do not count toward the quota.
+	InboundFilters ProjectInboundFilters `json:"inboundFilters"`
+}
+
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
-	CreatedAt          time.Time  `json:"createdAt"`
-	DeletedAt          *time.Time `json:"deletedAt,omitempty"`
-	Id                 string     `json:"id"`
-	Name               string     `json:"name"`
-	OrganizationId     string     `json:"organizationId"`
-	Platform           string     `json:"platform"`
-	PublicId           int64      `json:"publicId"`
-	Slug               string     `json:"slug"`
-	Status             string     `json:"status"`
-	TraceSamplePercent int        `json:"traceSamplePercent"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
+	CreatedAt          time.Time      `json:"createdAt"`
+	DeletedAt          *time.Time     `json:"deletedAt,omitempty"`
+	Id                 string         `json:"id"`
+	Name               string         `json:"name"`
+	OrganizationId     string         `json:"organizationId"`
+	Platform           string         `json:"platform"`
+	Privacy            ProjectPrivacy `json:"privacy"`
+	PublicId           int64          `json:"publicId"`
+	Slug               string         `json:"slug"`
+	Status             string         `json:"status"`
+	TraceSamplePercent int            `json:"traceSamplePercent"`
+	UpdatedAt          time.Time      `json:"updatedAt"`
 }
 
 // ReauthRequest defines model for ReauthRequest.
@@ -2784,6 +2804,12 @@ type CreateProjectMonitorParams struct {
 	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
 }
 
+// UpdateProjectPrivacyParams defines parameters for UpdateProjectPrivacy.
+type UpdateProjectPrivacyParams struct {
+	// XCSRFToken Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005).
+	XCSRFToken CSRFTokenHeader `json:"X-CSRF-Token"`
+}
+
 // ListProjectReleasesParams defines parameters for ListProjectReleases.
 type ListProjectReleasesParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -2934,6 +2960,9 @@ type CreateProjectEnvironmentJSONRequestBody = CreateEnvironmentRequest
 
 // CreateProjectMonitorJSONRequestBody defines body for CreateProjectMonitor for application/json ContentType.
 type CreateProjectMonitorJSONRequestBody = CreateMonitorRequest
+
+// UpdateProjectPrivacyJSONRequestBody defines body for UpdateProjectPrivacy for application/json ContentType.
+type UpdateProjectPrivacyJSONRequestBody = ProjectPrivacy
 
 // CreateOrganizationTeamJSONRequestBody defines body for CreateOrganizationTeam for application/json ContentType.
 type CreateOrganizationTeamJSONRequestBody = CreateTeamRequest
@@ -3189,6 +3218,9 @@ type ServerInterface interface {
 	// CreateProjectMonitor Create an uptime monitor
 	// (POST /organizations/{orgId}/projects/{projectId}/monitors)
 	CreateProjectMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectMonitorParams)
+	// UpdateProjectPrivacy Replace what a project keeps from its events, and which events it discards
+	// (PUT /organizations/{orgId}/projects/{projectId}/privacy)
+	UpdateProjectPrivacy(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params UpdateProjectPrivacyParams)
 	// ListProjectReleases List the releases seen in a project's error events, most recent first
 	// (GET /organizations/{orgId}/projects/{projectId}/releases)
 	ListProjectReleases(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params ListProjectReleasesParams)
@@ -3716,6 +3748,12 @@ func (_ Unimplemented) ListProjectMonitors(w http.ResponseWriter, r *http.Reques
 // CreateProjectMonitor Create an uptime monitor
 // (POST /organizations/{orgId}/projects/{projectId}/monitors)
 func (_ Unimplemented) CreateProjectMonitor(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params CreateProjectMonitorParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateProjectPrivacy Replace what a project keeps from its events, and which events it discards
+// (PUT /organizations/{orgId}/projects/{projectId}/privacy)
+func (_ Unimplemented) UpdateProjectPrivacy(w http.ResponseWriter, r *http.Request, orgId OrgIDPath, projectId ProjectIDPath, params UpdateProjectPrivacyParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8242,6 +8280,69 @@ func (siw *ServerInterfaceWrapper) CreateProjectMonitor(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateProjectPrivacy operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProjectPrivacy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", chi.URLParam(r, "orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orgId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectIDPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateProjectPrivacyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProjectPrivacy(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectReleases operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectReleases(w http.ResponseWriter, r *http.Request) {
 
@@ -9133,6 +9234,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{orgId}/projects", wrapper.CreateOrganizationProject)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/organizations/{orgId}/projects/{projectId}/privacy", wrapper.UpdateProjectPrivacy)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/organizations/{orgId}/projects/{projectId}", wrapper.DeleteOrganizationProject)

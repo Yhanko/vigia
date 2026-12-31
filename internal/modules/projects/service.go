@@ -59,9 +59,25 @@ type Project struct {
 	Status         string
 	// TraceSamplePercent is the share of traces the server keeps (ADR-006 §3.6).
 	TraceSamplePercent int
+	Privacy            Privacy
 	DeletedAt          *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+}
+
+// Privacy is what a project keeps from the events of its SDKs (ADR-017 §3.7).
+type Privacy struct {
+	AllowRequestBody bool
+	AllowUserIP      bool
+	InboundFilters   InboundFilters
+}
+
+// InboundFilters are the events a project discards when they arrive. The names
+// are those of the column, which the ingestion reads.
+type InboundFilters struct {
+	BrowserExtensions bool `json:"browser_extensions"`
+	Localhost         bool `json:"localhost"`
+	Crawlers          bool `json:"crawlers"`
 }
 
 // Environment represents a deployment environment belonging to a project.
@@ -370,6 +386,100 @@ func (s *Service) UpdateProject(ctx context.Context, tenantID database.TenantID,
 		return Project{}, err
 	}
 	return mapProject(row), nil
+}
+
+// UpdatePrivacy replaces the privacy settings of a project. They reach the
+// ingestion at once: the DSN keys of the project leave the cache (CTO #44).
+func (s *Service) UpdatePrivacy(ctx context.Context, tenantID database.TenantID, actor organizations.Actor, projectID string, next Privacy) (Project, error) {
+	orgUUID, err := parseUUID(tenantID.String())
+	if err != nil {
+		return Project{}, ErrInvalidInput
+	}
+	projUUID, err := parseUUID(projectID)
+	if err != nil {
+		return Project{}, ErrInvalidInput
+	}
+	userUUID, err := parseUUID(actor.UserID)
+	if err != nil {
+		return Project{}, ErrInvalidInput
+	}
+	filters, err := json.Marshal(next.InboundFilters)
+	if err != nil {
+		return Project{}, fmt.Errorf("projects: encode filters: %w", err)
+	}
+
+	var (
+		row  sqlcgen.Project
+		dsns []sqlcgen.ListActiveProjectDSNsRow
+	)
+	err = database.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		qtx := s.q.WithTx(tx)
+		if err := s.requirePermission(ctx, qtx, orgUUID, userUUID, actor.MFAEnabled, organizations.PermProjectPrivacy); err != nil {
+			return err
+		}
+		before, err := qtx.GetProjectByID(ctx, sqlcgen.GetProjectByIDParams{OrganizationID: orgUUID, ID: projUUID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrProjectNotFound
+		}
+		if err != nil {
+			return err
+		}
+		row, err = qtx.UpdateProjectPrivacy(ctx, sqlcgen.UpdateProjectPrivacyParams{
+			OrganizationID:   orgUUID,
+			ID:               projUUID,
+			AllowRequestBody: next.AllowRequestBody,
+			AllowUserIp:      next.AllowUserIP,
+			InboundFilters:   filters,
+			UpdatedAt:        pgtype.Timestamptz{Time: s.clk.Now().UTC(), Valid: true},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrProjectNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if dsns, err = qtx.ListActiveProjectDSNs(ctx, sqlcgen.ListActiveProjectDSNsParams{OrganizationID: orgUUID, ProjectID: projUUID}); err != nil {
+			return err
+		}
+		changes, err := json.Marshal(map[string]any{
+			"before": privacyAudit(mapProject(before).Privacy),
+			"after":  privacyAudit(next),
+		})
+		if err != nil {
+			return err
+		}
+		return qtx.InsertTenantAuditLog(ctx, sqlcgen.InsertTenantAuditLogParams{
+			ID:             newPgUUID(),
+			OrganizationID: orgUUID,
+			ActorType:      "user",
+			ActorID:        userUUID,
+			Action:         "project.privacy_updated",
+			ResourceType:   "project",
+			ResourceID:     &projectID,
+			Result:         "success",
+			IpPrefix:       actor.IPPrefix,
+			UserAgent:      actor.UserAgent,
+			RequestID:      nonEmptyRequestID(actor.RequestID),
+			Changes:        changes,
+		})
+	})
+	if err != nil {
+		return Project{}, err
+	}
+	if s.invalidator != nil {
+		for _, d := range dsns {
+			s.invalidator.InvalidateCache(ctx, "dsn", d.Prefix, d.PublicKey)
+		}
+	}
+	return mapProject(row), nil
+}
+
+func privacyAudit(p Privacy) map[string]any {
+	return map[string]any{
+		"allow_request_body": p.AllowRequestBody,
+		"allow_user_ip":      p.AllowUserIP,
+		"inbound_filters":    p.InboundFilters,
+	}
 }
 
 // DeleteProject soft-deletes a project after checking recent authentication,
@@ -689,7 +799,9 @@ func mapProject(r sqlcgen.Project) Project {
 		UpdatedAt:      r.UpdatedAt.Time.UTC(),
 
 		TraceSamplePercent: int(r.TraceSamplePercent),
+		Privacy:            Privacy{AllowRequestBody: r.AllowRequestBody, AllowUserIP: r.AllowUserIp},
 	}
+	_ = json.Unmarshal(r.InboundFilters, &p.Privacy.InboundFilters)
 	if r.DeletedAt.Valid {
 		t := r.DeletedAt.Time.UTC()
 		p.DeletedAt = &t

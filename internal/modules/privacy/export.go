@@ -32,7 +32,8 @@ var exportSections = []exportSection{
 	{"invitation", "invitations", `SELECT id, email, role, expires_at, accepted_at, revoked_at, created_at FROM invitations WHERE organization_id = $1 ORDER BY created_at`},
 	{"team", "teams", `SELECT id, name, slug, created_at FROM teams WHERE organization_id = $1 ORDER BY created_at`},
 	{"team_member", "team_members", `SELECT team_id, user_id, created_at FROM team_members WHERE organization_id = $1 ORDER BY team_id, user_id`},
-	{"project", "projects", `SELECT id, public_id, name, slug, platform, status, deleted_at, trace_sample_percent, created_at, updated_at FROM projects WHERE organization_id = $1 ORDER BY created_at`},
+	{"project", "projects", `SELECT id, public_id, name, slug, platform, status, deleted_at, trace_sample_percent, allow_request_body, allow_user_ip, inbound_filters,
+		created_at, updated_at FROM projects WHERE organization_id = $1 ORDER BY created_at`},
 	{"environment", "environments", `SELECT id, project_id, name, is_protected, created_at FROM environments WHERE organization_id = $1 ORDER BY created_at`},
 	{"api_credential", "api_credentials", `SELECT id, project_id, environment_id, kind, name, prefix, scopes, allowed_origins, expires_at, last_used_at, revoked_at, created_by, created_at
 		FROM api_credentials WHERE organization_id = $1 ORDER BY created_at`},

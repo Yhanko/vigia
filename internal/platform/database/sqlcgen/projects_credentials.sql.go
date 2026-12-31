@@ -296,6 +296,45 @@ func (q *Queries) GetProjectByID(ctx context.Context, arg GetProjectByIDParams) 
 	return i, err
 }
 
+const listActiveProjectDSNs = `-- name: ListActiveProjectDSNs :many
+SELECT prefix, public_key
+FROM api_credentials
+WHERE organization_id = $1
+  AND project_id = $2
+  AND kind = 'dsn'
+  AND revoked_at IS NULL
+`
+
+type ListActiveProjectDSNsParams struct {
+	OrganizationID pgtype.UUID `json:"organization_id"`
+	ProjectID      pgtype.UUID `json:"project_id"`
+}
+
+type ListActiveProjectDSNsRow struct {
+	Prefix    string  `json:"prefix"`
+	PublicKey *string `json:"public_key"`
+}
+
+func (q *Queries) ListActiveProjectDSNs(ctx context.Context, arg ListActiveProjectDSNsParams) ([]ListActiveProjectDSNsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveProjectDSNs, arg.OrganizationID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveProjectDSNsRow{}
+	for rows.Next() {
+		var i ListActiveProjectDSNsRow
+		if err := rows.Scan(&i.Prefix, &i.PublicKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectCredentials = `-- name: ListProjectCredentials :many
 SELECT id, organization_id, project_id, environment_id, kind, name, prefix, public_key, scopes, allowed_origins, expires_at, last_used_at, revoked_at, created_by, created_at
 FROM api_credentials
@@ -712,6 +751,56 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		arg.Btrim,
 		arg.Btrim_2,
 		arg.TraceSamplePercent,
+		arg.UpdatedAt,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.PublicID,
+		&i.Name,
+		&i.Slug,
+		&i.Platform,
+		&i.Status,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AllowRequestBody,
+		&i.AllowUserIp,
+		&i.InboundFilters,
+		&i.TraceSamplePercent,
+	)
+	return i, err
+}
+
+const updateProjectPrivacy = `-- name: UpdateProjectPrivacy :one
+UPDATE projects
+SET allow_request_body = $3::boolean,
+    allow_user_ip = $4::boolean,
+    inbound_filters = $5::jsonb,
+    updated_at = $6::timestamptz
+WHERE organization_id = $1
+  AND id = $2
+  AND status = 'active'
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent
+`
+
+type UpdateProjectPrivacyParams struct {
+	OrganizationID   pgtype.UUID        `json:"organization_id"`
+	ID               pgtype.UUID        `json:"id"`
+	AllowRequestBody bool               `json:"allow_request_body"`
+	AllowUserIp      bool               `json:"allow_user_ip"`
+	InboundFilters   []byte             `json:"inbound_filters"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) UpdateProjectPrivacy(ctx context.Context, arg UpdateProjectPrivacyParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProjectPrivacy,
+		arg.OrganizationID,
+		arg.ID,
+		arg.AllowRequestBody,
+		arg.AllowUserIp,
+		arg.InboundFilters,
 		arg.UpdatedAt,
 	)
 	var i Project

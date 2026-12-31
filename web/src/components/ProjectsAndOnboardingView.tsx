@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, getErrorMessage } from "../api/client";
 import { SDK_GUIDES } from "../data/sdkGuides";
 import { EmptyState, ErrorState, LoadingState } from "./ViewState";
+import { ProjectPrivacy } from "./ProjectPrivacy";
 import type { components } from "../api/schema";
 
 type Schemas = components["schemas"];
@@ -90,6 +91,7 @@ export function ProjectsAndOnboardingView({
     createdDSN || "https://<PUBLIC_KEY>@ingest.vigia.ao/<PROJECT_ID>";
   const hasFirstEvent = (firstEventQ.data?.items?.length ?? 0) > 0;
   const projects = projectsQ.data?.items ?? [];
+  const selected = projects.find((p) => p.id === selectedProjectId);
 
   return (
     <div className="space-y-6">
@@ -202,6 +204,10 @@ export function ProjectsAndOnboardingView({
           {guide.snippet(dsnDisplay)}
         </pre>
       </section>
+
+      {selected && (
+        <ProjectPrivacy key={selected.id} orgId={orgId} project={selected} />
+      )}
 
       <section aria-label="Lista de projectos">
         {projectsQ.isLoading ? (

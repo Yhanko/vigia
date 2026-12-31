@@ -1161,6 +1161,14 @@ func (s compositeAPIServer) UpdateOrganizationProject(w http.ResponseWriter, r *
 	s.projects.UpdateOrganizationProject(w, r, orgId, projectId, params)
 }
 
+func (s compositeAPIServer) UpdateProjectPrivacy(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.UpdateProjectPrivacyParams) {
+	if s.projects == nil {
+		writeServiceUnavailable(w, r)
+		return
+	}
+	s.projects.UpdateProjectPrivacy(w, r, orgId, projectId, params)
+}
+
 func (s compositeAPIServer) DeleteOrganizationProject(w http.ResponseWriter, r *http.Request, orgId api.OrgIDPath, projectId api.ProjectIDPath, params api.DeleteOrganizationProjectParams) {
 	if s.projects == nil {
 		writeServiceUnavailable(w, r)

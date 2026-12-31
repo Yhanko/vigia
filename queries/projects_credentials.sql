@@ -32,6 +32,25 @@ WHERE organization_id = $1
   AND status = 'active'
 RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent;
 
+-- name: UpdateProjectPrivacy :one
+UPDATE projects
+SET allow_request_body = sqlc.arg(allow_request_body)::boolean,
+    allow_user_ip = sqlc.arg(allow_user_ip)::boolean,
+    inbound_filters = sqlc.arg(inbound_filters)::jsonb,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE organization_id = $1
+  AND id = $2
+  AND status = 'active'
+RETURNING id, organization_id, public_id, name, slug, platform, status, deleted_at, created_at, updated_at, allow_request_body, allow_user_ip, inbound_filters, trace_sample_percent;
+
+-- name: ListActiveProjectDSNs :many
+SELECT prefix, public_key
+FROM api_credentials
+WHERE organization_id = $1
+  AND project_id = $2
+  AND kind = 'dsn'
+  AND revoked_at IS NULL;
+
 -- name: SoftDeleteProject :one
 UPDATE projects
 SET status = 'deleting',

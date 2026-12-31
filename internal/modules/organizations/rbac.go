@@ -26,10 +26,12 @@ const (
 	PermProjectCreate        Permission = "project:create"
 	PermProjectUpdate        Permission = "project:update"
 	PermProjectDelete        Permission = "project:delete"
-	PermAPIKeyRead           Permission = "api_key:read"
-	PermAPIKeyCreate         Permission = "api_key:create"
-	PermAPIKeyRevoke         Permission = "api_key:revoke" //nolint:gosec // G101: RBAC permission identifier, not a credential
-	PermAuditRead            Permission = "audit:read"
+	// PermProjectPrivacy decides which personal data a project keeps.
+	PermProjectPrivacy Permission = "project:privacy"
+	PermAPIKeyRead     Permission = "api_key:read"
+	PermAPIKeyCreate   Permission = "api_key:create"
+	PermAPIKeyRevoke   Permission = "api_key:revoke" //nolint:gosec // G101: RBAC permission identifier, not a credential
+	PermAuditRead      Permission = "audit:read"
 	// Export takes everything the organization has, so it is the owner's alone.
 	PermDataExport Permission = "data:export"
 	PermDataErase  Permission = "data:erase"
@@ -46,7 +48,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermMemberRead: {}, PermMemberInvite: {}, PermMemberRemove: {}, PermMemberUpdateRole: {},
 		PermTeamRead: {}, PermTeamManage: {},
 		PermTelemetryRead: {},
-		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
+		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {}, PermProjectPrivacy: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
 		PermAuditRead: {}, PermDataExport: {}, PermDataErase: {}, PermCollectorManage: {}, PermSSOManage: {},
 	},
@@ -55,7 +57,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 		PermMemberRead: {}, PermMemberInvite: {}, PermMemberRemove: {}, PermMemberUpdateRole: {},
 		PermTeamRead: {}, PermTeamManage: {},
 		PermTelemetryRead: {},
-		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {},
+		PermProjectRead:   {}, PermProjectCreate: {}, PermProjectUpdate: {}, PermProjectDelete: {}, PermProjectPrivacy: {},
 		PermAPIKeyRead: {}, PermAPIKeyCreate: {}, PermAPIKeyRevoke: {},
 		PermAuditRead: {}, PermDataErase: {}, PermCollectorManage: {},
 	},

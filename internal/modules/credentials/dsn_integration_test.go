@@ -187,6 +187,60 @@ func TestDSNLookupAndInvalidationIntegration(t *testing.T) {
 		t.Fatalf("expected ErrInvalidCredential for wrong project_public_id, got %v", err)
 	}
 
+	// New privacy settings reach the ingestion at once, although the key was in
+	// the cache (CTO #44).
+	t.Run("project privacy", func(t *testing.T) {
+		next := projects.Privacy{AllowRequestBody: true, AllowUserIP: true, InboundFilters: projects.InboundFilters{Localhost: true}}
+		updated, err := projSvc.UpdatePrivacy(ctx, tid, actor, p1.ID, next)
+		if err != nil || updated.Privacy != next {
+			t.Fatalf("UpdatePrivacy = %+v, %v", updated.Privacy, err)
+		}
+		got, err := credSvc.AuthenticateDSN(ctx, created.PublicKey, p1.PublicID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (credentials.InboundFilters{Localhost: true}); !got.AllowRequestBody || !got.AllowUserIP || got.InboundFilters != want {
+			t.Errorf("the ingestion still uses the old settings: %+v", got)
+		}
+		var changes string
+		if err := adminPool.QueryRow(ctx, `SELECT changes::text FROM audit_logs WHERE action = 'project.privacy_updated' AND resource_id = $1`, p1.ID).Scan(&changes); err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{`"before"`, `"allow_user_ip": false`, `"after"`, `"allow_user_ip": true`} {
+			if !strings.Contains(changes, part) {
+				t.Errorf("audit %s has no %s", changes, part)
+			}
+		}
+
+		member, stranger, otherOrg := uuid.New(), uuid.New(), uuid.New()
+		for _, sql := range []string{
+			`INSERT INTO users (id, email, name, password_hash, status) VALUES ('` + member.String() + `', 'm@example.com', 'M', 'h', 'active'), ('` + stranger.String() + `', 's@example.com', 'S', 'h', 'active')`,
+			`INSERT INTO organizations (id, name, slug, status) VALUES ('` + otherOrg.String() + `', 'Other', 'other-privacy', 'active')`,
+			`INSERT INTO memberships (id, organization_id, user_id, role, status) VALUES ('` + uuid.NewString() + `', '` + orgID.String() + `', '` + member.String() + `', 'member', 'active'), ('` + uuid.NewString() + `', '` + otherOrg.String() + `', '` + stranger.String() + `', 'owner', 'active')`,
+		} {
+			if _, err := adminPool.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		otherTenant, _ := database.ParseTenantID(otherOrg.String())
+		for name, tc := range map[string]struct {
+			tenant database.TenantID
+			user   uuid.UUID
+			want   error
+		}{
+			"member":                        {tid, member, projects.ErrForbidden},
+			"owner of another organization": {tid, stranger, projects.ErrForbidden},
+			"through another organization":  {otherTenant, stranger, projects.ErrProjectNotFound},
+		} {
+			if _, err := projSvc.UpdatePrivacy(ctx, tc.tenant, organizations.Actor{UserID: tc.user.String()}, p1.ID, projects.Privacy{}); !errors.Is(err, tc.want) {
+				t.Errorf("%s: %v, want %v", name, err, tc.want)
+			}
+		}
+		if p, err := projSvc.GetProject(ctx, tid, actor, p1.ID); err != nil || p.Privacy != next {
+			t.Errorf("a refused change was stored: %+v, %v", p.Privacy, err)
+		}
+	})
+
 	// Revoke immediately invalidates Redis cache and DB lookup.
 	if err := credSvc.Revoke(ctx, tid, actor, created.ID); err != nil {
 		t.Fatalf("Revoke: %v", err)

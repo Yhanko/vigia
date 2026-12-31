@@ -1126,6 +1126,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/organizations/{orgId}/projects/{projectId}/privacy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Replace what a project keeps from its events, and which events it discards
+     * @description Owners and administrators only. Applies to the events that arrive from now on; the ones already stored do not change.
+     */
+    put: operations["updateProjectPrivacy"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organizations/{orgId}/projects/{projectId}": {
     parameters: {
       query?: never;
@@ -2496,8 +2516,22 @@ export interface components {
       /** @description Share of traces the server keeps. Spans with an error are always kept. Unchanged when absent. */
       traceSamplePercent?: number;
     };
+    ProjectPrivacy: {
+      /** @description Keep the body of the HTTP request of an event. Recognised secrets are always removed. */
+      allowRequestBody: boolean;
+      /** @description Keep the whole IP address of the user. Otherwise only its network prefix is kept. */
+      allowUserIp: boolean;
+      inboundFilters: components["schemas"]["ProjectInboundFilters"];
+    };
+    /** @description Events discarded when they arrive. They do not count toward the quota. */
+    ProjectInboundFilters: {
+      browserExtensions: boolean;
+      localhost: boolean;
+      crawlers: boolean;
+    };
     ProjectResponse: {
       traceSamplePercent: number;
+      privacy: components["schemas"]["ProjectPrivacy"];
       id: string;
       organizationId: string;
       /** Format: int64 */
@@ -6994,6 +7028,43 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       409: components["responses"]["Conflict"];
+      default: components["responses"]["DefaultError"];
+    };
+  };
+  updateProjectPrivacy: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Session-bound CSRF token required on state-changing cookie-authenticated requests (ADR-005). */
+        "X-CSRF-Token": components["parameters"]["CSRFTokenHeader"];
+      };
+      path: {
+        /** @description Organization UUID. */
+        orgId: components["parameters"]["OrgIDPath"];
+        /** @description Project UUID. */
+        projectId: components["parameters"]["ProjectIDPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectPrivacy"];
+      };
+    };
+    responses: {
+      /** @description Privacy settings replaced */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       default: components["responses"]["DefaultError"];
     };
   };

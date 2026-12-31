@@ -181,6 +181,7 @@ type Querier interface {
 	// WhatsApp number, extra email). Only 'active' rows: a WhatsApp number still
 	// 'pending_verification' never receives alerts (ADR-018 §3.4).
 	ListActiveDestinationsForUser(ctx context.Context, arg ListActiveDestinationsForUserParams) ([]ListActiveDestinationsForUserRow, error)
+	ListActiveProjectDSNs(ctx context.Context, arg ListActiveProjectDSNsParams) ([]ListActiveProjectDSNsRow, error)
 	// Integrations of the organization (webhook, Slack, Teams): one message per
 	// alert, no matter who created them or whether that person still belongs to
 	// the organization (CTO #102).
@@ -284,6 +285,7 @@ type Querier interface {
 	UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (Monitor, error)
 	UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error)
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error)
+	UpdateProjectPrivacy(ctx context.Context, arg UpdateProjectPrivacyParams) (Project, error)
 	UpdateSSOConnection(ctx context.Context, arg UpdateSSOConnectionParams) (SsoConnection, error)
 	UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Team, error)
 	UpdateUserMFALastUsedStep(ctx context.Context, arg UpdateUserMFALastUsedStepParams) (int64, error)
