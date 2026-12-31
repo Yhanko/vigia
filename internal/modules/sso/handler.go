@@ -197,7 +197,7 @@ func (h *Handler) cookieName() string {
 }
 
 func (h *Handler) cookie(value string, maxAge int) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // G124: same rule as the session cookie (ADR-005 §3.1): Secure is false only in development, over HTTP
 		Name: h.cookieName(), Value: value, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: h.secureCookie, SameSite: http.SameSiteLaxMode,
 	}
