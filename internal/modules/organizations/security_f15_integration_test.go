@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -164,6 +165,22 @@ func TestEmailVerificationGuards_CTO27(t *testing.T) {
 	if _, err := svc.AcceptInvitation(ctx, unverified, rawToken); err != nil {
 		t.Fatalf("verified AcceptInvitation failed: %v", err)
 	}
+
+	// Inviting and revoking in a loop must not turn Vigia into a way to email strangers.
+	tenant := func(sql string, args ...any) {
+		t.Helper()
+		if err := database.WithTenantTx(ctx, pool, tid, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, sql, args...); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant(`
+		INSERT INTO invitations (id, organization_id, email, role, token_hash, invited_by, expires_at, revoked_at, created_at)
+		SELECT gen_random_uuid(), $1, 'stranger' || n || '@vigia.test', 'viewer', sha256(n::text::bytea), $2, $3::timestamptz + interval '7 days', $3, $3
+		FROM generate_series(1, 99) n`, org.ID, ownerID, now)
+	if _, _, err := svc.CreateInvitation(ctx, tid, owner, "one-more@vigia.test", organizations.RoleViewer); !errors.Is(err, organizations.ErrInvitationLimit) {
+		t.Fatalf("invitation 101 in one day = %v, want ErrInvitationLimit", err)
+	}
+	tenant(`UPDATE invitations SET created_at = created_at - interval '25 hours' WHERE email LIKE 'stranger%'`)
 
 	// Case 4a: Ownership transfer to a member whose email becomes unverified must fail with ErrEmailNotVerified.
 	if _, err := pool.Exec(ctx, `UPDATE users SET email_verified_at = NULL WHERE id = $1`, unverifiedID); err != nil {

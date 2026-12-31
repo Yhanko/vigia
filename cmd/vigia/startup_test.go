@@ -92,3 +92,23 @@ func TestDisabledChannelsNeverBlockStartup(t *testing.T) {
 		t.Fatalf("expected brevo startup failure without secret, got %v", err)
 	}
 }
+
+func TestAccountMailerRequiresEncryption(t *testing.T) {
+	for _, tc := range []struct {
+		env, value string
+		ok         bool
+	}{
+		{"production", "", true}, {"production", "yes", true}, {"production", "false", true}, {"production", "maybe", false}, {"development", "", true},
+	} {
+		env := ProviderEnv{
+			Getenv: func(k string) string {
+				return map[string]string{"SMTP_URL": "smtp://relay.example:587", "SMTP_REQUIRE_STARTTLS": tc.value}[k]
+			},
+			ReadSecret: func(string) (string, error) { return "", nil },
+		}
+		m, err := newAccountMailerWithEnv(config.Config{AppEnv: tc.env, EmailProvider: "smtp"}, env)
+		if (err == nil) != tc.ok || (m != nil) != tc.ok {
+			t.Errorf("%s with %q: %v", tc.env, tc.value, err)
+		}
+	}
+}

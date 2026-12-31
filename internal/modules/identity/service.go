@@ -169,6 +169,9 @@ type ServiceConfig struct {
 	AppURL          string
 	Clock           clock.Clock
 	Logger          *slog.Logger
+	// Background runs what only happens for some accounts after the response, so
+	// that its time does not tell whether an account exists. Nil runs it at once.
+	Background func(ctx context.Context, fn func(context.Context))
 }
 
 // Service implements register, login, logout, refresh, email verification,
@@ -184,6 +187,7 @@ type Service struct {
 	appURL          string
 	clk             clock.Clock
 	logger          *slog.Logger
+	background      func(context.Context, func(context.Context))
 }
 
 // NewService constructs an identity Service with explicit dependency injection.
@@ -207,6 +211,10 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	if clk == nil {
 		clk = clock.System{}
 	}
+	background := cfg.Background
+	if background == nil {
+		background = func(ctx context.Context, fn func(context.Context)) { fn(ctx) }
+	}
 	secretCopy := make([]byte, len(cfg.RateLimitSecret))
 	copy(secretCopy, cfg.RateLimitSecret)
 
@@ -221,6 +229,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		appURL:          strings.TrimRight(strings.TrimSpace(cfg.AppURL), "/"),
 		clk:             clk,
 		logger:          cfg.Logger,
+		background:      background,
 	}, nil
 }
 
@@ -283,7 +292,13 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 		return fmt.Errorf("register create user: %w", err)
 	}
 
-	// Issue single-use email verification token (24h) and send email outside DB tx.
+	s.background(ctx, func(ctx context.Context) { s.sendVerification(ctx, userID, email, name) })
+	return nil
+}
+
+// sendVerification issues a single-use token (24h) and sends it outside any
+// database transaction.
+func (s *Service) sendVerification(ctx context.Context, userID, email, name string) {
 	if rawTok, tErr := generateOpaqueToken(); tErr == nil {
 		if tokID, idErr := newUUIDv4(); idErr == nil {
 			exp := s.clk.Now().UTC().Add(EmailVerifyTokenTTL)
@@ -301,7 +316,6 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 			}
 		}
 	}
-	return nil
 }
 
 // VerifyEmail consumes a single-use 24h verification token and marks the user's
@@ -356,7 +370,15 @@ func (s *Service) ForgotPassword(ctx context.Context, rawEmail string, meta Requ
 	if user.Status != "active" {
 		return nil
 	}
+	s.background(ctx, func(ctx context.Context) {
+		if err := s.sendPasswordReset(ctx, user); err != nil && s.logger != nil {
+			s.logger.ErrorContext(ctx, "password reset not sent", "user_id", user.ID, "error", err)
+		}
+	})
+	return nil
+}
 
+func (s *Service) sendPasswordReset(ctx context.Context, user User) error {
 	rawTok, err := generateOpaqueToken()
 	if err != nil {
 		return fmt.Errorf("forgot password generate token: %w", err)

@@ -394,6 +394,9 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		httpserver.WriteError(w, r, http.StatusNotFound, "RESOURCE_NOT_FOUND", "The requested resource was not found.")
 	case errors.Is(err, ErrConflict):
 		httpserver.WriteError(w, r, http.StatusConflict, "CONFLICT", "The requested resource already exists or conflicts with current state.")
+	case errors.Is(err, ErrInvitationLimit):
+		w.Header().Set("Retry-After", "3600")
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many invitations in the last 24 hours. Try again later.")
 	case errors.Is(err, ErrQuotaExceeded):
 		httpserver.WriteError(w, r, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Organization member limit reached for your plan.")
 	default:

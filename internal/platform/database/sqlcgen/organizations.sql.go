@@ -131,6 +131,23 @@ func (q *Queries) CountActiveOwners(ctx context.Context, organizationID pgtype.U
 	return count, err
 }
 
+const countRecentInvitations = `-- name: CountRecentInvitations :one
+SELECT count(*) FROM invitations WHERE organization_id = $1 AND created_at > $2
+`
+
+type CountRecentInvitationsParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Since          pgtype.Timestamptz `json:"since"`
+}
+
+// Revoked ones count too: their email was sent.
+func (q *Queries) CountRecentInvitations(ctx context.Context, arg CountRecentInvitationsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentInvitations, arg.OrganizationID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 INSERT INTO invitations (id, organization_id, email, role, token_hash, invited_by, expires_at)
 VALUES ($1, $2, lower(btrim($3)), $4, $5, $6, $7)

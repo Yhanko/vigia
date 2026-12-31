@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,9 +15,12 @@ import (
 )
 
 const (
-	PendingMFASessionTTL   = 10 * time.Minute
-	MFAVerifyLimitPerIP    = 5
-	MFAVerifyWindow        = 15 * time.Minute
+	PendingMFASessionTTL = 10 * time.Minute
+	MFAVerifyLimitPerIP  = 5
+	MFAVerifyWindow      = 15 * time.Minute
+	// MFAFailuresPerAccount stops somebody who knows the password from trying
+	// codes from many addresses, with a new pending session every 5 failures.
+	MFAFailuresPerAccount  = 10
 	ReauthLimitPerSession  = 5
 	ReauthWindowPerSession = 15 * time.Minute
 	mfaIssuerName          = "Vigia"
@@ -194,6 +198,9 @@ func (s *Service) VerifyMFA(ctx context.Context, active ActiveSession, code, rec
 	}
 
 	// Branch 2: Completing two-step login (mfa_pending == true).
+	if err := s.peekRateLimit(ctx, mfaFailuresKey(active.UserID), MFAFailuresPerAccount, MFAVerifyWindow); err != nil {
+		return MFAVerifyResult{}, err
+	}
 	var (
 		matchedStep *int64
 		usedRecHash []byte
@@ -245,7 +252,12 @@ func (s *Service) VerifyMFA(ctx context.Context, active ActiveSession, code, rec
 	}, nil
 }
 
+func mfaFailuresKey(userID string) string { return "auth:mfa:failures:user:" + userID }
+
 func (s *Service) handlePendingMFAFailure(ctx context.Context, active ActiveSession, now time.Time, meta RequestMeta) (MFAVerifyResult, error) {
+	if _, err := s.limiter.Allow(ctx, mfaFailuresKey(active.UserID), MFAFailuresPerAccount, MFAVerifyWindow); err != nil {
+		return MFAVerifyResult{}, ErrServiceUnavailable
+	}
 	s.recordAudit(ctx, "user", active.UserID, "auth.mfa.verify", "session", active.ID, "failure", meta, nil)
 	revoked, err := s.store.RecordPendingMFAFailure(ctx, active.ID, now)
 	if err != nil {
@@ -264,7 +276,9 @@ func (s *Service) Reauth(ctx context.Context, active ActiveSession, plainPasswor
 	if err := s.checkRateLimit(ctx, "auth:login:ip:"+meta.ClientIP, LoginLimitPerIP, LoginWindow); err != nil {
 		return AuthResult{}, err
 	}
-	sessKey := "auth:reauth:session:" + active.ID
+	// Refreshing a session changes its ID but not its absolute expiry, so it does
+	// not give new attempts.
+	sessKey := "auth:reauth:session:" + active.UserID + ":" + strconv.FormatInt(active.AbsoluteExpiresAt.UnixMicro(), 36)
 	now := s.clk.Now().UTC()
 	if peekRes, err := s.limiter.Peek(ctx, sessKey, ReauthLimitPerSession, ReauthWindowPerSession); err != nil {
 		return AuthResult{}, ErrServiceUnavailable

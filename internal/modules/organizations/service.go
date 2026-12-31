@@ -642,6 +642,10 @@ func (s *Service) RemoveMember(ctx context.Context, tenantID database.TenantID, 
 	})
 }
 
+// maxInvitationsPerDay keeps an organization from using Vigia to send email to
+// strangers, by inviting and revoking.
+const maxInvitationsPerDay = 100
+
 // CreateInvitation generates a 256-bit CSPRNG invitation token (stored as SHA-256
 // hash, 7d expiry), persists it inside WithTenantTx, and emails the invitee outside tx.
 func (s *Service) CreateInvitation(ctx context.Context, tenantID database.TenantID, actor Actor, email, role string) (Invitation, string, error) {
@@ -677,6 +681,15 @@ func (s *Service) CreateInvitation(ctx context.Context, tenantID database.Tenant
 			if qErr := s.quotaChecker.CheckMemberLimitTx(ctx, tx, orgUUID); qErr != nil {
 				return ErrQuotaExceeded
 			}
+		}
+		sent, err := qtx.CountRecentInvitations(ctx, sqlcgen.CountRecentInvitationsParams{
+			OrganizationID: orgUUID, Since: pgtype.Timestamptz{Time: now.Add(-24 * time.Hour), Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if sent >= maxInvitationsPerDay {
+			return ErrInvitationLimit
 		}
 		row, err := qtx.CreateInvitation(ctx, sqlcgen.CreateInvitationParams{
 			ID:             mustScanUUID(invIDStr),

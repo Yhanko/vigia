@@ -35,6 +35,8 @@ type Querier interface {
 	CountNotificationTargetsByOrg(ctx context.Context, arg CountNotificationTargetsByOrgParams) (int32, error)
 	CountProjectSpikeEvents(ctx context.Context, arg CountProjectSpikeEventsParams) (int64, error)
 	CountQueuedDispatchesForDestinationSince(ctx context.Context, arg CountQueuedDispatchesForDestinationSinceParams) (int64, error)
+	// Revoked ones count too: their email was sent.
+	CountRecentInvitations(ctx context.Context, arg CountRecentInvitationsParams) (int64, error)
 	CountTestDispatchesForRuleSince(ctx context.Context, arg CountTestDispatchesForRuleSinceParams) (int64, error)
 	CountUserWhatsAppOptInsSince(ctx context.Context, arg CountUserWhatsAppOptInsSinceParams) (int32, error)
 	CountVerifiedSSODomains(ctx context.Context, organizationID pgtype.UUID) (int64, error)

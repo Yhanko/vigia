@@ -551,7 +551,7 @@ type harness struct {
 	origin  string
 }
 
-func newHarness(t *testing.T, appEnv string) *harness {
+func newHarness(t *testing.T, appEnv string, options ...func(*identity.ServiceConfig)) *harness {
 	t.Helper()
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
@@ -594,7 +594,7 @@ func newHarness(t *testing.T, appEnv string) *harness {
 	}
 
 	mail := &fakeMailer{}
-	svc, err := identity.NewService(identity.ServiceConfig{
+	cfg := identity.ServiceConfig{
 		Store:           store,
 		Hasher:          spy,
 		Sessions:        codec,
@@ -605,7 +605,11 @@ func newHarness(t *testing.T, appEnv string) *harness {
 		AppURL:          "https://app.vigia.ao",
 		Clock:           clk,
 		Logger:          logger,
-	})
+	}
+	for _, o := range options {
+		o(&cfg)
+	}
+	svc, err := identity.NewService(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1297,6 +1301,7 @@ func TestReauthPerSessionLockout_CTO35(t *testing.T) {
 		t.Fatal("expected auth.reauth.session_revoked audit event after 5th reauth failure")
 	}
 
+	h.clk.Advance(time.Second)
 	// Case 2: 3 failures followed by 1 success -> succeeds and resets per-session counter.
 	loginRec2 := h.doJSON(http.MethodPost, "/api/v1/auth/login",
 		`{"email":"reauth35@example.com","password":"`+pass+`"}`, h.origin, "198.51.100.3", nil, "")
@@ -1313,6 +1318,104 @@ func TestReauthPerSessionLockout_CTO35(t *testing.T) {
 	okRec := h.doJSON(http.MethodPost, "/api/v1/auth/reauth", `{"password":"`+pass+`"}`, h.origin, "203.0.113.60", ck2, sessResp2.CsrfToken)
 	if okRec.Code != http.StatusOK {
 		t.Fatalf("reauth success after 3 failures = %d (%s), want 200", okRec.Code, okRec.Body.String())
+	}
+}
+
+// Refreshing the session must not give an attacker who stole it new attempts.
+func TestReauthLockoutSurvivesRefresh(t *testing.T) {
+	h := newHarness(t, "production")
+	const pass = "vG9!xQ2#mK7$pR4@zN"
+	_ = h.doJSON(http.MethodPost, "/api/v1/auth/register", `{"email":"rui@example.com","name":"Rui","password":"`+pass+`"}`, h.origin, "198.51.100.1", nil, "")
+	rec := h.doJSON(http.MethodPost, "/api/v1/auth/login", `{"email":"rui@example.com","password":"`+pass+`"}`, h.origin, "198.51.100.2", nil, "")
+	for i := range identity.ReauthLimitPerSession {
+		var sess api.AuthSessionResponse
+		if err := json.NewDecoder(rec.Body).Decode(&sess); err != nil {
+			t.Fatal(err)
+		}
+		ck := rec.Result().Cookies()[0]
+		h.clk.Advance(time.Second)
+		fail := h.doJSON(http.MethodPost, "/api/v1/auth/reauth", `{"password":"wrong-password-12345"}`, h.origin, fmt.Sprintf("203.0.113.%d", i), ck, sess.CsrfToken)
+		want := "INVALID_CREDENTIALS"
+		if i == identity.ReauthLimitPerSession-1 {
+			want = "SESSION_EXPIRED"
+		}
+		if got := decodeErrCode(t, fail); got != want {
+			t.Fatalf("failure %d = %s, want %s", i+1, got, want)
+		}
+		if want == "INVALID_CREDENTIALS" {
+			rec = h.doJSON(http.MethodPost, "/api/v1/auth/refresh", "", h.origin, "198.51.100.2", ck, sess.CsrfToken)
+		}
+	}
+}
+
+// Somebody who knows the password can open many pending sessions from many
+// addresses. The account still accepts few wrong codes.
+func TestMFAFailuresPerAccount(t *testing.T) {
+	h := newHarness(t, "production")
+	const pass = "vG9!xQ2#mK7$pR4@zN"
+	_ = h.doJSON(http.MethodPost, "/api/v1/auth/register", `{"email":"ana@example.com","name":"Ana","password":"`+pass+`"}`, h.origin, "198.51.100.1", nil, "")
+	login := func(ip string) (*http.Cookie, string) {
+		t.Helper()
+		rec := h.doJSON(http.MethodPost, "/api/v1/auth/login", `{"email":"ana@example.com","password":"`+pass+`"}`, h.origin, ip, nil, "")
+		var res struct{ CSRFToken string }
+		if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || len(rec.Result().Cookies()) != 1 {
+			t.Fatalf("login = %d: %v", rec.Code, err)
+		}
+		return rec.Result().Cookies()[0], res.CSRFToken
+	}
+	ck, csrf := login("198.51.100.2")
+	setup := h.doJSON(http.MethodPost, "/api/v1/auth/mfa/setup", "", h.origin, "198.51.100.2", ck, csrf)
+	var res api.MFASetupResponse
+	if err := json.NewDecoder(setup.Body).Decode(&res); err != nil {
+		t.Fatal(err)
+	}
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(res.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := func(ip, code string, ck *http.Cookie, csrf string) *httptest.ResponseRecorder {
+		return h.doJSON(http.MethodPost, "/api/v1/auth/mfa/verify", `{"code":"`+code+`"}`, h.origin, ip, ck, csrf)
+	}
+	if rec := verify("198.51.100.2", totp.CodeAt(secret, h.clk.Now()), ck, csrf); rec.Code != http.StatusOK {
+		t.Fatalf("activation = %d", rec.Code)
+	}
+	h.clk.Advance(time.Hour)
+
+	wrong := totp.CodeAt(secret, h.clk.Now().Add(-time.Hour)) // already used
+	for i := range identity.MFAFailuresPerAccount {
+		ip := fmt.Sprintf("203.0.113.%d", i)
+		ck, csrf := login(ip)
+		if rec := verify(ip, wrong, ck, csrf); decodeErrCode(t, rec) != "INVALID_MFA_CODE" {
+			t.Fatalf("failure %d = %d %s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	ck, csrf = login("203.0.113.200")
+	rec := verify("203.0.113.200", totp.CodeAt(secret, h.clk.Now()), ck, csrf)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("right code after too many failures = %d, want 429", rec.Code)
+	}
+}
+
+// What only happens when the account exists must not be waited for.
+func TestAccountEmailsDoNotDelayTheAnswer(t *testing.T) {
+	var later []func(context.Context)
+	h := newHarness(t, "production", func(cfg *identity.ServiceConfig) {
+		cfg.Background = func(_ context.Context, fn func(context.Context)) { later = append(later, fn) }
+	})
+	for i, req := range [][2]string{
+		{"/api/v1/auth/register", `{"email":"eva@example.com","name":"Eva","password":"vG9!xQ2#mK7$pR4@zN"}`},
+		{"/api/v1/auth/password/forgot", `{"email":"eva@example.com"}`},
+	} {
+		path := req[0]
+		rec := h.doJSON(http.MethodPost, path, req[1], h.origin, "198.51.100.1", nil, "")
+		if rec.Code != http.StatusAccepted || len(h.mailer.sent) != i || len(later) != 1 {
+			t.Fatalf("%s = %d, %d sent, %d waiting", path, rec.Code, len(h.mailer.sent), len(later))
+		}
+		later[0](t.Context())
+		later = nil
+		if len(h.mailer.sent) != i+1 {
+			t.Fatalf("%s: email not sent", path)
+		}
 	}
 }
 

@@ -53,7 +53,8 @@ Algoritmo: *sliding window* ou *token bucket* em Redis com headers `RateLimit-Li
 | `POST /api/v1/auth/login` | Por **(conta + IP)** e por IP isolado | **10 req / 15 min** por IP; **5 falhas / 15 min** por **(conta + IP)** | Aplicado **antes** do Argon2id (ADR-005). Lockout/backoff rígido apenas por **(conta + IP)** (impede atacante de trancar a conta da vítima); por conta isolada, apenas atraso progressivo (sem bloqueio rígido) + **aviso por email ao utilizador após 5 falhas** |
 | `POST /api/v1/auth/register` | Por IP | **5 req / hora** por IP | — |
 | `POST /api/v1/auth/password/forgot\|reset` | Por IP **e** por email | **3 req / 15 min** por email; **10 req / 15 min** por IP | Resposta sempre genérica (anti-enumeração) |
-| `POST /api/v1/auth/mfa/verify` | Por sessão **e** por IP | **5 tentativas / 15 min** | Invalida desafio MFA após 5 falhas |
+| `POST /api/v1/auth/mfa/verify` | Por sessão **e** por IP; por conta só as falhas do login | **5 tentativas / 15 min**; **10 falhas / 15 min** por conta | Invalida desafio MFA após 5 falhas. O limite por conta só conta quem já acertou na palavra-passe |
+| Convites de organização | Por organização | **100 / 24 h**, incluindo os revogados | `429` + `Retry-After` |
 | Product API autenticada (`/api/v1/*`) | Por **sessão** (mantém-se ao renovar a sessão) | **120 req / min** | `429` + `Retry-After` |
 | Rotas públicas de `/api/v1/*` | Por IP | **120 req / min** | `429` + `Retry-After` |
 | Todo o `/api/v1/*`, antes da autenticação | Por IP | **1 200 req / min** | `429` + `Retry-After`; protege a consulta da sessão (CTO #118) |

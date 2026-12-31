@@ -40,6 +40,7 @@ import (
 	"github.com/Yhanko/vigia/internal/modules/sourcemaps"
 	"github.com/Yhanko/vigia/internal/modules/stream"
 	modtelemetry "github.com/Yhanko/vigia/internal/modules/telemetry"
+	"github.com/Yhanko/vigia/internal/platform/background"
 	"github.com/Yhanko/vigia/internal/platform/clock"
 	"github.com/Yhanko/vigia/internal/platform/config"
 	"github.com/Yhanko/vigia/internal/platform/crypto"
@@ -311,6 +312,12 @@ func runAPI() error {
 		if encrypter != nil {
 			idEnc = encrypter
 		}
+		runner := background.NewRunner(logger)
+		defer func() {
+			waitCtx, waitCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer waitCancel()
+			runner.Close(waitCtx)
+		}()
 		idSvc, err := identity.NewService(identity.ServiceConfig{
 			Store:           idStore,
 			Hasher:          idHasher,
@@ -322,6 +329,7 @@ func runAPI() error {
 			AppURL:          cfg.AppURL,
 			Clock:           clk,
 			Logger:          logger,
+			Background:      runner.Go,
 		})
 		if err != nil {
 			return err
@@ -1589,7 +1597,24 @@ func newAccountMailerWithEnv(cfg config.Config, env ProviderEnv) (*mailer.SMTPMa
 	if fromAddr == "" {
 		fromAddr = "no-reply@vigia.ao"
 	}
-	return mailer.NewSMTPMailer(smtpURL, fromAddr)
+	m, err := mailer.NewSMTPMailer(smtpURL, fromAddr)
+	if err != nil {
+		return nil, err
+	}
+	requireTLS := !cfg.IsDevelopment()
+	switch strings.ToLower(strings.TrimSpace(env.Getenv("SMTP_REQUIRE_STARTTLS"))) {
+	case "": // encrypted, except in development
+	case "true", "1", "yes":
+		requireTLS = true
+	case "false", "0", "no":
+		requireTLS = false
+	default:
+		return nil, errors.New("account mailer: SMTP_REQUIRE_STARTTLS must be true or false")
+	}
+	if requireTLS {
+		m.RequireTLS()
+	}
+	return m, nil
 }
 
 // whatsAppMessageQuota serves notifications.MessageQuota with the quotas

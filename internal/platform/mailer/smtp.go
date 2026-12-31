@@ -32,7 +32,12 @@ type SMTPMailer struct {
 	username    string
 	password    string
 	timeout     time.Duration
+	requireTLS  bool
 }
+
+// RequireTLS refuses to send without encryption. The emails carry links that
+// open an account.
+func (m *SMTPMailer) RequireTLS() { m.requireTLS = true }
 
 // NewSMTPMailer parses smtpURL (smtp:// or smtps://) and configures an SMTPMailer.
 func NewSMTPMailer(smtpURL, fromAddress string) (*SMTPMailer, error) {
@@ -125,6 +130,8 @@ func (m *SMTPMailer) Send(ctx context.Context, to, subject, textBody string) err
 			if err := client.StartTLS(&tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}); err != nil {
 				return fmt.Errorf("mailer: starttls: %w", err)
 			}
+		} else if m.requireTLS {
+			return errors.New("mailer: the server does not offer STARTTLS")
 		}
 	}
 

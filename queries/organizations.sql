@@ -94,6 +94,10 @@ WHERE organization_id = $1
   AND role = 'owner'
   AND status = 'active';
 
+-- name: CountRecentInvitations :one
+-- Revoked ones count too: their email was sent.
+SELECT count(*) FROM invitations WHERE organization_id = $1 AND created_at > sqlc.arg(since);
+
 -- name: CreateInvitation :one
 INSERT INTO invitations (id, organization_id, email, role, token_hash, invited_by, expires_at)
 VALUES ($1, $2, lower(btrim($3)), $4, $5, $6, $7)
