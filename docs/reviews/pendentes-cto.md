@@ -438,7 +438,7 @@
 ### Bloqueiam a publicação
 
 - [x] **100. O SSO permite entrar na conta de outra organização (crítico; CTO):** `provisionAndIssueSession` aceita qualquer email afirmado pelo fornecedor de identidade, sem confirmar que o domínio pertence à organização, e liga-o a uma conta já existente. Também salta o TOTP e reactiva membros removidos. Este SSO é retirado e substituído pelo do ADR-040. O Dev B não lhe mexe.
-  - **Fechado (CTO):** módulo novo, migration `00200`. Testes: `TestSingleSignOn` em `internal/modules/sso/sso_integration_test.go` (domínio de outra organização, conta por verificar, membro removido, TOTP mantido, código noutro browser), mais `sso/oidc` e `sso/saml`.
+  - **Fechado (CTO):** módulo novo, migration `00200`. Testes: `TestSingleSignOn` em `internal/modules/sso/sso_integration_test.go` (domínio de outra organização, conta por verificar, membro removido, TOTP mantido, código noutro browser), mais `sso/oidc` e `sso/saml`. A suite completa apanhou um erro nesta migration: faltava a `vigia_definer` o `DELETE` nas tabelas do SSO, e a eliminação definitiva de uma organização falhava. Corrigido; prova em `TestDataLifecycle`.
 - [x] **101. Os alertas de métricas nunca saem da aplicação (provado):** o avaliador envia o ID de `metric_alert_rules` e o ID do incidente em campos que `notifications` liga por chave estrangeira a `alert_rules` e `issues`. O registo falha com `23503` e nada é enviado.
   - Guardar a regra de métrica e o incidente em colunas próprias, com chaves estrangeiras compostas por organização.
   - Enviar para todos os destinos activos do destinatário, como nos alertas de erro, e não só por email a owners e admins.
@@ -499,7 +499,7 @@
 
 ### Revisão das correcções do Dev B (#101 a #116) e da Fase 8 — 2026-12-31 (CTO)
 
-> **Veredicto: aprovado.** Lidos os commits de #101 a #114 e #116 (sem os testes, na íntegra ou nas partes de maior risco) e `rewrap-keys`. Os ecrãs de #115 foram vistos pelos testes, não linha a linha.
+> **Veredicto: aprovado.** Lidos os commits de #101 a #114 e #116 (sem os testes, na íntegra ou nas partes de maior risco) e `rewrap-keys`. Os ecrãs (#115) e o resto das Fases 7, 8 e 9 foram verificados pela suite completa e pelo E2E, não linha a linha.
 
 Decisões pedidas pelo Dev B:
 

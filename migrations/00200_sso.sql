@@ -84,8 +84,8 @@ CREATE POLICY sso_identities_tenant_isolation ON sso_identities
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE sso_connections, sso_domains, sso_identities TO vigia_app;
 
-GRANT SELECT (organization_id, status) ON TABLE sso_connections TO vigia_definer;
-GRANT SELECT (id, organization_id, domain, verified_at, last_checked_at) ON TABLE sso_domains TO vigia_definer;
+-- The lookups below, and purge_tenant_batch for deleted customers.
+GRANT SELECT, DELETE ON TABLE sso_connections, sso_domains, sso_identities TO vigia_definer;
 
 -- Before login only the email domain is known. Returns ONLY the organization;
 -- callers must enter WithTenantTx to read the connection.
