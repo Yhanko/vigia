@@ -24,7 +24,8 @@ investigar uma fuga confirmada custa muito mais.
 | `session_secret` | `secrets/session_secret.txt` | gerar outro (`openssl rand -hex 32`), reiniciar a `api` | **todas as sessões terminam**; todos voltam a fazer login |
 | `api_key_pepper` | `secrets/api_key_pepper.txt` | pôr o novo na **primeira** linha e deixar o antigo na segunda (secção abaixo) | sem interrupção para as chaves usadas durante a transição; as outras deixam de funcionar no fim |
 | `encryption_key` (envelope encryption, ADR-015) | `secrets/encryption_key.txt` | pôr uma chave nova (`k2:...`) na **primeira** linha do ficheiro (a primeira é a activa; as seguintes só desencriptam), reiniciar todos os serviços, re-encriptar (secção abaixo), e só depois retirar a antiga | sem interrupção, se feito pela ordem |
-| token do bot do Telegram | secret `telegram_bot_token` | `/revoke` no `@BotFather`, novo token, reiniciar o `dispatcher` | ligações existentes mantêm-se |
+| token do bot do Discord | `secrets/discord_bot_token.txt` | *Reset Token* no portal do Discord, actualizar o ficheiro, reiniciar a `api` e o `dispatcher` | ligações existentes mantêm-se; até lá, os alertas esperam e repetem |
+| webhook dos alertas internos (`ops_discord_webhook_url` e o segredo do GitHub) | `secrets/` e GitHub | apagar o webhook no canal da equipa, criar outro, actualizar os dois sítios | os alertas internos param até lá |
 | SMTP Brevo / SES | secrets do email | revogar no painel do fornecedor, nova credencial, reiniciar o `dispatcher` | envio pára até ao reinício |
 | token do webhook da ElectroSoftware | secret do WhatsApp | novo token com o fornecedor; o antigo deixa de ser aceite | ver [whatsapp-electrosoftware.md](whatsapp-electrosoftware.md) |
 | chave privada `age` dos backups | cofre offline | gerar um par novo; a pública nova vai para `backup_age_recipient`; os backups antigos continuam legíveis com a antiga, que se destrói quando expirarem | ver [postgres-backup-restore.md](postgres-backup-restore.md) |
@@ -58,7 +59,8 @@ de `api_key_pepper` e de `session_secret`.
    na **primeira** linha e deixar o antigo na segunda. Anotar a hora e reiniciar
    todos os serviços. Cada chave de API passa para o novo valor segundos depois
    de ser usada.
-2. Refazer o índice dos endereços. Sem isto, um "STOP" ou uma devolução de email
+2. Refazer o índice dos endereços. As recusas de convites do Discord só guardam o
+   HMAC e não se podem refazer: depois do último passo, quem recusou pode voltar a ser convidado. Sem isto, um "STOP" ou uma devolução de email
    deixaria de encontrar os destinos antigos:
 
    ```bash

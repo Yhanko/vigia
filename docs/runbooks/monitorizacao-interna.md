@@ -8,9 +8,9 @@ Três camadas, cada uma cobre a falha da anterior:
 
 ## Activar
 
-1. Criar em `secrets/` os ficheiros `ops_telegram_bot_token.txt` e
-   `ops_telegram_chat_id.txt` (o bot de operações do watchdog, **nunca** o bot
-   dos clientes) e `grafana_admin_password.txt`. Têm de ser legíveis pelos
+1. Criar em `secrets/` os ficheiros `ops_discord_webhook_url.txt` (o webhook de
+   um canal da equipa: *Definições do canal → Integrações → Webhooks*; **nunca** o
+   bot dos clientes) e `grafana_admin_password.txt`. Têm de ser legíveis pelos
    utilizadores `65534` e `472` dos contentores.
 2. Subir:
    ```bash

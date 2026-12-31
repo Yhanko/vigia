@@ -120,7 +120,7 @@ Para manter as políticas RLS das tabelas 100% uniformes (apenas `organization_i
 |---|---|---|
 | Runtime ligar com `vigia` (`SUPERUSER`) por erro de configuração | Média / Crítico | Teste de integração obrigatório que falha se `rolsuper` ou `rolbypassrls` for `true` na ligação de runtime + `compose.yaml` só monta `postgres_app_password` na `api`/`worker` |
 | Função `SECURITY DEFINER` demasiado permissiva ou vulnerável a `search_path` hijacking | Baixa / Crítico | Owner `vigia_definer` (não `SUPERUSER`), `REVOKE EXECUTE ... FROM PUBLIC`, `GRANT EXECUTE ... TO vigia_app`, `SET search_path = pg_catalog, public, pg_temp`, âmbito mínimo e revisão obrigatória do CTO 🧭 |
-| Transacção mantida aberta durante I/O externo (HTTP/SMTP/Telegram) | Média / Alto | Regra: nunca fazer chamadas de rede externas dentro de `WithTenantTx`; usar outbox |
+| Transacção mantida aberta durante I/O externo (HTTP/SMTP/Discord) | Média / Alto | Regra: nunca fazer chamadas de rede externas dentro de `WithTenantTx`; usar outbox |
 | Fuga em cache Redis ou canais SSE (onde o RLS não actua) | Média / Crítico | Prefixos `org:<id>:` obrigatórios por helper centralizado (únicas excepções: `cred:<kind>:<prefix>` para `ingest`/`client` e `cred:dsn:<public_key>` para `dsn`) + testes negativos cross-tenant |
 
 ## 6. Validação / Protótipo / Benchmark

@@ -12,14 +12,14 @@
 | Persona | Perfil | Dor principal | O que espera do Vigia |
 |---|---|---|---|
 | **P1 — Developer (Backend/Frontend)** | Trabalha numa startup/PME (Node, Python, PHP/Laravel, Go, React) | Descobre bugs em produção pelos clientes; Sentry pago em USD é caro e disperso dos alertas | Colar um DSN no SDK Sentry em 2 minutos, ver stack trace desminificado e resolver/ignorar issues sem ruído |
-| **P2 — Tech Lead / Ops** | Gere 3–15 projectos e ambientes (`production`, `staging`) | Tem Grafana + scripts + emails perdidos; não sabe quem assumiu um incidente | Receber alertas críticos no **WhatsApp/Telegram** em < 1 min, com anti-ruído, histórico de entregas e regras claras |
+| **P2 — Tech Lead / Ops** | Gere 3–15 projectos e ambientes (`production`, `staging`) | Tem Grafana + scripts + emails perdidos; não sabe quem assumiu um incidente | Receber alertas críticos no **WhatsApp/Discord** em < 1 min, com anti-ruído, histórico de entregas e regras claras |
 | **P3 — Gestor / Owner (PME)** | Fundador ou CTO que aprova custos e acessos | Receio de custos imprevisíveis, fugas de dados de clientes e falta de auditoria | Controlo de acessos (RBAC + MFA), quotas previsíveis (especialmente WhatsApp), audit log e conformidade com a Lei n.º 22/11 |
 
 ---
 
 ## 2. User Journeys principais (MVP — Fases 1 e 2)
 
-1. **Onboarding até ao 1.º erro (< 5 min):** `P2` cria conta → verifica email → cria Organização → cria Projecto (`production`) → copia o DSN + snippet do SDK Sentry → dispara erro de teste → ecrã "a aguardar o primeiro evento" detecta o issue → `P2` liga Telegram/WhatsApp → recebe o primeiro alerta.
+1. **Onboarding até ao 1.º erro (< 5 min):** `P2` cria conta → verifica email → cria Organização → cria Projecto (`production`) → copia o DSN + snippet do SDK Sentry → dispara erro de teste → ecrã "a aguardar o primeiro evento" detecta o issue → `P2` liga Discord/WhatsApp → recebe o primeiro alerta.
 2. **Investigação e regressão:** `P1` clica no link do alerta → abre o issue com stack trace `in_app`, breadcrumbs, release e tags → resolve o issue (`resolved`) → num deploy posterior o erro volta → Vigia reabre automaticamente como regressão e alerta a equipa.
 3. **Gestão de equipa e segurança:** `P3` convida `P1` como `member` e um auditor como `viewer` → activa MFA obrigatório para `admin`/`owner` → revoga imediatamente a chave de um servidor antigo → consulta `audit_logs` para verificar todas as acções.
 
@@ -46,7 +46,7 @@
 | **RF-010** | Source maps e releases | Upload de source maps com quota por org; desminificação de frames JS no `worker`; lista de releases e regressões por release | 2.4 |
 | **RF-011** | Regras de alerta de erro com anti-ruído | Regras para novo issue, regressão e pico (N em M min), dry-run/test, cooldown por issue e máximo por destino/hora | 2.5 |
 | **RF-012** | Motor de notificações fiável (Outbox + Dispatcher) | Outbox na mesma transacção; retries com backoff exponencial + jitter; DLQ; idempotência comprovada; previews sem PII/stack trace completo | 2.6 |
-| **RF-013** | Canais de notificação MVP: Email, Telegram e WhatsApp | Email (SMTP/fornecedor + bounces); Telegram (ligação `/start`, grupos `/link`, webhook validado, escape HTML); WhatsApp (API oficial, opt-in por código, opt-out `PARAR`/`STOP`, quota mensal, número mascarado) | 2.7 |
+| **RF-013** | Canais de notificação MVP: Email, Discord e WhatsApp | Email (SMTP/fornecedor + bounces); Discord (conta, canal de servidor e colegas convidados; interacções assinadas; texto sem menções); WhatsApp (API oficial, opt-in por código, opt-out `PARAR`/`STOP`, quota mensal, número mascarado) | 2.7 |
 | **RF-014** | Interface Web mínima (`web/`) | Auth, org switcher, projectos + guia DSN, lista/detalhe de issues com stack trace `in_app`, regras, canais, teams, credentials, quotas e audit log; renderização como texto (anti-XSS) | 2.8 |
 
 ### 3.3 Expansão V1 (Fases 3–8)

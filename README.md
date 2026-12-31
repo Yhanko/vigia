@@ -111,7 +111,7 @@ Depois da fundação (fase 1), o primeiro produto entregue a clientes é o **MVP
 - **Ingestão compatível com os SDKs Sentry:** os clientes usam os SDKs oficiais Sentry (qualquer linguagem) e só trocam o DSN para apontar ao Vigia; quem já usa Sentry migra em minutos, sem reinstrumentar o código.
 - **Issues** com agrupamento, regressões, releases e source maps.
 - **Alertas de erro:** novo issue, regressão e pico.
-- **Notificações por email, Telegram e WhatsApp.**
+- **Notificações por email, Discord e WhatsApp.**
 - UI mínima e go-live com TLS, backups testados e monitorização externa.
 
 Métricas, incidentes completos, tempo real (SSE), webhooks, Web Push, collectors e uptime vêm nas fases seguintes.
@@ -125,7 +125,7 @@ Métricas, incidentes completos, tempo real (SSE), webhooks, Web Push, collector
 - Collectors pull (GET JSON e BD read-only).
 - Uptime checks HTTP/HTTPS.
 - Regras de alerta, estado e incidentes com timeline.
-- Notificações: email, Telegram, WhatsApp (fase 2); SSE in-app (fase 4); webhook e Web Push (fase 5).
+- Notificações: email, Discord, WhatsApp (fase 2); SSE in-app (fase 4); webhook e Web Push (fase 5).
 - Query API de métricas + dashboards simples.
 - Error tracking compatível com os SDKs Sentry (fingerprint, issues, releases, source maps) — fase 2.
 - Audit logs, quotas, rate limits, retenção.
@@ -581,7 +581,7 @@ Campos: severidade, título, projecto/ambiente afectado, origem (regra/monitor/i
 
 ### 7.7 Notificações
 
-**Canais V1:** Email, **Telegram** e **WhatsApp** (fase 2, MVP); SSE in-app (fase 4; WebSocket só se surgir necessidade bidireccional, ADR-011); Webhook e Web Push (fase 5).
+**Canais V1:** Email, **Discord** e **WhatsApp** (fase 2, MVP); SSE in-app (fase 4; WebSocket só se surgir necessidade bidireccional, ADR-011); Webhook e Web Push (fase 5).
 
 **Destinatários:** utilizadores ou teams, definidos na notification policy.
 
@@ -610,16 +610,17 @@ Campos: severidade, título, projecto/ambiente afectado, origem (regra/monitor/i
 - Segredo por destino, encriptado em repouso, com rotação.
 - Destinos em allowlist quando possível; mesmas defesas SSRF dos collectors (11.2).
 
-**Telegram** (Bot API):
+**Discord** (bot da plataforma, ADR-045):
 
-- Um bot da plataforma; o utilizador liga a conta por deep link `t.me/<bot>?start=<token>` (token de uso único e curta duração) ou associa um grupo com `/link <token>`.
-- Webhook de entrada validado pelo header `X-Telegram-Bot-Api-Secret-Token`.
-- Conteúdo dos eventos sempre escapado (HTML do Telegram); `chat_id` encriptado; destino desactivado quando o bot é bloqueado.
+- Um bot da plataforma; a pessoa liga a conta, ou um canal do servidor que gere, com `/vigia ligar <código>` (uso único, 10 minutos). Os clientes nunca nos dão tokens de bots.
+- Um colega, com ou sem conta no Vigia, só recebe alertas depois de aceitar no Discord.
+- Interacções por HTTP com assinatura Ed25519; sem processo ligado ao gateway.
+- Conteúdo dos eventos sempre como texto, sem menções; IDs encriptados; destino desactivado, e o responsável avisado por email, quando o bot é removido ou bloqueado.
 
 **WhatsApp** (ElectroSoftware / Evolution API, ADR-018):
 
 - **Por decisão do CEO (ADR-018), o MVP usa a ElectroSoftware (Evolution API, ligação por QR code), com as salvaguardas do ADR-018. Qualquer outro cliente não oficial continua proibido.** A Cloud API oficial da Meta é o caminho de migração (ADR-018 §3.8).
-- Risco de banimento do número (cliente não oficial) → canal "beta", nunca o único canal; recurso automático a email/Telegram; ritmo global baixo, quota mensal por organização e anti-ruído obrigatório.
+- Risco de banimento do número (cliente não oficial) → canal "beta", nunca o único canal; recurso automático a email/Discord; ritmo global baixo, quota mensal por organização e anti-ruído obrigatório.
 - **Opt-in verificado e iniciado pelo utilizador:** o utilizador envia `VIGIA <codigo>` ao número do Vigia; só números verificados recebem alertas; opt-out imediato.
 - Webhook protegido por token secreto no caminho (o fornecedor não assina); nada guardado das mensagens recebidas; números encriptados em repouso e mascarados na UI.
 
@@ -896,7 +897,7 @@ Prefixo `/api/v1`. JSON, timestamps UTC ISO-8601, IDs opacos, OpenAPI gerado e v
 
 **Ingestão compatível com SDKs Sentry (fora de `/api/v1`, contrato dos SDKs; fase 2, ADR-017):** `POST`/`OPTIONS /api/{public_id}/envelope/` · `POST`/`OPTIONS /api/{public_id}/store/` (com e sem barra final; auth `X-Sentry-Auth`, `Authorization: Sentry`, `?sentry_key=` ou `dsn` do envelope; `429` + `X-Sentry-Rate-Limits` + `Retry-After`) · Source maps (`sentry-cli`): `GET`/`POST /api/0/organizations/{orgId}/chunk-upload/` e `POST /api/0/organizations/{orgId}/artifactbundle/assemble/`
 
-**Integrações de entrada (fase 2, ADR-020):** `POST /integrations/telegram/botapi/webhook` · `POST /integrations/whatsapp/electrosoftware/webhook/{token}` · `POST /integrations/email/brevo/events`
+**Integrações de entrada (fase 2, ADR-020):** `POST /integrations/discord/botapi/interactions` · `POST /integrations/whatsapp/electrosoftware/webhook/{token}` · `POST /integrations/email/brevo/events`
 
 **Collectors:** `GET|POST /projects/:id/collectors` · `GET|PATCH|DELETE /collectors/:id` · `POST /collectors/:id/test` · `POST /collectors/:id/run`
 
@@ -1112,8 +1113,8 @@ Controlos obrigatórios:
 | Email transaccional | **Brevo** (SMTP relay, ADR-019); recurso: Amazon SES | Via adaptador SMTP; SPF/DKIM/DMARC; bounces por webhook com token + IPs |
 | Web Push | Protocolo Web Push + VAPID (lib `webpush-go`) | Sem serviço pago obrigatório |
 | Push mobile (futuro) | Firebase Cloud Messaging / APNs | Só com app mobile |
-| Telegram (fase 2) | Telegram Bot API | Canal nativo; gratuito; ligação por deep link |
-| WhatsApp (fase 2) | **ElectroSoftware** (Evolution API, ADR-018); migração: Cloud API da Meta | ADR-018; não oficial (risco de banimento aceite pelo CEO), opt-in iniciado pelo utilizador, recurso a email/Telegram |
+| Discord (fase 2) | Discord API, com um bot da plataforma (ADR-045) | Pessoas e canais; gratuito; ligação por comando |
+| WhatsApp (fase 2) | **ElectroSoftware** (Evolution API, ADR-018); migração: Cloud API da Meta | ADR-018; não oficial (risco de banimento aceite pelo CEO), opt-in iniciado pelo utilizador, recurso a email/Discord |
 | SDKs de clientes (fase 2) | SDKs oficiais Sentry (MIT) | Protocolo de ingestão compatível (7.8, 19, ADR-017) |
 | Chat/ops | Slack incoming webhooks, Microsoft Teams, Discord | Como destinos de webhook (fase 5); mesmas defesas SSRF |
 | SMS (opcional) | Twilio ou provider local | Custo por mensagem; limitar por quota |
@@ -1416,7 +1417,7 @@ Express/Fastify/NestJS: contexto de request, correlação de trace, captura de e
 |---|---|---|
 | **0. Discovery** | Scope V1, user journeys, threat model curto, ADRs principais, SLOs, classificação de dados, diagramas, convenções do repositório | Scope aprovado, decisões documentadas, riscos e critérios de aceitação listados |
 | **1. Fundação** | Monorepo, config/env validada, logging, BD, migrations, auth, orgs, RBAC, projectos/ambientes, API keys, audit, CI | Auth + isolamento tenant em E2E; pipeline verde; backup/restore testado |
-| **2. MVP: error tracking + notificações** | Ingestão compatível com SDKs Sentry (envelope/store, DSN), issues e agrupamento, source maps e releases, alertas de erro (novo, regressão, pico), outbox + dispatcher, email/Telegram/WhatsApp, UI mínima, go-live mínimo | SDKs Sentry de ≥ 5 plataformas funcionam só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
+| **2. MVP: error tracking + notificações** | Ingestão compatível com SDKs Sentry (envelope/store, DSN), issues e agrupamento, source maps e releases, alertas de erro (novo, regressão, pico), outbox + dispatcher, email/Discord/WhatsApp, UI mínima, go-live mínimo | SDKs Sentry de ≥ 5 plataformas funcionam só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
 | **3. Métricas** | Ingestão de telemetria, Timescale, query API, métricas host/aplicação, quotas e cardinalidade | Load test base aprovado; comportamento sob sobrecarga documentado; retenção validada |
 | **4. Alertas de métricas e incidentes** | Evaluator, estado, dedup, incidentes, timeline, silences, SSE | E2E ingest → alerta → incidente → notificação |
 | **5. Webhooks e Web Push** | Cliente SSRF, webhooks com HMAC e Challenge-Echo, Web Push | Suite SSRF base aprovada; assinaturas verificáveis |
@@ -1765,7 +1766,7 @@ FEATURES_DISABLED=                              # interruptores: otlp_ingest, mo
 # Qualquer canal ainda sem conta activa pode ficar em "none" sem impedir o arranque (CTO #78).
 EMAIL_PROVIDER=smtp                             # smtp | none
 EMAIL_EVENTS_PROVIDER=brevo                     # brevo | none (montado apenas na api)
-TELEGRAM_PROVIDER=none                          # botapi | none
+DISCORD_PROVIDER=none                           # botapi | none
 WHATSAPP_PROVIDER=none                          # electrosoftware | none
 ARTIFACT_STORE=disk                             # volume partilhado /var/lib/vigia/artifacts entre api e worker
 
@@ -1777,10 +1778,10 @@ SMTP_FROM_ACCOUNT=Vigia <conta@mail.example.com>
 SMTP_REQUIRE_STARTTLS=true
 BREVO_WEBHOOK_TOKEN_FILE=/run/secrets/brevo_webhook_token   # apenas api
 
-# Adaptador Telegram Bot API (TASKS 2.7; fora de dev só https://api.telegram.org)
-TELEGRAM_BOT_USERNAME=
-TELEGRAM_BOT_TOKEN_FILE=/run/secrets/telegram_bot_token     # api e dispatcher
-TELEGRAM_WEBHOOK_SECRET_FILE=/run/secrets/telegram_webhook_secret # apenas api
+# Adaptador Discord (ADR-045; só https://discord.com, sem excepção)
+DISCORD_APPLICATION_ID=
+DISCORD_PUBLIC_KEY=
+DISCORD_BOT_TOKEN_FILE=/run/secrets/discord_bot_token       # api e dispatcher
 
 # Adaptador WhatsApp ElectroSoftware (ADR-018; fora de dev exige host confirmado na allowlist)
 WHATSAPP_SENDER_NUMBER=

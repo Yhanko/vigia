@@ -64,7 +64,7 @@ Os valores vivem numa tabela `plans` (uma linha, `beta`) e numa coluna `organiza
 
 ### 3.4 WhatsApp
 - Conta cada mensagem **aceite pelo fornecedor** (é o que é cobrado), não cada tentativa falhada.
-- A **80 %**: aviso por email ao owner. A **100 %**: as notificações por WhatsApp passam a `suppressed` com motivo `quota_exceeded` e o dispatcher envia o mesmo alerta por **Telegram e email** aos mesmos destinatários (se tiverem esses destinos), sem duplicar se já os tinham.
+- A **80 %**: aviso por email ao owner. A **100 %**: as notificações por WhatsApp passam a `suppressed` com motivo `quota_exceeded` e o dispatcher envia o mesmo alerta por **Discord e email** aos mesmos destinatários (se tiverem esses destinos), sem duplicar se já os tinham.
 - Os códigos de verificação de número (opt-in) contam para a quota, com limite adicional de **5 por número por dia**.
 
 ### 3.5 Retenção por tipo de dado
@@ -109,7 +109,7 @@ Quando houver planos pagos, os limites passam a vir da linha do plano da organiz
 |---|---|---|
 | Contadores perdidos num restart do Redis | Baixa / Médio | AOF `everysec`; reconstrução a partir de `usage_aggregates` e `issue_event_ids` (§3.3) |
 | Cliente legítimo bloqueado por um ciclo de erros | Média / Médio | Limite diário + aviso a 80 %; filtros de entrada; o owner vê o uso e pode corrigir a app |
-| Fatura de WhatsApp acima do previsto | Baixa / Alto | Quota rígida por organização, contagem só de mensagens aceites, fallback para Telegram/email |
+| Fatura de WhatsApp acima do previsto | Baixa / Alto | Quota rígida por organização, contagem só de mensagens aceites, fallback para Discord/email |
 | Job de retenção falha em silêncio | Média / Alto | Métrica da idade do chunk mais antigo e alerta da plataforma se passar de 31 dias |
 
 ## 6. Validação / Protótipo / Benchmark

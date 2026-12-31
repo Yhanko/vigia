@@ -10,8 +10,8 @@ Fornecedores (ADR-018, ADR-019, ADR-020):
 | Canal | Fornecedor | Recurso |
 |---|---|---|
 | email | Brevo (SMTP relay) | Amazon SES, por configuração (ADR-019) |
-| Telegram | Bot API (`https://api.telegram.org`) | nenhum; os destinatários têm outros canais |
-| WhatsApp | ElectroSoftware (BSP) | nenhum no MVP; segue por email/Telegram |
+| Discord | API do Discord (`https://discord.com`) | nenhum; os destinatários têm outros canais |
+| WhatsApp | ElectroSoftware (BSP) | nenhum no MVP; segue por email/Discord |
 
 ## Primeiros 5 minutos
 
@@ -38,18 +38,20 @@ Fornecedores (ADR-018, ADR-019, ADR-020):
 - Muitos bounces ou queixas → parar e investigar antes de continuar a enviar
   (a reputação do domínio protege todos os clientes).
 
-**Telegram:**
-- `401` → token do bot revogado: gerar outro no `@BotFather`, actualizar
-  o secret `telegram_bot_token` e reiniciar o `dispatcher`.
-- `429` → limite da Bot API; o dispatcher respeita o `retry_after`.
-- `403` para um chat → o utilizador bloqueou o bot: o destino fica inactivo,
-  é normal.
+**Discord** ([discord.md](discord.md)):
+- `discord_token_refused` (`401`) → token do bot revogado: gerar outro no portal
+  do Discord, actualizar `secrets/discord_bot_token.txt` e reiniciar a `api` e o
+  `dispatcher`. Os destinos dos clientes não são desligados, e os alertas repetem.
+- `429` → limite do Discord; o dispatcher respeita o `Retry-After`.
+- `discord_dm_closed`, `discord_missing_access`, `discord_unknown_channel` → o bot
+  foi bloqueado ou removido: o destino fica inactivo e o responsável recebe um
+  email. É normal.
 
 **WhatsApp (ElectroSoftware):**
 - ver [whatsapp-electrosoftware.md](whatsapp-electrosoftware.md);
 - o `HealthMonitor` marca o canal em baixo com os eventos `connection_down`;
 - quota mensal esgotada → `suppressed` com `quota_exceeded`. Não é falha
-  do fornecedor; a mensagem segue por email/Telegram (CTO #70).
+  do fornecedor; a mensagem segue por email/Discord (CTO #70).
 
 ## Comunicar
 

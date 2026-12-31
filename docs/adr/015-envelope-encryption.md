@@ -14,7 +14,7 @@
 O Vigia precisa de armazenar em PostgreSQL segredos e dados sensíveis que têm de ser **recuperados em plaintext em runtime** (não podem ser apenas *hashed*):
 
 - **Fase 1.2:** segredos TOTP de MFA (`users.mfa_secret_encrypted`).
-- **Fase 2.7:** `chat_id` do Telegram, números de telefone E.164 do WhatsApp e credenciais de destinos de notificação (`notification_destinations.config_encrypted`).
+- **Fase 2.7:** IDs do Discord (ADR-045), números de telefone E.164 do WhatsApp e credenciais de destinos de notificação (`notification_destinations.config_encrypted`).
 - **Fases 5–6:** segredos HMAC de webhooks de saída, subscriptions Web Push e credenciais de collectors pull (`collectors.config_encrypted`).
 
 Se a base de dados ou um backup vazar, estes valores não podem estar em plaintext. Além disso, precisamos de **rotação de chaves sem downtime** e de impedir **ataques de substituição de ciphertext** (mover um bloco encriptado do Tenant A para o Tenant B ou de uma coluna para outra).

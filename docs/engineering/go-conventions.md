@@ -53,7 +53,7 @@
 3. **Timeouts explícitos em toda a I/O:**
    - Proibido `http.Get`, `http.Post` e `http.DefaultClient` (imposto por `forbidigo`). Usar sempre `http.Client` configurado com `Timeout` e `Transport` próprio (ou `internal/platform/ssrf` para URLs de utilizador).
    - Sempre fechar `resp.Body.Close()` (`bodyclose`), `rows.Close()` (`sqlclosecheck`) e verificar `rows.Err()` (`rowserrcheck`).
-4. **Transacções curtas:** nunca executar chamadas HTTP externas (SMTP, Telegram, WhatsApp, webhooks) dentro de `database.WithTenantTx`; escrever na `notification_outbox` dentro da transacção e despachar fora.
+4. **Transacções curtas:** nunca executar chamadas HTTP externas (SMTP, Discord, WhatsApp, webhooks) dentro de `database.WithTenantTx`; escrever na `notification_outbox` dentro da transacção e despachar fora.
 
 ---
 

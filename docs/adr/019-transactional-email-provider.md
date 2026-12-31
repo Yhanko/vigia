@@ -14,7 +14,7 @@
 O Vigia envia dois tipos de email transaccional, com o mesmo fornecedor:
 
 - **De conta** (desde a Fase 1): verificação de email, recuperação de password, convites, avisos de segurança e avisos de quota (ADR-009).
-- **De alerta** (2.5–2.7): novo issue, regressão, pico e digest. É o canal da regra criada por defeito com cada projecto, e o **recurso** quando o WhatsApp (ADR-018) ou o Telegram falham. Com o WhatsApp num canal não oficial, o email é o canal que **tem** de chegar.
+- **De alerta** (2.5–2.7): novo issue, regressão, pico e digest. É o canal da regra criada por defeito com cada projecto, e o **recurso** quando o WhatsApp (ADR-018) ou o Discord (ADR-045) falham. Com o WhatsApp num canal não oficial, o email é o canal que **tem** de chegar.
 
 Restrições:
 

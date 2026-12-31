@@ -25,12 +25,12 @@ do VPS) valida:
 1. No repositório GitHub (*Settings → Secrets and variables → Actions*):
    - **Variable:** `VIGIA_PUBLIC_URL` = `https://<domínio-de-produção>`
    - **Secrets (canal independente do bot/dispatcher do Vigia):**
-     - `WATCHDOG_TELEGRAM_BOT_TOKEN` + `WATCHDOG_TELEGRAM_CHAT_ID` (grupo de operações da Yhanko), **e/ou**
+     - `WATCHDOG_DISCORD_WEBHOOK_URL` (webhook de um canal do Discord da equipa, sem relação com o bot dos clientes), **e/ou**
      - `WATCHDOG_ALERT_WEBHOOK_URL` (webhook externo de alertas/pager).
 2. *(Recomendado para detecção em 1–3 min)* Configurar também um monitor
    gratuito externo (UptimeRobot ou Healthchecks.io) apontado para
    `https://<domínio>/api/v1/status`, com aviso por email secundário e
-   Telegram, cobrindo o intervalo entre execuções do cron do GitHub.
+   Discord, cobrindo o intervalo entre execuções do cron do GitHub.
 
 ---
 

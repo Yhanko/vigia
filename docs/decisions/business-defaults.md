@@ -28,7 +28,7 @@
 | **Token de verificação de email** | **24 horas** | Uso único | Hash na BD |
 | **Token de reset de password** | **30 minutos** | Uso único | Revoga todas as sessões activas do utilizador após uso |
 | **Convite de organização** (`invitations`) | **7 dias** | Uso único | Revogável por `admin`/`owner` antes de aceite |
-| **Token de ligação Telegram** (`/start`, `/link`) | **10 minutos** | Uso único | CSPRNG, hash na BD |
+| **Código de ligação do Discord** (`/vigia ligar`) | **10 minutos** | Uso único | CSPRNG, hash na BD |
 | **Código de verificação WhatsApp** (opt-in) | **10 minutos** (6 dígitos) | Uso único, máx. **5 tentativas** | Invalida após 5 falhas |
 | **Ticket SSE** (Fase 4) | **30 segundos** | Uso único | Nunca token longo na URL |
 
@@ -60,8 +60,8 @@ Algoritmo: *sliding window* ou *token bucket* em Redis com headers `RateLimit-Li
 | Todo o `/api/v1/*`, antes da autenticação | Por IP | **1 200 req / min** | `429` + `Retry-After`; protege a consulta da sessão (CTO #118) |
 | Ingestão Sentry (`/api/{id}/envelope\|store`) | Por chave `dsn` **e** por organização | **1 000 eventos / min** por organização no **plano único do beta** (decisão do CEO, pergunta 4; valores por plano pago definidos depois do beta) | `429` + `Retry-After` + `X-Sentry-Rate-Limits` |
 | Ingestão de telemetria (`/api/v1/ingest/*`, Fase 3) | Por `vg_ing_` key, por org e por IP | Conforme quota do plano (default **600 req / min** por org no plano único do beta; a rever na Fase 3) | `429` / `503` + `Retry-After` |
-| Webhooks de entrada (Telegram / WhatsApp) | Por IP | **120 req / min** por IP | `429` + registo de abuso |
-| Notificações de saída (anti-ruído) | Por destino (email/Telegram/WhatsApp) | **10 notificações / hora** por destino (WhatsApp: também quota mensal da org) | Suprime excedentes com estado `suppressed` + digest |
+| Webhooks de entrada (Discord / WhatsApp / email) | Por IP | **120 req / min** por IP (Discord: 1200, e 20 por pessoa, ADR-045) | `429` + registo de abuso |
+| Notificações de saída (anti-ruído) | Por destino (email/Discord/WhatsApp) | **10 notificações / hora** por destino (WhatsApp: também quota mensal da org) | Suprime excedentes com estado `suppressed` + digest |
 
 
 ### 4.1 Alertas de erro — anti-ruído e picos (decisão do CTO, 2026-11-28, TASKS 2.5)
@@ -82,8 +82,8 @@ Algoritmo: *sliding window* ou *token bucket* em Redis com headers `RateLimit-Li
 
 | Severidade | Significado operacional | Exemplos | Comportamento padrão de notificação |
 |---|---|---|---|
-| **`critical`** | Serviço indisponível, perda de dados, erro bloqueante em produção ou regressão de alto impacto | Excepção `fatal`/`error` com pico em `production`, monitor DOWN confirmado, CPU > 95% sustentada | Notifica de imediato por todos os canais activos (WhatsApp, Telegram, Email) |
-| **`warning`** | Degradação relevante ou erro novo sem indisponibilidade total | Novo issue em `production`, erro em `staging`, latência P95 elevada, 80% da quota atingida | Notifica por Telegram e Email (WhatsApp apenas se o utilizador optar explicitamente) |
+| **`critical`** | Serviço indisponível, perda de dados, erro bloqueante em produção ou regressão de alto impacto | Excepção `fatal`/`error` com pico em `production`, monitor DOWN confirmado, CPU > 95% sustentada | Notifica de imediato por todos os canais activos (WhatsApp, Discord, Email) |
+| **`warning`** | Degradação relevante ou erro novo sem indisponibilidade total | Novo issue em `production`, erro em `staging`, latência P95 elevada, 80% da quota atingida | Notifica por Discord e Email (WhatsApp apenas se o utilizador optar explicitamente) |
 | **`info`** | Evento informativo ou mudança de estado de baixa urgência | Recuperação de incidente, resumo/digest diário, novo deploy/release | In-app / Email digest (nunca WhatsApp) |
 
 ---

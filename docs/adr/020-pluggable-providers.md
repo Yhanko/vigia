@@ -77,7 +77,7 @@ internal/modules/notifications/
     ├── email/smtp/            # SMTP genérico (Mailpit em dev; serve a Brevo, o SES e a Resend por SMTP)
     ├── email/brevo/           # só os eventos (webhook de bounces e queixas)
     ├── email/ses/             # (futuro) eventos via SNS
-    ├── telegram/botapi/
+    ├── discord/botapi/        # ADR-045
     ├── whatsapp/electrosoftware/
     └── whatsapp/metacloud/    # (futuro)
 cmd/vigia/providers.go         # registo: nome configurado → construtor do adaptador
@@ -96,7 +96,7 @@ Forma indicativa; os nomes exactos ficam no código, mas a separação é obriga
 ```go
 // port/sender.go
 type Sender interface {
-    Channel() Channel           // email | telegram | whatsapp
+    Channel() Channel           // email | discord | whatsapp
     Provider() string           // "brevo", "electrosoftware"… só para registo, métricas e histórico
     Capabilities() Capabilities
     Send(ctx context.Context, to Destination, msg OutboundMessage) (SendResult, error) // erros: *DeliveryError
@@ -139,7 +139,7 @@ Cada adaptador declara o que sabe fazer. O domínio decide a partir daqui e nunc
 Uma capacidade nova entra na tabela e no tipo `Capabilities`, com um valor por defeito seguro para os adaptadores que já existem.
 
 ### 3.5 Registo e configuração
-- **Escolha por variável:** `EMAIL_PROVIDER=smtp`, `EMAIL_EVENTS_PROVIDER=brevo`, `TELEGRAM_PROVIDER=botapi`, `WHATSAPP_PROVIDER=electrosoftware` (ou `none`).
+- **Escolha por variável:** `EMAIL_PROVIDER=smtp`, `EMAIL_EVENTS_PROVIDER=brevo`, `DISCORD_PROVIDER=botapi`, `WHATSAPP_PROVIDER=electrosoftware` (ou `none`).
 - **Configuração própria de cada adaptador**, com prefixo próprio (`BREVO_*`, `ELECTROSOFTWARE_*`, `META_WHATSAPP_*`). Validada **no arranque**: um nome desconhecido, uma configuração em falta ou um host fora da allowlist fazem o processo **recusar arrancar**. Nunca se descobre o erro no primeiro envio.
 - **`cmd/vigia/providers.go`** é o único `switch` sobre nomes de fornecedores: um mapa `nome → construtor`. Acrescentar um fornecedor é uma entrada neste mapa.
 - **Segredos sempre como ficheiro** (`*_FILE`, README §26), com nomes por fornecedor (`brevo_webhook_token`, `electrosoftware_api_key`, …).

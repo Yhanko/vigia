@@ -50,7 +50,7 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
 ### 2.3 Canal de alerta externo independente (§14.3)
 
 #### Opção A — Workflow agendado externo (GitHub Actions) + serviço de uptime SaaS secundário (escolhida)
-- **Prós:** corre completamente fora do VPS do Vigia (infraestrutura independente), zero custo adicional para começar, alerta por canal independente (webhook/Telegram/email próprio via segredos separados do Vigia) quando `/api/v1/status` falha, devolve erro ou o certificado TLS está a menos de 14 dias de expirar. Pode ser complementado com UptimeRobot / Healthchecks.io para probes de minuto a minuto.
+- **Prós:** corre completamente fora do VPS do Vigia (infraestrutura independente), zero custo adicional para começar, alerta por canal independente (webhook do Discord/email próprio via segredos separados do Vigia) quando `/api/v1/status` falha, devolve erro ou o certificado TLS está a menos de 14 dias de expirar. Pode ser complementado com UptimeRobot / Healthchecks.io para probes de minuto a minuto.
 - **Contras:** o cron do GitHub Actions tem granularidade mínima de 5 minutos e jitter ocasional; por isso recomenda-se combinar com um monitor externo gratuito (ex.: Healthchecks.io / UptimeRobot) a cada 1–3 minutos apontado para `/api/v1/status`.
 
 ---
@@ -62,7 +62,7 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
   - **`caddy`** (`caddy:2.11.9-alpine`, fixado por digest) é o **único** serviço que publica portas públicas (`80:80` e `443:443`), com `read_only: true`, `cap_drop: ALL`, `cap_add: [NET_BIND_SERVICE]`, `no-new-privileges:true`, limites de CPU/memória/PIDs e volumes dedicados para certificados/dados ACME.
   - **`api`** e **`web`** deixam de publicar portas no host (`ports: !reset []`) e só recebem tráfego através do `caddy` na rede `edge` (`web` usa `networks: !override [edge]`); `api` configura `APP_ENV=production` (ou `staging`) e `TRUSTED_PROXIES` restrito à sub-rede privada do Docker para o cálculo correcto de `ClientIP` (CTO #21).
   - **`db`**, **`redis`**, **`worker`**, **`migrate`** e **`backup`** permanecem exclusivamente na rede `backend` (`internal: true`), sem portas publicadas e sem acesso à internet.
-  - **`dispatcher`** liga-se à rede `backend` (para PostgreSQL e Redis) e à rede dedicada **`egress`** (com saída para a internet e sem portas publicadas) para entregar notificações por SMTP/Brevo, Telegram e ElectroSoftware (CTO #76).
+  - **`dispatcher`** liga-se à rede `backend` (para PostgreSQL e Redis) e à rede dedicada **`egress`** (com saída para a internet e sem portas publicadas) para entregar notificações por SMTP/Brevo, Discord e ElectroSoftware (CTO #76).
   - **`mailpit`** é desactivado no overlay de produção (`profiles: ["dev-only"]`).
   - A porta de administração **`9090`** (`/health/live`, `/health/ready`, `/metrics`) nunca é publicada nem encaminhada pelo `Caddyfile`.
 
@@ -106,7 +106,7 @@ Para abrir o go-live mínimo da Fase 2 (TASKS 2.9) sem expor dados sensíveis do
   - `GET https://<domínio>/api/v1/status` → HTTP `200` e JSON válido em < 5 s;
   - `GET https://<domínio>/metrics` → bloqueado (`404`/`403`, nunca `200`);
   - Validade do certificado TLS ≥ 14 dias.
-- Em caso de falha (após 2 tentativas consecutivas para evitar falsos positivos), envia alerta por um **canal externo independente** (Telegram bot secundário ou webhook dedicado configurado em segredos do GitHub, fora do VPS do Vigia).
+- Em caso de falha (após 2 tentativas consecutivas para evitar falsos positivos), envia alerta por um **canal externo independente** (webhook de um canal do Discord da Yhanko, ADR-045 §3.7, ou outro webhook dedicado configurado em segredos do GitHub, fora do VPS do Vigia).
 
 ---
 

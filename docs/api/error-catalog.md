@@ -41,7 +41,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `REAUTH_REQUIRED` | `401` | Operação de alto risco exige re-autenticação recente (≤ 10 min) |
 | `SSO_LOGIN_EXPIRED` | `401` | O pedido de login por SSO expirou, já foi usado ou veio de outro browser |
 | `INVALID_API_KEY` | `401` | Chave `vg_ing_` ou `vg_cli_` malformada, desconhecida, expirada ou revogada |
-| `INVALID_WEBHOOK_SECRET` | `401` | Webhook recebido de um fornecedor (Telegram, WhatsApp, email) com assinatura ou segredo inválido |
+| `INVALID_WEBHOOK_SECRET` | `401` | Webhook recebido de um fornecedor (Discord, WhatsApp, email) com assinatura ou segredo inválido |
 
 ### 2.2 Autorização e CSRF (`403`)
 | Código (`error.code`) | HTTP | Quando usar |
@@ -68,6 +68,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `METHOD_NOT_ALLOWED` | `405` | Método HTTP não suportado na rota |
 | `CONFLICT` | `409` | Violação de unicidade (ex.: slug de organização/projecto já existente, membro já adicionado) |
 | `INVALID_STATE` | `409` | O estado actual do recurso não permite a acção (ex.: reconhecer um incidente já resolvido) |
+| `INVITATION_REFUSED` | `409` | A pessoa recusou alertas desta organização no Discord e não pode ser convidada outra vez |
 | `IDEMPOTENCY_CONFLICT` | `409` | Mesma `Idempotency-Key` reutilizada com payload diferente |
 | `IDEMPOTENCY_IN_PROGRESS` | `409` | Pedido concorrente com a mesma `Idempotency-Key` ainda em execução |
 | `PAYLOAD_TOO_LARGE` | `413` | Body acima de `API_MAX_BODY_BYTES` / `INGEST_MAX_PAYLOAD_BYTES` ou limite descomprimido |
@@ -83,6 +84,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | `SSRF_BLOCKED` | `400` | URL de destino bloqueada pelas defesas SSRF (IP privado, loopback, metadata, esquema inválido) |
 | `QUERY_TOO_EXPENSIVE` | `422` | Pesquisa de logs ou traces interrompida ao fim de 3 s (ADR-022 §3.4): reduzir o intervalo ou acrescentar filtros |
 | `WEBHOOK_VERIFICATION_FAILED` | `422` | Destino falhou o desafio Challenge-Echo |
+| `DESTINATION_UNREACHABLE` | `422` | O bot do Discord não consegue escrever naquele canal ou àquela pessoa |
 | `SSO_DNS_RECORD_NOT_FOUND` | `422` | O registo DNS que prova o domínio ainda não existe |
 | `DB_PRIVILEGE_VIOLATION` | `422` | O utilizador da base de dados do collector tem mais permissões do que só leitura |
 
@@ -90,7 +92,7 @@ Todas as respostas de erro sob `/api/v1/*` usam exclusivamente este envelope JSO
 | Código (`error.code`) | HTTP | Quando usar |
 |---|---|---|
 | `INTERNAL_ERROR` | `500` | Erro interno inesperado ou panic recuperado (mensagem genérica fixa; detalhe só nos logs com `request_id`) |
-| `UPSTREAM_UNAVAILABLE` | `502` | Fornecedor externo (Telegram, WhatsApp, SMTP) falhou durante operação síncrona de teste/verificação |
+| `UPSTREAM_UNAVAILABLE` | `502` | Fornecedor externo (Discord, WhatsApp, SMTP) falhou durante operação síncrona de teste/verificação |
 | `COLLECTOR_EXECUTION_FAILED` | `502` | A origem de um collector não respondeu ou respondeu mal; a mensagem traz o código da falha |
 | `SERVICE_UNAVAILABLE` | `503` | Backpressure activo (semáforo Argon2id saturado, fila cheia ou dependência indisponível); inclui `Retry-After` |
 | `WEBPUSH_NOT_CONFIGURED` | `503` | Esta instalação não tem chaves VAPID, por isso não envia notificações do browser |

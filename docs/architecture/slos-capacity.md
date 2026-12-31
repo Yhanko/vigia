@@ -19,10 +19,10 @@
 | **Processamento de erros (`worker`)** | Atraso entre `received_at` e persistência do `issue`/`issue_event` | **P95 ≤ 10 s** (P99 ≤ 30 s) | 30 dias | Sob carga normal (fora de rajadas acima de quota) |
 | **Alertas de erro (novo issue / regressão)** | Atraso entre persistência do evento e escrita na `notification_outbox` | **P95 ≤ 15 s** | 30 dias | Transacção atómica no `worker` |
 | **Alertas de pico / métricas (Fase 2.5 / 4)** | Atraso entre condição atingida e avaliação/disparo | **≤ 2× intervalo de avaliação** | 30 dias | Conforme README §14.4 |
-| **Dispatcher de notificações** | Atraso entre registo na `notification_outbox` e **1.ª tentativa de envio** ao fornecedor (email/Telegram/WhatsApp) | **P95 ≤ 15 s** (P99 ≤ 45 s) | 30 dias | Mede a **tentativa**, não a recepção no dispositivo (§7.7) |
+| **Dispatcher de notificações** | Atraso entre registo na `notification_outbox` e **1.ª tentativa de envio** ao fornecedor (email/Discord/WhatsApp) | **P95 ≤ 15 s** (P99 ≤ 45 s) | 30 dias | Mede a **tentativa**, não a recepção no dispositivo (§7.7) |
 | **UI Web (`web/`)** | Disponibilidade dos assets estáticos + `/api/v1/status` | **99,5%** (meta V1: **99,9%**) | 30 dias | — |
 
-**Objectivo combinado do MVP (TASKS Fase 2):** do erro ocorrer na app do cliente até a 1.ª tentativa de entrega no Telegram/WhatsApp/Email em **< 60 segundos** (orçamento: ~10 s worker + ~15 s outbox/dispatcher + latência do fornecedor).
+**Objectivo combinado do MVP (TASKS Fase 2):** do erro ocorrer na app do cliente até a 1.ª tentativa de entrega no Discord/WhatsApp/Email em **< 60 segundos** (orçamento: ~10 s worker + ~15 s outbox/dispatcher + latência do fornecedor).
 
 ---
 
@@ -38,7 +38,7 @@ Pressupostos iniciais para um servidor VPS dedicado de entrada (ex.: **4 vCPU, 8
 | Ingestão de erros sustentada (média) | **~2 eventos/s** (picos diurnos 10–20 ev/s) | **~10 eventos/s** (picos 50–100 ev/s) | Derivado das quotas mensais |
 | Ingestão de erros em rajada (burst) | **250 eventos/s** durante 5 min | **1 000 eventos/s** durante 5 min | Fila Redis como amortecedor + `429`/`X-Sentry-Rate-Limits` |
 | Ingestão de métricas (Fase 3) | N/A no MVP | **1 000 pontos/s** (burst 5 000/s) | Escrita em lote (`COPY`) + TimescaleDB |
-| Notificações (email + Telegram + WhatsApp) | Até **5 000/dia** (com quota mensal de WhatsApp por org) | Até **25 000/dia** | Dispatcher com rate limit por canal/destino |
+| Notificações (email + Discord + WhatsApp) | Até **5 000/dia** (com quota mensal de WhatsApp por org) | Até **25 000/dia** | Dispatcher com rate limit por canal/destino |
 | Tamanho médio por `issue_event` | ≤ **16 KB** bruto após truncagem/scrubbing | ≤ **16 KB** bruto | Limites de frames/breadcrumbs + descarte de `request.data` |
 
 ### 2.1 Orçamento de armazenamento (30 dias de retenção)

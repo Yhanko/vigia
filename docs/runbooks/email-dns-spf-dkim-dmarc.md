@@ -4,7 +4,7 @@
 
 O email é o canal principal de conta (verificação, recuperação de password,
 convites, avisos de segurança) e o **recurso automático** quando o WhatsApp
-ou o Telegram falham. Este guia cobre a autenticação do domínio de envio na
+ou o Discord falham. Este guia cobre a autenticação do domínio de envio na
 **Brevo** (SMTP relay) e a verificação obrigatória antes do go-live.
 
 ---

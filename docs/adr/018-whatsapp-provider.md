@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Responsável:** CEO (decisão); CTO (Claude) (desenho e salvaguardas)
 - **Revisão CTO:** Aprovado com salvaguardas obrigatórias (2026-11-28). **O CTO recomendou a Cloud API oficial da Meta** (§2, opção B); o CEO decidiu pela ElectroSoftware.
-- **Fase bloqueada:** Antes do canal WhatsApp da TASKS 2.7 (o email e o Telegram não dependem deste ADR)
+- **Fase bloqueada:** Antes do canal WhatsApp da TASKS 2.7 (o email e o Discord não dependem deste ADR)
 - **Referências:** ADR-020 (fornecedores trocáveis); README §7.7 (WhatsApp, regra emendada por este ADR), §15; TASKS 2.6, 2.7; ADR-004, ADR-009, ADR-015; `docs/decisions/perguntas-ceo.md` (perguntas 4, 8 e 10); `docs/decisions/business-defaults.md` §4 e §4.1
 
 ---
@@ -56,7 +56,7 @@ O CEO escolheu a **ElectroSoftware**, um intermediário que fornece uma **instâ
 - O canal WhatsApp do Vigia usa **uma instância da ElectroSoftware** ligada a **um número dedicado da Yhanko**.
 - O número **não pode ser** o número principal da empresa nem um número pessoal: se for banido, só se perde o canal de alertas.
 - **Uma só instância para toda a plataforma.** Os clientes não ligam números próprios; recebem alertas do número do Vigia.
-- **O WhatsApp é um canal "beta" e nunca o único canal.** Todos os destinatários têm também email, e o dispatcher passa para email/Telegram quando o WhatsApp falhar (§3.6). O canal **não bloqueia o go-live** (decisão do CEO na pergunta 8).
+- **O WhatsApp é um canal "beta" e nunca o único canal.** Todos os destinatários têm também email, e o dispatcher passa para email/Discord quando o WhatsApp falhar (§3.6). O canal **não bloqueia o go-live** (decisão do CEO na pergunta 8).
 
 ### 3.2 Configuração e segredos
 - `WHATSAPP_BASE_URL`:
@@ -119,13 +119,13 @@ A documentação não descreve assinatura, por isso:
 - **Verificação:** um job periódico (fila `maintenance`, de minuto a minuto) chama `GET /instance/connectionState` e regista a métrica `whatsapp_instance_state`. Os eventos `connection.update` actualizam o estado de imediato.
 - **Estado diferente de `open` durante mais de 2 min:**
   - o canal fica **degradado**;
-  - as notificações WhatsApp pendentes e novas passam para **email (e Telegram, se o utilizador tiver)**, com motivo `channel_unavailable`;
+  - as notificações WhatsApp pendentes e novas passam para **email (e Discord, se o utilizador tiver)**, com motivo `channel_unavailable`;
   - a Yhanko recebe um alerta interno por email.
 - **Religar o número** é um procedimento manual do runbook, feito por um administrador da Yhanko no painel da ElectroSoftware. **O QR code nunca passa pelo Vigia** nem é mostrado aos clientes.
 - **Banimento:** se o número for banido, o canal fica desligado para todos, com aviso aos owners. A recuperação é ligar um número novo e repetir o opt-in de todos os destinos, porque o número de origem muda. O runbook descreve os passos.
 
 ### 3.7 Quota e anti-ruído
-- **Quota:** 200 mensagens/mês por organização (ADR-009), contadas no envio aceite. A 80 % e a 100 %, avisa-se o owner por email. A 100 %, os alertas seguem por email/Telegram (`suppressed` com motivo `quota_exceeded` no WhatsApp).
+- **Quota:** 200 mensagens/mês por organização (ADR-009), contadas no envio aceite. A 80 % e a 100 %, avisa-se o owner por email. A 100 %, os alertas seguem por email/Discord (`suppressed` com motivo `quota_exceeded` no WhatsApp).
 - **Ritmo global da instância**, para reduzir o risco de banimento:
   - no máximo **20 mensagens por minuto** em toda a plataforma, com um intervalo aleatório de 1–3 s entre mensagens;
   - o excedente espera na fila (não se perde).
@@ -163,7 +163,7 @@ A regra "Só API oficial; bibliotecas não oficiais são proibidas" passa a: "**
 
 | Risco | Probabilidade / Impacto | Mitigação |
 |---|---|---|
-| Banimento do número por automação não oficial | **Média** / Alto | Número dedicado; opt-in iniciado pelo utilizador; ritmo global baixo; só números verificados; anti-ruído; recurso a email/Telegram; migração para a API oficial ao primeiro banimento (§3.8) |
+| Banimento do número por automação não oficial | **Média** / Alto | Número dedicado; opt-in iniciado pelo utilizador; ritmo global baixo; só números verificados; anti-ruído; recurso a email/Discord; migração para a API oficial ao primeiro banimento (§3.8) |
 | Instância desligada (sessão expirada, telemóvel, fornecedor) | Média / Médio | Verificação de minuto a minuto, recurso automático a email, alerta interno, procedimento de religação no runbook |
 | Webhook falsificado (sem assinatura) | Média / Médio | Segredo de 32 bytes no caminho, `404` para token errado, `instance` validada, rate limit, efeitos limitados a opt-in e opt-out, testes negativos |
 | Opt-in falsificado por pedido forjado | Baixa / Médio | O código tem de vir do número pedido (`remoteJid`), é de uso único, expira e tem tentativas limitadas; o segredo do webhook impede pedidos de fora |

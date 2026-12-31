@@ -5,7 +5,7 @@
 - **Responsável:** Desenvolvedor (Gemini) · Revisão: CTO (Claude)
 - **Referências:** README §10, §11.1–11.9, §17.3; ADR-005, ADR-008, ADR-015; TASKS 0.3
 
-> Documento vivo. Deve ser revisto **antes** de cada funcionalidade de alto risco (1.2 Auth/RBAC, 2.2 Ingestão Sentry, 2.7 Telegram/WhatsApp, 5/6 SSRF e Collectors).
+> Documento vivo. Deve ser revisto **antes** de cada funcionalidade de alto risco (1.2 Auth/RBAC, 2.2 Ingestão Sentry, 2.7 Discord/WhatsApp, 5/6 SSRF e Collectors).
 
 ---
 
@@ -17,8 +17,8 @@
 | A2 | Credenciais e API keys (`vg_ing_`, `vg_cli_`, `dsn`, segredos de sessão/pepper/KEK) | Segredo | Ingestão fraudulenta, leitura não autorizada ou tomada de conta |
 | A3 | Identidades de utilizadores (passwords Argon2id, sessões, segredos TOTP/MFA, emails) | Segredo / PII | Account takeover, escalada para `owner`/`admin` |
 | A4 | Metadata dos tenants (organizações, projectos, membros, regras, audit logs) | Confidencial | Fuga cross-tenant, violação legal (Lei n.º 22/11) |
-| A5 | Segredos de canais e integrações (token bot Telegram, credenciais WhatsApp/SMTP, webhooks HMAC, credenciais de collectors) | Segredo | Abuso financeiro (WhatsApp pago), envio de phishing em nome da Yhanko, acesso a BDs de clientes |
-| A6 | Contactos e subscriptions de notificação (números de telefone E.164, `chat_id` Telegram, Web Push keys) | Confidencial / PII | Spam, assédio, fuga de dados pessoais |
+| A5 | Segredos de canais e integrações (token do bot do Discord, credenciais WhatsApp/SMTP, webhooks HMAC, credenciais de collectors) | Segredo | Abuso financeiro (WhatsApp pago), envio de phishing em nome da Yhanko, acesso a BDs de clientes |
+| A6 | Contactos e subscriptions de notificação (números de telefone E.164, IDs do Discord, Web Push keys) | Confidencial / PII | Spam, assédio, fuga de dados pessoais |
 | A7 | Dados de incidentes, alertas e `audit_logs` | Confidencial / Integridade | Ocultação de intrusão, perda de rasto forense |
 | A8 | Metadata de infraestrutura (rede interna, containers, Docker secrets, backups) | Segredo | Movimento lateral, acesso directo a PostgreSQL/Redis |
 | A9 | Disponibilidade e integridade da plataforma | Operacional | Cegueira operacional dos clientes durante incidentes reais |
@@ -32,13 +32,13 @@ flowchart LR
   subgraph Internet["Zona Não Confiável (Internet)"]
     Browser["Browser / UI (Utilizadores)"]
     SDKs["SDKs Sentry / Scripts / Servidores"]
-    ExtProviders["Telegram / Meta WhatsApp / SMTP / Destinos Webhook"]
+    ExtProviders["Discord / Meta WhatsApp / SMTP / Destinos Webhook"]
   end
 
   subgraph Edge["TB-1 / TB-2 / TB-5: Edge (Reverse Proxy TLS + vigia api)"]
     API["Product API (/api/v1/*)"]
     Ingest["Ingestion (/api/{public_id}/envelope|store, /ingest/*)"]
-    InWebhooks["Webhooks Entrada (Telegram / WhatsApp)"]
+    InWebhooks["Webhooks Entrada (Discord / WhatsApp)"]
   end
 
   subgraph Core["TB-3: Rede Interna Backend (internal: true)"]
@@ -65,8 +65,8 @@ flowchart LR
 - **TB-1 (Browser → Product API `/api/v1/*`):** tráfego autenticado por cookie `HttpOnly` + CSRF ou `vg_cli_`.
 - **TB-2 (SDKs/Clientes → Ingestão):** tráfego não confiável de alto volume; chaves `dsn` são públicas em browsers.
 - **TB-3 (Processos Vigia → PostgreSQL/Redis):** rede Docker `backend` (`internal: true`), sem acesso à internet nem portas públicas.
-- **TB-4 (Vigia → Serviços Externos):** notificações (Telegram, WhatsApp, SMTP, Webhooks) e futuros collectors/monitors (vector principal de SSRF).
-- **TB-5 (Telegram/Meta → Webhooks de Entrada):** pedidos vindos da internet que alteram estado (ligação de conta, opt-out, estados de entrega).
+- **TB-4 (Vigia → Serviços Externos):** notificações (Discord, WhatsApp, SMTP, Webhooks) e futuros collectors/monitors (vector principal de SSRF).
+- **TB-5 (Discord/ElectroSoftware → Webhooks de Entrada):** pedidos vindos da internet que alteram estado (ligação de conta, opt-out, estados de entrega).
 - **TB-6 (Operação Interna):** `/health/live`, `/health/ready` e `/metrics` (Prometheus), nunca expostos publicamente.
 
 ---
@@ -87,7 +87,7 @@ flowchart LR
 | Categoria | Ameaça concreta | Controlo obrigatório | Fase |
 |---|---|---|---|
 | **S** (Spoofing) | Uso de chave `dsn` de outro projecto ou chave revogada; spoofing de `occurredAt` | Validar `(public_key, public_id)` em conjunto; parsing por posição; revogação imediata com invalidação Redis (`cred:dsn:<public_key>` para `dsn`, `cred:<kind>:<prefix>` para `ingest`/`client`); guardar `received_at` do servidor e rejeitar timestamps absurdos | 2.1 / 2.2 / 3 |
-| **T** (Tampering) | Envelopes malformados com `length` mentiroso; queue poisoning; injecção de HTML/markup que chega a Telegram/UI | Parser streaming com limites estritos + `go test -fuzz`; escape HTML no Telegram; renderização como texto na UI | 2.2 / 2.7 / 2.8 |
+| **T** (Tampering) | Envelopes malformados com `length` mentiroso; queue poisoning; injecção de HTML/markup que chega ao Discord/UI | Parser streaming com limites estritos + `go test -fuzz`; texto dentro de um bloco de código e sem menções no Discord; renderização como texto na UI | 2.2 / 2.7 / 2.8 |
 | **R** (Repudiation) | Cliente ou atacante nega envio de rajadas/eventos ou uso anómalo de chave | Registo estruturado com `event_id`, `received_at`, `credential_id`/`prefix` mascarado (nunca `public_key` completa) e auditoria de uso anómalo de keys (§10.2) | 1.3 / 2.2 |
 | **I** (Info Disclosure) | SDK envia passwords, cookies, cartões ou request bodies (PII) para o Vigia | Descartar `request.data`/cookies por defeito; scrubbing no servidor **antes** de enfileirar (independente de `send_default_pii`) | 2.2 / 2.3 |
 | **D** (DoS) | Zip-bomb (`gzip`/`br`/`deflate`), loop infinito de erros num SDK (flood), JSON profundo, explosão de cardinalidade, *noisy neighbor* | Limite do tamanho **descomprimido**; profundidade máxima JSON; rate limit + `429` + `X-Sentry-Rate-Limits`; quotas diárias por org; filas/concorrência por tenant; allowlist de labels na Fase 3 | 2.0 / 2.2 / 3 |
@@ -109,19 +109,19 @@ flowchart LR
 | **S** (Spoofing) | Receptor de webhook não consegue validar que o pedido veio do Vigia; abuso de WhatsApp pago para números de terceiros | Assinatura HMAC-SHA256 (`timestamp + "." + body`) + Challenge-Echo (Fase 5); **opt-in obrigatório por código** no WhatsApp + quota mensal (Fase 2.7) | 2.7 / 5 |
 | **T** (Tampering) | Alteração em trânsito ou replay de payloads de webhook | TLS 1.2+ obrigatório; assinatura HMAC-SHA256 sobre payload canonicalizado + header `X-Vigia-Timestamp` (janela de 5 min) + `X-Vigia-Event-Id` idempotente | 5 |
 | **R** (Repudiation) | Divergência sobre se uma notificação foi enviada ou falhou | Histórico persistido em `notifications` (`pending | sent | failed | suppressed`, `attempt_count`, `providerMessageID`, erro redigido); documentação explícita de que "tentativa ≠ recepção no dispositivo" (§7.7) | 2.6 |
-| **I** (Info Disclosure / SSRF) | Fuga de PII/stack traces em previews; SSRF para rede interna (`127.0.0.1`, `169.254.169.254`, `db:5432`/`redis:6379`) via DNS rebinding ou redirects | Previews só com resumo curto + link autenticado; na Fase 2.7 apenas hosts fixos dos fornecedores (`api.telegram.org`, API Meta/BSP, SMTP); nas Fases 5–7 cliente `internal/platform/ssrf` obrigatório + egress policy | 2.6 / 2.7 / 5–7 |
+| **I** (Info Disclosure / SSRF) | Fuga de PII/stack traces em previews; SSRF para rede interna (`127.0.0.1`, `169.254.169.254`, `db:5432`/`redis:6379`) via DNS rebinding ou redirects | Previews só com resumo curto + link autenticado; na Fase 2.7 apenas hosts fixos dos fornecedores (`discord.com`, API Meta/BSP, SMTP); nas Fases 5–7 cliente `internal/platform/ssrf` obrigatório + egress policy | 2.6 / 2.7 / 5–7 |
 | **D** (DoS) | Fornecedor externo lento/indisponível bloqueia o dispatcher ou estoura custos de WhatsApp | Timeouts explícitos (`http.Client` dedicado), retries com backoff exponencial + jitter, DLQ, circuit breaker por canal, rate limit por destino e quota mensal de WhatsApp com fallback | 2.6 / 2.7 |
 | **E** (Elevation) | N/A — fronteira de saída para terceiros: destinos externos não recebem credenciais nem privilégios internos da plataforma; qualquer tentativa de atingir serviços internos é tratada como SSRF em **I** acima | Garantir que headers/credenciais internos nunca são encaminhados para destinos externos (§11.2) | 5–7 |
 
-### TB-5 — Webhooks de Entrada (Telegram e WhatsApp)
+### TB-5 — Webhooks de Entrada (Discord e WhatsApp)
 | Categoria | Ameaça concreta | Controlo obrigatório | Fase |
 |---|---|---|---|
-| **S** (Spoofing) | Atacante envia payloads falsos para `/integrations/telegram/webhook` ou webhook WhatsApp para associar contas ou forjar estados | Telegram: validar `X-Telegram-Bot-Api-Secret-Token` em tempo constante. WhatsApp: validar `X-Hub-Signature-256` (HMAC-SHA256). Tokens de ligação `/start <token>` CSPRNG, uso único, expiram em 10 min | 2.7 |
-| **T** (Tampering) | Modificação em trânsito ou replay de callbacks de estado (`sent`/`delivered`/`failed`) | TLS 1.2+ + verificação HMAC/secret token + idempotência por ID do evento do fornecedor | 2.7 |
-| **R** (Repudiation) | Contestação de opt-out ("PARAR"/"STOP") ou associação/desassociação de conta | Registo auditável de cada ligação (`/start`, `/link`), opt-out e mudança de estado de destino | 2.7 |
-| **I** (Info Disclosure) | N/A — endpoints de webhook de entrada apenas ingerem callbacks dos fornecedores e respondem `200` com corpo vazio/mínimo, sem devolver dados de utilizadores ou tenants | Nunca ecoar payloads nem detalhes internos em respostas de erro de webhooks | 2.7 |
-| **D** (DoS) | Flood nos endpoints públicos de webhook | Limite de body estrito + rate limit por IP | 2.7 |
-| **E** (Elevation) | Utilizador sem permissão tenta associar grupo Telegram a projecto via `/link <token>` | O token de `/link` só é emitido mediante verificação RBAC (`notification_policy:manage`) na API autenticada; webhooks nunca concedem sessão nem privilégios | 2.7 |
+| **S** (Spoofing) | Atacante envia payloads falsos para o endpoint de interacções do Discord ou para o webhook do WhatsApp, para associar contas ou forjar estados; alguém liga ou aceita alertas em nome de outra pessoa | Discord: assinatura Ed25519 sobre timestamp + corpo, verificada antes de ler o JSON; o ID é sempre o da interacção assinada; só o próprio ID aceita um convite (ADR-045). WhatsApp: token secreto no caminho, em tempo constante. Códigos de ligação CSPRNG, uso único, 10 min | 2.7 |
+| **T** (Tampering) | Modificação em trânsito ou replay de comandos e callbacks | TLS 1.2+; no Discord recusam-se pedidos com mais de 5 min e a repetição do mesmo ID de interacção (sem Redis, nada é feito); idempotência por ID do evento do fornecedor | 2.7 |
+| **R** (Repudiation) | Contestação de opt-out ("PARAR"/"STOP", `/vigia parar`), de convite aceite ou de associação de conta | Registo de auditoria de cada ligação, convite, resposta, opt-out e remoção, sem IDs do fornecedor | 2.7 |
+| **I** (Info Disclosure) | A resposta a um comando do Discord revela organizações ou projectos a quem não deve | Respostas visíveis só para quem escreveu; num canal, só a quem gere o servidor; numa conversa privada, só as ligações dessa pessoa. Os limites de convites dão a mesma mensagem, para não revelar outra organização. Os outros webhooks respondem sem corpo | 2.7 |
+| **D** (DoS) | Flood nos endpoints públicos de webhook; convites usados para incomodar alguém | Limite de body e rate limit por IP, e por pessoa no Discord; 20 convites por dia e organização, 3 por dia e pessoa; recusar impede novos convites | 2.7 |
+| **E** (Elevation) | Pessoa sem permissão liga um canal a uma organização ou projecto | O código só é emitido com a permissão necessária, que volta a ser verificada quando é usado; no Discord, é preciso "Gerir servidor" no payload assinado; webhooks nunca concedem sessão nem privilégios | 2.7 |
 
 ### TB-6 — Operação Interna e Cadeia de Fornecimento
 | Categoria | Ameaça concreta | Controlo obrigatório | Fase |
@@ -164,5 +164,5 @@ flowchart LR
 ## 5. Riscos residuais conhecidos na Fase 0
 
 1. **Abuso de chaves `dsn` públicas:** como a chave `dsn` é pública por natureza (visível em browsers), um actor externo pode tentar gerar flood ou consumir a quota de um projecto. **Importante:** `allowed_origins` trava apenas abuso proveniente de browsers (via CORS); scripts fora do browser forjam trivialmente o header `Origin`. Por isso, **a defesa real contra flood com DSN é rate limit + quotas + revogação/rotação imediata** (complementada por inbound filters).
-2. **Garantia fim-a-fim de notificações externas:** email, Telegram e WhatsApp dependem de terceiros; o Vigia garante entrega até ao fornecedor com retries/DLQ e regista o estado de entrega, mas não controla a recepção no dispositivo final (§7.7).
+2. **Garantia fim-a-fim de notificações externas:** email, Discord e WhatsApp dependem de terceiros; o Vigia garante entrega até ao fornecedor com retries/DLQ e regista o estado de entrega, mas não controla a recepção no dispositivo final (§7.7).
 3. **Protecção de dados pessoais (Lei n.º 22/11):** requer enquadramento jurídico (termos, política de privacidade e workflow de eliminação) antes do go-live da Fase 2.9 (acção 👔 CEO).

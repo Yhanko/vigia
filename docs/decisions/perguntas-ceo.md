@@ -87,6 +87,7 @@
 - **B)** Incluir SMS já no MVP
 
 - **Decisão do CEO:** **A — Sem SMS no MVP:** email + Telegram + WhatsApp (email + Telegram se a verificação da Meta atrasar); SMS opcional na Fase 5, só a pedido de clientes. *(2026-11-26)*
+- **Actualização do CEO:** **o Discord substitui o Telegram** em todo o produto e nos alertas internos (ADR-045). As menções ao Telegram neste documento são anteriores a esta decisão. *(2026-12-31)*
 
 ---
 

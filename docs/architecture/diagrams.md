@@ -21,7 +21,7 @@ flowchart TD
   end
 
   subgraph Backend["Binário Único Go (vigia)"]
-    API["vigia api\n• /api/v1/* (Product API)\n• /api/{public_id}/envelope|store (Sentry)\n• /integrations/telegram|whatsapp/webhook"]
+    API["vigia api\n• /api/v1/* (Product API)\n• /api/{public_id}/envelope|store (Sentry)\n• /integrations/discord|whatsapp/…"]
     Worker["vigia worker\n• Fingerprint & Issues\n• Source maps\n• Alertas novo/regressão → Outbox"]
     Scheduler["vigia scheduler\n• Detecção de picos\n• Digests & Retenção"]
     Dispatcher["vigia dispatcher\n• Polling Outbox\n• Retries + Backoff + DLQ"]
@@ -35,7 +35,7 @@ flowchart TD
 
   subgraph Channels["Canais de Notificação (Hosts Fixos)"]
     Email["SMTP / Fornecedor Email"]
-    Telegram["Telegram Bot API"]
+    Discord["Discord API"]
     WhatsApp["Meta WhatsApp Cloud API / BSP"]
   end
 
@@ -50,9 +50,9 @@ flowchart TD
   Scheduler -->|SECURITY DEFINER → WithTenantTx| PG
   PG -->|Outbox| Dispatcher
   Dispatcher --> Email
-  Dispatcher --> Telegram
+  Dispatcher --> Discord
   Dispatcher --> WhatsApp
-  Telegram -.->|Webhook entrada| Proxy
+  Discord -.->|Interacções assinadas| Proxy
   WhatsApp -.->|Webhook estados/opt-out| Proxy
 ```
 
@@ -69,7 +69,7 @@ sequenceDiagram
   participant Worker as vigia worker
   participant PG as PostgreSQL (RLS: vigia_app)
   participant Disp as vigia dispatcher
-  participant Canal as Email / Telegram / WhatsApp
+  participant Canal as Email / Discord / WhatsApp
 
   SDK->>API: POST /api/{public_id}/envelope/ (X-Sentry-Auth + gzip)
   API->>Redis: Lookup cred:dsn:<public_key> + Rate limit / Quota
@@ -127,7 +127,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  F1["Fase 1\nFundação: Auth, Orgs, RBAC,\nProjects, Credentials, RLS, Crypto"] --> F2["Fase 2 (MVP)\nSentry Ingest, Issues, Source Maps,\nAlertas Erro, Email/Telegram/WhatsApp, UI"]
+  F1["Fase 1\nFundação: Auth, Orgs, RBAC,\nProjects, Credentials, RLS, Crypto"] --> F2["Fase 2 (MVP)\nSentry Ingest, Issues, Source Maps,\nAlertas Erro, Email/Discord/WhatsApp, UI"]
   F2 --> F3["Fase 3\nMétricas Push + TimescaleDB\nQuery API + Cardinalidade"]
   F3 --> F4["Fase 4\nAlertas Métricas, Incidentes,\nTimeline, Silences, SSE"]
   F4 --> F5["Fase 5\nCliente SSRF + Webhooks HMAC\n+ Web Push (VAPID)"]

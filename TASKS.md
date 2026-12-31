@@ -64,7 +64,7 @@
 
 **SOLID aplicado ao Go deste projecto**
 - **S — Responsabilidade única:** cada pacote, tipo e função tem uma razão para mudar. Handlers HTTP só fazem fronteira (decode, validar, chamar o serviço, responder); regras de negócio vivem em serviços; SQL vive em repositórios/`sqlc`.
-- **O — Aberto/fechado:** novos comportamentos por extensão, não por `switch` crescente espalhado. Ex.: um canal de notificação novo (Telegram, WhatsApp) é um novo adaptador que implementa a interface de canal, sem mexer no dispatcher.
+- **O — Aberto/fechado:** novos comportamentos por extensão, não por `switch` crescente espalhado. Ex.: um canal de notificação novo (Discord, WhatsApp) é um novo adaptador que implementa a interface de canal, sem mexer no dispatcher.
 - **L — Substituição de Liskov:** qualquer implementação de uma interface tem de respeitar o mesmo contrato (erros, timeouts, idempotência). Um adaptador falso nos testes comporta-se como o real.
 - **I — Segregação de interfaces:** interfaces pequenas, definidas **do lado de quem as consome** (regra Go e §4.5). Nada de interfaces "Repository" com 20 métodos.
 - **D — Inversão de dependências:** dependências entram por construtor (injecção explícita, sem globals nem `init()` com efeitos); relógio (`clock.Clock`), BD, fila e fornecedores externos são injectados para poderem ser testados.
@@ -119,6 +119,7 @@
 | 2026-12-30 | **O CEO autorizou a publicação e a abertura antecipada da Fase 3.** (1) Depois de o CTO confirmar #95 e #96: push de `development`, #87 e promoção para `staging` e `main` com o workflow `ci` verde; a promoção continua a ser feita só pelo CTO. (2) Depois dessa promoção, a Fase 3 abre **só em `development`**, com a Fase 2 ainda por fechar. **O go-live e o acesso de clientes continuam bloqueados** até fecharem as tarefas abertas da 2.9, incluindo o VPS, o #53 e o parecer jurídico | Excepção à regra da porta de fase, decidida pelo CEO: o go-live depende de terceiros e o desenvolvimento ficaria parado |
 | 2026-12-30 | **Fases 3 a 10 em paralelo, por ordem do CEO:** Gemini nas Fases 3, 4, 5 e 6; outro Claude (Dev B) nas 7, 8 e 9; CTO na 10 (alterado pelo CEO no mesmo dia); revisão e correcção no fim, pelo CTO e pelo Dev B. O CTO fixou a divisão no plano `docs/plans/fases-3-a-10.md`: worktree e branch local próprios, `ssrf` e `vigia fetcher` antes de tudo, e itens condicionais da Fase 10 (ClickHouse, SDK Node, replay, FCM/APNs) só com critério documentado | Acelerar o desenvolvimento enquanto o go-live depende de terceiros |
 | 2026-12-30 | **ADR-011 e ADR-012 aceites:** SSE com ticket de uso único e retoma por Redis Streams; pedidos a destinos de clientes só pelo `ssrf`, num processo próprio (`vigia fetcher`), porque o `worker` não tem saída para a internet em produção; `db_readonly` sem SQL escrito pelo cliente | Desbloquear as Fases 4 a 7 sem abrir o `worker` à internet |
+| 2026-12-31 | **O Discord substitui o Telegram** nos alertas dos clientes e nos alertas internos (ADR-045) | Decisão do CEO: avisa equipas em canais e também colegas sem conta no Vigia |
 
 ---
 
@@ -128,7 +129,7 @@
 |---|---|---|---|
 | 0 | Discovery, arquitectura e contratos | `[x]` (porta aprovada em 2026-11-26) | Scope aprovado, ADRs da fase seguinte escritos, riscos listados |
 | 1 | Fundação do backend (auth, orgs, projectos, credenciais, CI) | `[x]` (porta aprovada pelo CTO e autorizada pelo CEO em 2026-11-27; branch protection adiada para o go-live) | Auth + isolamento de tenant em E2E; pipeline verde; backup/restore testado |
-| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Telegram/WhatsApp + UI mínima + go-live** | `[~]` código feito; falta o Lançamento | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
+| **2** | **MVP: Error tracking compatível Sentry + alertas + email/Discord/WhatsApp + UI mínima + go-live** | `[~]` código feito; falta o Lançamento | SDKs Sentry de ≥ 5 plataformas enviam erros só com troca de DSN; alerta → notificação nos 3 canais com falhas simuladas; go-live mínimo aprovado |
 | 3 | Métricas e ingestão de telemetria | `[~]` código feito; falta a verificação final do CTO | Load test base aprovado; sobrecarga documentada; retenção validada |
 | 4 | Alertas de métricas, incidentes e tempo real (SSE) | `[~]` código feito; falta a verificação final do CTO | E2E ingest → alerta → incidente → notificação |
 | 5 | Canais adicionais: webhooks e Web Push | `[~]` código feito; falta a verificação final do CTO | Suite SSRF base aprovada; assinatura HMAC verificável |
@@ -342,7 +343,7 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 
 ## Fase 2 — MVP: Error Tracking compatível com Sentry + Alertas + Notificações
 
-> **Objectivo de produto:** um developer em Angola troca o DSN do SDK Sentry que já usa (ou instala um SDK Sentry pela primeira vez), vê os erros agrupados no Vigia e recebe o alerta no **WhatsApp, Telegram ou email** em menos de 1 minuto.
+> **Objectivo de produto:** um developer em Angola troca o DSN do SDK Sentry que já usa (ou instala um SDK Sentry pela primeira vez), vê os erros agrupados no Vigia e recebe o alerta no **WhatsApp, Discord ou email** em menos de 1 minuto.
 >
 > **Fora do MVP (não implementar aqui):** métricas, dashboards, SSE, incidentes com timeline, webhooks de saída, Web Push, collectors, uptime, performance/tracing, replays, profiling, SDK próprio.
 >
@@ -437,21 +438,21 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 - [x] Histórico de entregas visível na UI (enviado/falhado/suprimido e motivo redigido) *(API e ecrã: CTO #66)*
 - [x] Testes de falha simulada (provider em baixo, 429, timeout), retries, DLQ e idempotência (nenhum duplicado após retry) *(verificado pelo CTO, 2026-11-28)*
 
-### 2.7 Canais: Email, Telegram e WhatsApp *(efeitos dos eventos e API feitos: CTO #65, #66, #68; o WhatsApp em produção espera pelo host confirmado da ElectroSoftware, ADR-018 §7)*
-> **Provas:** `TestSMTPContract`, `TestBrevoInboundContract`, `TestTelegramBotAPIContract`, `TestTelegramBotAPIInboundContract`, `TestElectroSoftwareSenderContract`, `TestElectroSoftwareInboundContract`, `TestElectroSoftwareADR018Safeguards`, `TestFase2AlertToThreeChannelsEndToEnd`.
+### 2.7 Canais: Email, Discord e WhatsApp *(efeitos dos eventos e API feitos: CTO #65, #66, #68; o WhatsApp em produção espera pelo host confirmado da ElectroSoftware, ADR-018 §7)*
+> **Provas:** `TestSMTPContract`, `TestBrevoInboundContract`, `TestDiscordLinks`, `TestDiscordColleagues`, `TestDiscordFailures` e `providers/discord/botapi`, `TestElectroSoftwareSenderContract`, `TestElectroSoftwareInboundContract`, `TestElectroSoftwareADR018Safeguards`, `TestFase2AlertToThreeChannelsEndToEnd`.
 
 **Email**
 - [x] Adaptador SMTP (Mailpit em dev; **Brevo SMTP relay** em produção, ADR-019) + webhook de eventos da Brevo `POST /integrations/brevo/events` (token em tempo constante + IPs da Brevo, ADR-019 §3.4); bounces e queixas desactivam o destino; HTML e texto; templates acessíveis; sem *tracking* de cliques *(eventos em `/integrations/email/brevo/events`, efeitos reais: CTO #65)*
 - [x] Guia de SPF/DKIM/DMARC para o domínio de envio *(`docs/runbooks/email-dns-spf-dkim-dmarc.md`)*
 
-**Telegram** (Bot API — gratuito, sem aprovação; primeiro canal de mensagens a entregar)
-- [x] Suporte ao bot do Telegram com token em Docker secret `telegram_bot_token` (`TELEGRAM_BOT_TOKEN_FILE`) *(código e Docker secret prontos)*
-- [x] Ligação de conta: botão "Ligar Telegram" gera link `https://t.me/<bot>?start=<token>` (token CSPRNG, uso único, expira em 10 min, guardado como hash) → o webhook recebe `/start <token>` e associa o `chat_id` ao utilizador *(verificado pelo CTO, 2026-11-28)*
-- [x] Suporte a grupos: adicionar o bot ao grupo e usar `/link <token>` para associar o grupo a um projecto (permissão `notification_policy:manage`) *(verificado pelo CTO, 2026-11-28)*
-- [x] Webhook `POST /integrations/telegram/webhook` com validação do header `X-Telegram-Bot-Api-Secret-Token` (segredo próprio, comparação em tempo constante) *(rota final `/integrations/telegram/botapi/webhook`, ADR-020 §3.6)*
-- [x] Erros: `403` (bot bloqueado/removido do grupo) → destino desactivado e utilizador avisado por email; `429` → respeitar `retry_after`; limites globais do Telegram (≈ 30 msg/s) no dispatcher *(verificado pelo CTO, 2026-11-28)*
-- [x] Mensagens com `parse_mode=HTML` e **escape** de todo o conteúdo vindo dos eventos (`<`, `>`, `&`) — é conteúdo não confiável *(verificado pelo CTO, 2026-11-28)*
-- [x] `chat_id` encriptado em repouso; `/stop` desliga o destino *(o `/stop` desliga mesmo: CTO #65)*
+**Discord** (ADR-045; por decisão do CEO de 2026-12-31 substitui o Telegram, que esteve feito e foi retirado)
+- [x] Um bot da plataforma, com o token em `discord_bot_token`; os clientes nunca nos dão tokens *(`providers/discord/botapi`)*
+- [x] Envio a pessoas e a canais: texto sem menções, Markdown nem links, `nonce` contra duplicados, `Retry-After` respeitado; bot removido desliga o destino e avisa por email; `401` nunca desliga destinos *(`TestDiscordFailures`)*
+- [x] Interacções por HTTP com assinatura Ed25519, sem gateway: `/vigia ligar`, `/vigia parar`, `/vigia estado` *(`TestDiscordLinks`)*
+- [x] Ligar a conta ou um canal com um código de uso único (10 min); no canal, só quem tem "Gerir servidor" *(`TestDiscordLinks`)*
+- [x] Colegas, com ou sem conta no Vigia: convite que só a própria pessoa aceita, recusa que dura e limites por organização e por pessoa *(`TestDiscordColleagues`)*
+- [x] Ecrã em Notificações e guia `docs/public/alertas-no-discord.md`
+- [ ] 👔 Confirmar com o bot real: `docs/runbooks/discord.md` §4
 
 **WhatsApp** (ElectroSoftware / Evolution API, decisão do CEO no ADR-018; canal "beta", nunca o único canal)
 - [x] Adaptador da ElectroSoftware (`POST /message/sendText/{instancia}`, só texto): host em allowlist validado no arranque, `https` obrigatório, sem redireccionamentos; `apikey` e token do webhook em Docker secrets (ADR-018 §3.2–3.3) *(👔 em `staging`/`production` só arranca depois de a ElectroSoftware confirmar o host por escrito: CTO #68)*
@@ -459,14 +460,14 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 - [x] **Opt-in iniciado pelo utilizador:** a UI mostra um código e um link `wa.me` → o utilizador envia `VIGIA <codigo>` → o webhook confirma pelo número de origem; só números verificados recebem alertas (ADR-018 §3.4) *(CTO #65 e #66)*
 - [x] Opt-out: responder "PARAR"/"STOP" ou desligar na UI → destino desactivado de imediato *(CTO #65)*
 - [x] Webhook `POST /integrations/whatsapp/webhook/{token}`: token em tempo constante (`404` se errado), `instance` validada, só `messages.upsert` e `connection.update`, body de 256 KiB, nada guardado das mensagens recebidas (ADR-018 §3.5) *(rota final `/integrations/whatsapp/electrosoftware/webhook/{token}`; token redigido nos logs do proxy: CTO #68)*
-- [x] Saúde da instância (`connectionState` de minuto a minuto + `connection.update`): fora de `open` durante mais de 2 min → recurso automático a email/Telegram e alerta interno (ADR-018 §3.6) *(verificado pelo CTO, 2026-11-28)*
-- [x] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Telegram/email (ADR-018 §3.7) *(quota aplicada no envio: CTO #70)*
+- [x] Saúde da instância (`connectionState` de minuto a minuto + `connection.update`): fora de `open` durante mais de 2 min → recurso automático a email/Discord e alerta interno (ADR-018 §3.6) *(verificado pelo CTO, 2026-11-28)*
+- [x] Ritmo global de no máximo 20 mensagens/min com intervalo aleatório; quota mensal por organização (2.0) com aviso a 80 % e 100 % e recurso a Discord/email (ADR-018 §3.7) *(quota aplicada no envio: CTO #70)*
 - [x] Números de telefone encriptados em repouso e mascarados na UI (`+244 9•• ••• 123`); a UI mostra "enviado", nunca "entregue" *(verificado pelo CTO, 2026-11-28)*
 - **🔒 Segurança (2.7):**
-  - [x] Webhooks de entrada (Telegram, WhatsApp) com verificação de segredo/assinatura, limite de body e rate limit; testes negativos com assinatura inválida e replay *(Telegram, WhatsApp e Brevo; `porttest.RunInboundContract`)*
-  - [x] Pedidos de saída só para hosts fixos dos fornecedores (`api.telegram.org`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint) *(Telegram restrito: CTO #71)*
-  - [x] Tokens de ligação (Telegram) e códigos de verificação (WhatsApp) com CSPRNG, uso único, expiração curta, tentativas limitadas *(verificado pelo CTO, 2026-11-28)*
-  - [x] Prevenção de header injection em emails e de injecção de markup em Telegram/WhatsApp *(verificado pelo CTO, 2026-11-28)*
+  - [x] Webhooks de entrada (Discord, WhatsApp) com verificação de segredo/assinatura, limite de body e rate limit; testes negativos com assinatura inválida e replay *(Discord, WhatsApp e Brevo; `porttest.RunInboundContract`)*
+  - [x] Pedidos de saída só para hosts fixos dos fornecedores (`discord.com`, host da ElectroSoftware do ADR-018, `smtp-relay.brevo.com`), com `http.Client` com timeouts (nunca `http.DefaultClient`, já imposto pelo lint)
+  - [x] Códigos de ligação (Discord) e códigos de verificação (WhatsApp) com CSPRNG, uso único, expiração curta, tentativas limitadas *(verificado pelo CTO, 2026-11-28)*
+  - [x] Prevenção de header injection em emails e de injecção de markup em Discord/WhatsApp *(verificado pelo CTO, 2026-11-28)*
 
 ### 2.8 Frontend mínimo (`web/`)
 > **Provas:** testes de `web/src` no CI e `web/e2e/critical-flows.spec.ts`.
@@ -478,7 +479,7 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 - [x] Ecrã "a aguardar o primeiro evento" que detecta o primeiro erro recebido (polling) *(verificado pelo CTO, 2026-11-28)*
 - [x] Issues: lista com filtros e pesquisa; detalhe com stack trace (frames `in_app` destacados), breadcrumbs, tags, contexto, utilizador, releases, gráfico simples de ocorrências; acções resolver/ignorar/atribuir *(gráfico, atribuir e "resolver na release": CTO #74)*
 - [x] Alertas: regras por projecto, teste de regra *(verificado pelo CTO, 2026-11-28)*
-- [x] Notificações: ligar Telegram, verificar WhatsApp, email; preferências; histórico de entregas *(ligado à API real: CTO #66)*
+- [x] Notificações: ligar Discord, verificar WhatsApp, email; preferências; histórico de entregas *(ligado à API real: CTO #66)*
 - [x] Teams (criar, membros) e gestão de API Credentials (DSN keys, ingest keys, client tokens: criar, rotar, revogar, segredo mostrado uma vez) *(verificado pelo CTO, 2026-11-28)*
 - [x] Uso e quotas da organização; audit log *(verificado pelo CTO, 2026-11-28)*
 - [x] Padrões de UX da §18.4 (loading/erro/vazio, teclado, contraste, timezone do utilizador) e português como idioma da UI *(estados de loading/erro/vazio partilhados, foco visível global e skip-link, contraste WCAG AA, `<time>` no fuso horário local, erros padronizados sem fuga de detalhes internos e rótulos em português, cobertos por `ux-accessibility.test.tsx` e `security.test.tsx`)*
@@ -491,7 +492,7 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 - [x] **Matriz de compatibilidade automatizada** (`tests/contract/sentry/`): apps mínimas em containers com os SDKs oficiais (`@sentry/node`, `@sentry/browser`, `sentry-python`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`, `sentry-go`) enviam erros reais para o Vigia e os testes verificam issue criado, stack trace e agrupamento; corre no CI (nightly se for lento) *(`f2e1086`; workflow `sentry-sdk-matrix`, nightly às 02:17 UTC e a pedido)*
 - [x] Fixtures de envelopes reais gravados por SDK/versão para testes de regressão do parser *(2026-12-01: `@sentry/node` 8.0.0 e 11.22.0, `sentry-sdk` 2.0.0 e 3.0.2, `sentry-go` 0.27.0 e 0.50.0, gravados e anonimizados em `internal/modules/ingestion/testdata/sdk-envelopes`, com golden e `TestRecordedSDKEnvelopes`)*
 - [x] Fixtures dos restantes SDKs da matriz (`@sentry/browser`, `sentry/sentry-laravel`, `sentry-java`, `sentry-dotnet`), gravadas da mesma forma (precisam do Docker) *(`browser-8.0.0`, `php-4.0.0`, `java-7.0.0` e `dotnet-4.0.0` gravados nas imagens fixadas da matriz, anonimizados e validados com `expected.json` em `TestRecordedSDKEnvelopes`)*
-- [x] E2E: SDK envia erro → issue → regra "novo issue" → notificação por email, Telegram e WhatsApp (sandbox) → resolver → regressão → nova notificação *(`dda5b48`, verde no CI de `906fa6e`; encontrou e corrigiu os alertas que só iam para o email, `0aed77a`)*
+- [x] E2E: SDK envia erro → issue → regra "novo issue" → notificação por email, Discord (pessoa e canal) e WhatsApp (sandbox) → resolver → regressão → nova notificação *(`dda5b48`, verde no CI de `906fa6e`; encontrou e corrigiu os alertas que só iam para o email, `0aed77a`)*
 - [x] Load test da ingestão Sentry (rajadas de um SDK em loop de erros) com backpressure `429` + `X-Sentry-Rate-Limits` comprovado *(`dda5b48`, verde no CI de `906fa6e`)*
 - [x] Documentação pública: "Migrar do Sentry em 2 minutos" (só trocar o DSN) e limitações conhecidas (sem performance/replays/profiling no MVP) *(`docs/public/`, `d63cd3d`)*
 - **Go-live mínimo** (subconjunto da Fase 8, ADR-010); o que falta está em [Lançamento](#-lançamento):
@@ -691,7 +692,7 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 
 **Fornecedores**
 - [ ] 👔 Conta Brevo e registos SPF, DKIM e DMARC: `docs/runbooks/email-dns-spf-dkim-dmarc.md` §§2–4 e §7
-- [ ] 👔 Bot da Yhanko no `@BotFather`, com o token em `telegram_bot_token` (`secrets/README.md`)
+- [ ] 👔 Aplicação e bot da Yhanko no portal do Discord, comandos registados e verificação com o bot real: `docs/runbooks/discord.md`
 - [ ] 👔 WhatsApp: número dedicado e host confirmado por escrito pela ElectroSoftware, `docs/runbooks/whatsapp-electrosoftware.md` §2
 - [ ] Rotação dos tokens dos fornecedores ensaiada: `docs/runbooks/compromisso-de-credencial.md`
 
@@ -735,5 +736,5 @@ O código das Fases 0 a 10 está feito. O que falta está em duas secções, no 
 - [x] §8.3 sem `add_continuous_aggregate_policy` para `metrics_1m` (sem ela o agregado não é actualizado) *(corrigido no README §8.3 com nota ADR-003 §7/ADR-007)*
 - [x] §8.2 sem tabela para `events` genéricos nem para `dashboards`; sem `projects.public_id` nem `api_credentials.kind = dsn` *(corrigido no README §8.2)*
 - [x] §7.8 e §9.2 sem a especificação da ingestão compatível Sentry (fica no ADR-017; resumir no README quando aprovado) *(resumido no README §7.8 e §9.2)*
-- [x] §26.4 sem `ADMIN_PORT`, parâmetros de pool da BD, `TELEGRAM_BOT_TOKEN_FILE` e credenciais do WhatsApp *(alinhado no README §26.4 com ADR-020)*
+- [x] §26.4 sem `ADMIN_PORT`, parâmetros de pool da BD, `DISCORD_BOT_TOKEN_FILE` e credenciais do WhatsApp *(alinhado no README §26.4 com ADR-020)*
 - [x] §5.1 indica `caarlos0/env` mas o código usa parsing manual — decidir e alinhar *(alinhado no README §5.1: parsing manual em stdlib sem dependência externa)*
